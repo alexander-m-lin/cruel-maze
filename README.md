@@ -56,13 +56,15 @@ Everything in the sandbox is the real game's code; only the maze and who's in it
   false relics (2, two a match: they look like relics, and a survivor who clicks one is revealed
   and slowed). Right-click or Esc cancels placing.
 
-**Heroes:** survivors play **Sara, the Cryptraider** or **Kai, the Hacker**; monsters play **Fear
+**Heroes:** survivors play **the Raider** or **Kai, the Hacker**; monsters play **Fear
 Eater, the Wraith** or **the Minotaur, the Juggernaut**. Pick yours in the lobby ("Your survivor",
 "Your monster"): heroes are all different within a team in a match (if two of you want the same
 one, one gets it at random; AI monsters take whoever's left), repeating only while there are fewer
 heroes than players on that team. In the sandbox the panel's "Hero" switches yours. Survivors' abilities aim the way you face.
 
-Sara:
+**Raider** (kit ID `Sara`): Survivors keep their personal avatar and wear a brown fedora. Other
+players see a matching hat icon beside the Raider’s name when fog permits. A coiled whip stays
+in the right hand between casts.
 - **Right mouse: Whip** (5 s; 2 s if it hits nothing). Lashes out 39 studs, catching monsters within
   5 studs of it (teammates aren't hit: it passes them). A wall or relic pulls you to it; a monster
   is pulled to you and stunned for 1 second.
@@ -214,7 +216,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ReplicatedStorage/HeroData/<Hero>.luau` | ReplicatedStorage › HeroData (ModuleScripts) | One per hero: who they are and their abilities' numbers (Sara, Kai, FearEater, Minotaur) |
 | `ReplicatedStorage/Protection.luau` | ReplicatedStorage (ModuleScript) | Who can't be caught right now: Flourish (deflecting) and Encrypt (encrypted) |
 | `ServerStorage/Abilities.luau` | ServerStorage (ModuleScript) | Hero abilities on the server, for survivors, monster players and AI monsters alike: checks, cooldowns, calling the hero's handlers |
-| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (Sara's whip etc.; Kai's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge and Crush) |
+| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's whip etc.; Kai's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge and Crush) |
 | `ServerStorage/AutoCatch.luau` | ServerStorage (ModuleScript) | An auto-targeted catch (Devour, Tear Asunder): pick the target, the windup, the lunge, the catch |
 | `ServerStorage/Encrypt.luau` | ServerStorage (ModuleScript) | Kai's Encrypt: his circuit indicator and its decoys, cell to cell |
 | `StarterPlayerScripts/HeroVisuals/<Hero>.luau` | StarterPlayerScripts › HeroVisuals (ModuleScripts) | One per hero: how they look on players' computers. FearEater: his floating, the Devour lunge and kill. Minotaur: his stomp, Tear Asunder and its kill, the Charge (lane, gallop, impact, trampled survivors) and Crush (leap, ring, shockwave), Crush's aiming preview |
@@ -222,7 +224,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ServerStorage/Pull.luau` | ServerStorage (ModuleScript) | Pulling a player, bot or monster along a line (the whip) |
 | `StarterPlayerScripts/AbilityControls.local.luau` | StarterPlayer › StarterPlayerScripts | Ability keys (right mouse for survivors, left for monsters; Q, E) and the ability bar; hold-to-aim previews (a hero's `aim[slot]`: the Minotaur's Crush); a `targeted` ability also sends the floor point under the mouse |
 | `ReplicatedStorage/DevourAim.luau` | ReplicatedStorage (ModuleScript) | Who an auto-targeted catch (Devour, Tear Asunder) targets and whether it lands: the server and the target ring share it |
-| `StarterPlayerScripts/HeroEffects.local.luau` | StarterPlayer › StarterPlayerScripts | Sara's effects (the whip, Flourish's spin, deflect sparks, Treasure hunt's light; to move into `HeroVisuals/Sara`), and stun stars (monsters, and survivors Crush stunned) and pull dust for everyone |
+| `StarterPlayerScripts/HeroEffects.local.luau` | StarterPlayer › StarterPlayerScripts | Raider gear and ability effects (the whip, Flourish's spin, deflect sparks, Treasure hunt's light), and stun stars (monsters, and survivors Crush stunned) and pull dust for everyone |
 | `StarterPlayerScripts/KaiEffects.local.luau` | StarterPlayer › StarterPlayerScripts | Kai's effects: Scanner's cone, EMP's circle and sparking devices, Encrypt's circuit indicators and his see-through look to his team |
 | `ServerStorage/Dev.luau` | ServerStorage (ModuleScript) | Who gets the developer controls (Studio, or the experience's owner) |
 | `ServerStorage/Sandbox.luau` | ServerStorage (ModuleScript) | The dev sandbox's hand-made test maze (fed to `MazeBuilder.build`) and settings; Match runs the sandbox match and its panel's actions |
@@ -293,8 +295,8 @@ Then add the id to `Heroes.ORDER`. Heroes come from the lobby picks and Match's
 `pickSurvivorHero` / `pickMonsterHero` (all different within a team while the roster allows).
 A monster's `Primary` with `autoTarget = true` is carried out by `AutoCatch` (call it from the
 handler) and is what AI monsters catch with.
-(Sara's and Kai's visuals are LocalScripts for now, `HeroEffects` and `KaiEffects`, rather than
-`HeroVisuals` modules: a survivor needs a `HeroVisuals` module only for a hold-to-aim preview.)
+The Raider's fedora, role icon, and held whip live in `HeroVisuals/Raider`. Its ability effects
+are in `HeroEffects`, and Kai's visuals are in `KaiEffects`.
 
 **Protection from catches** (`ReplicatedStorage/Protection.luau`): every monster catch (Devour,
 Tear Asunder, the Charge, the stand-in's lunge and touch) asks `Abilities.refusesCatch` first. Flourish deflects

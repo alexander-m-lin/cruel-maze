@@ -566,7 +566,8 @@ local function updateHiddenObjects(visibleNow, eyes)
 					d.Enabled = state ~= "hidden"
 				elseif d:IsA("Humanoid") then
 					-- a player's name tag would give them away
-					d.DisplayDistanceType = state == "hidden" and Enum.HumanoidDisplayDistanceType.None
+					local hideName = state == "hidden" or obj:GetAttribute("CustomSurvivorNameplate")
+					d.DisplayDistanceType = hideName and Enum.HumanoidDisplayDistanceType.None
 						or Enum.HumanoidDisplayDistanceType.Viewer
 				end
 			end

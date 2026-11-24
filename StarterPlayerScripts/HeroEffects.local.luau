@@ -29,13 +29,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Raider = require(script.Parent:WaitForChild("HeroVisuals"):WaitForChild("Raider"))
+
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
 
 local fxEvent = Net.event("AbilityFx")
-local SARA = Heroes.list.Sara.abilities
+local RAIDER = Heroes.list.Sara.abilities
 
 local WHIP_DARK = Color3.fromRGB(58, 34, 18)     -- the lash: a dark body...
 local WHIP_LIGHT = Color3.fromRGB(140, 92, 52)   -- ...with a lighter, worn leather top
@@ -304,13 +307,13 @@ local function hold(seconds)
 	while os.clock() - t0 < seconds do RunService.RenderStepped:Wait() end
 end
 
----------------------------------------------------------------- Sara
+---------------------------------------------------------------- Raider
 local function whip(character, tipFloor, kind)
 	if not visible(character) then return end
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local w = makeWhip(character)
 	if not (w and root) then return end
-	local def = SARA.Primary
+	local def = RAIDER.Primary
 	local target = tipFloor + Vector3.new(0, LASH_HEIGHT, 0)
 	local aim = ((target - root.Position) * Vector3.new(1, 0, 1))
 	aim = aim.Magnitude > 0.01 and aim.Unit or root.CFrame.LookVector
@@ -380,7 +383,7 @@ local function flourish(character)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local w = makeWhip(character)
 	if not (w and root) then return end
-	local def = SARA.Ultimate
+	local def = RAIDER.Ultimate
 	sound("WhipSpin", root.Position)
 	-- the hand circles over her head and the whip swings wide from it, a little behind (like a
 	-- lasso), faster and faster; a faint disc shows the reach until the stun goes out, as the spin ends
@@ -490,6 +493,53 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b)
 	end
 end)
 
+---------------------------------------------------------------- Raider gear
+local localPlayer = Players.LocalPlayer
+local raiderGear = {}
+
+local function addRaider(wanted, holder, character, displayName)
+	local hero = Heroes.get(holder:GetAttribute("Hero"))
+	if not (character and character:IsDescendantOf(workspace) and hero and hero.presentation == "Raider") then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local head, hand = character:FindFirstChild("Head"), handOf(character)
+	if not (humanoid and humanoid.Health > 0 and head and hand) then return end
+
+	wanted[character] = true
+	local gear = raiderGear[character]
+	if gear and (gear.head ~= head or gear.hand ~= hand) then
+		gear.destroy()
+		gear = nil
+	end
+	if not gear then
+		gear = Raider.new(character, head, hand, humanoid, displayName)
+		raiderGear[character] = gear
+	end
+	local fog = character:GetAttribute("FogState")
+	local ally = localPlayer:GetAttribute("Role") == Config.Roles.Survivor
+	local show = (ally and fog ~= "hidden") or fog == "seen" or fog == "sensed"
+	gear.update(folder, show, currentWhip[character] ~= nil)
+end
+
+local function updateRaiderGear()
+	local wanted = {}
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("Role") == Config.Roles.Survivor then
+			local displayName = nil
+			if player ~= localPlayer then displayName = player.DisplayName end
+			addRaider(wanted, player, player.Character, displayName)
+		end
+	end
+	for _, bot in CollectionService:GetTagged("SurvivorBot") do
+		addRaider(wanted, bot, bot, bot.Name .. " (bot)")
+	end
+	for character, gear in raiderGear do
+		if not wanted[character] then
+			gear.destroy()
+			raiderGear[character] = nil
+		end
+	end
+end
+
 ---------------------------------------------------------------- pulled along the floor
 -- Anyone being pulled ("PullAt" + "PullTime": on a player, a survivor bot's body, or a monster's
 -- body) scrapes along with dust kicking up at their feet.
@@ -536,6 +586,7 @@ local function pulledThings()
 end
 
 RunService.RenderStepped:Connect(function()
+	updateRaiderGear()
 	local want = pulledThings()
 	for thing, d in dragging do
 		if not want[thing] then

@@ -1,10 +1,10 @@
--- SARA, survivor. Her abilities are carried out in ServerStorage.HeroAbilities.Sara and drawn by
+-- RAIDER, survivor kit. The stable kit ID is Sara. Her abilities are carried out in ServerStorage.HeroAbilities.Sara and drawn by
 -- StarterPlayerScripts.HeroEffects (still the older single script; it moves into HeroVisuals.Sara
 -- next). Tune the numbers here.
 
 return {
-	name = "Sara",
-	title = "Cryptraider",
+	name = "Raider",
+	presentation = "Raider",
 	role = "Survivor",
 	abilities = {
 		-- Lash the whip out the way you face. The first thing it meets: a wall or a relic pulls

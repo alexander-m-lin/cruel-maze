@@ -143,7 +143,8 @@ heroRow.Parent = panel
 local HERO_CHOICES = { { nil, "Any" } }
 for _, id in Heroes.survivorIds() do
 	local hero = Heroes.get(id)
-	table.insert(HERO_CHOICES, { id, ("%s (%s)"):format(hero.name, hero.title) })
+	local label = hero.title and ("%s (%s)"):format(hero.name, hero.title) or hero.name
+	table.insert(HERO_CHOICES, { id, label })
 end
 local heroButtons = {}
 for i, choice in HERO_CHOICES do
