@@ -399,7 +399,7 @@ MonsterAI.BRAINS = brains          -- [hero id] = true for heroes whose Q and E 
 function MonsterAI:castAbilities(targets)
 	if self.dash or self.killUntil or self.charging or self.leap or self.devourToken then return end
 	local brain = brains[self.hero]
-	if brain then brain(self, targets) end
+	if brain then return brain(self, targets) end
 end
 
 -- FEAR EATER: Instill Fear on cooldown; Living Nightmare when it's ready and any survivor is feared
@@ -474,8 +474,7 @@ brains.Minotaur = function(self, targets)
 			end
 		end
 		if best then
-			Abilities.useMonster(self, "Secondary", (best.at - self.pos).Unit)
-			return
+			return Abilities.useMonster(self, "Secondary", (best.at - self.pos).Unit)
 		end
 	end
 	-- E: on someone capturing, or where it'd stun the most (at least 2)
@@ -516,7 +515,7 @@ brains.Minotaur = function(self, targets)
 		end
 		if spot then
 			local toward = (spot - self.pos) * Vector3.new(1, 0, 1)
-			Abilities.useMonster(self, "Ultimate", toward.Magnitude > 0.1 and toward.Unit or self.facing, spot)
+			return Abilities.useMonster(self, "Ultimate", toward.Magnitude > 0.1 and toward.Unit or self.facing, spot)
 		end
 	end
 end
@@ -597,6 +596,7 @@ function MonsterAI:stepLeap(now)
 	if now >= l.start + l.windup then
 		self.pos = l.to
 		self.leap = nil
+		self.detectTimer = 0 -- choose a fresh chase target from the landing spot
 	end
 end
 
@@ -741,7 +741,9 @@ function MonsterAI:Step(dt, targets)
 		self:publish(now)
 		return
 	end
-	if self.castsAbilities then self:castAbilities(targets) end
+	-- A Minotaur cast takes the frame. Charge or Crush can start a windup here,
+	-- before the chase code below gets a chance to start Tear Asunder.
+	if self.castsAbilities and self:castAbilities(targets) then return end
 	if self.nightmareUntil and now >= self.nightmareUntil then self:endNightmare() end
 	local maze = self.maze
 
