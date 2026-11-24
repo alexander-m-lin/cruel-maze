@@ -56,7 +56,7 @@ Everything in the sandbox is the real game's code; only the maze and who's in it
   false relics (2, two a match: they look like relics, and a survivor who clicks one is revealed
   and slowed). Right-click or Esc cancels placing.
 
-**Heroes:** survivors play **the Raider** or **Kai, the Hacker**; monsters play **Fear
+**Heroes:** survivors play **the Raider** or **the Hacker**; monsters play **Fear
 Eater, the Wraith** or **the Minotaur, the Juggernaut**. Pick yours in the lobby ("Your survivor",
 "Your monster"): heroes are all different within a team in a match (if two of you want the same
 one, one gets it at random; AI monsters take whoever's left), repeating only while there are fewer
@@ -76,7 +76,8 @@ in the right hand between casts.
   3.5 seconds. Only you are protected, and not from crushing walls. Whip a monster in, then
   Flourish, and it's stunned on top of you.
 
-Kai (no grapple, no stun: information, the Maze Master's devices, and escaping by deception):
+**Hacker** (kit ID `Kai`): Survivors keep their personal avatar and wear a neon-blue visor.
+Other players see a matching visor icon beside the Hacker’s name when fog permits.
 - **Right mouse: Scanner** (15 s). A 90-degree cone the way you face, 70 studs, fixed when you
   start it (shown on the floor to your team). After 1 second it sees through walls for 3 seconds,
   shared with your team: relics and wards in it are spotted, and monsters, doors and crushing
@@ -216,16 +217,16 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ReplicatedStorage/HeroData/<Hero>.luau` | ReplicatedStorage › HeroData (ModuleScripts) | One per hero: who they are and their abilities' numbers (Sara, Kai, FearEater, Minotaur) |
 | `ReplicatedStorage/Protection.luau` | ReplicatedStorage (ModuleScript) | Who can't be caught right now: Flourish (deflecting) and Encrypt (encrypted) |
 | `ServerStorage/Abilities.luau` | ServerStorage (ModuleScript) | Hero abilities on the server, for survivors, monster players and AI monsters alike: checks, cooldowns, calling the hero's handlers |
-| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's whip etc.; Kai's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge and Crush) |
+| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's Whip and the Hacker's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge and Crush) |
 | `ServerStorage/AutoCatch.luau` | ServerStorage (ModuleScript) | An auto-targeted catch (Devour, Tear Asunder): pick the target, the windup, the lunge, the catch |
-| `ServerStorage/Encrypt.luau` | ServerStorage (ModuleScript) | Kai's Encrypt: his circuit indicator and its decoys, cell to cell |
+| `ServerStorage/Encrypt.luau` | ServerStorage (ModuleScript) | The Hacker's Encrypt: the circuit indicator and its decoys, cell to cell |
 | `StarterPlayerScripts/HeroVisuals/<Hero>.luau` | StarterPlayerScripts › HeroVisuals (ModuleScripts) | One per hero: how they look on players' computers. FearEater: his floating, the Devour lunge and kill. Minotaur: his stomp, Tear Asunder and its kill, the Charge (lane, gallop, impact, trampled survivors) and Crush (leap, ring, shockwave), Crush's aiming preview |
 | `StarterPlayerScripts/Victims.luau` | StarterPlayerScripts (ModuleScript) | Drawing a monster's victim: hiding, struggling, going limp, the body that drops, a body torn in two |
 | `ServerStorage/Pull.luau` | ServerStorage (ModuleScript) | Pulling a player, bot or monster along a line (the whip) |
 | `StarterPlayerScripts/AbilityControls.local.luau` | StarterPlayer › StarterPlayerScripts | Ability keys (right mouse for survivors, left for monsters; Q, E) and the ability bar; hold-to-aim previews (a hero's `aim[slot]`: the Minotaur's Crush); a `targeted` ability also sends the floor point under the mouse |
 | `ReplicatedStorage/DevourAim.luau` | ReplicatedStorage (ModuleScript) | Who an auto-targeted catch (Devour, Tear Asunder) targets and whether it lands: the server and the target ring share it |
 | `StarterPlayerScripts/HeroEffects.local.luau` | StarterPlayer › StarterPlayerScripts | Raider gear and ability effects (the whip, Flourish's spin, deflect sparks, Treasure hunt's light), and stun stars (monsters, and survivors Crush stunned) and pull dust for everyone |
-| `StarterPlayerScripts/KaiEffects.local.luau` | StarterPlayer › StarterPlayerScripts | Kai's effects: Scanner's cone, EMP's circle and sparking devices, Encrypt's circuit indicators and his see-through look to his team |
+| `StarterPlayerScripts/KaiEffects.local.luau` | StarterPlayer › StarterPlayerScripts | The Hacker's effects: Scanner's cone, EMP's circle and sparking devices, Encrypt's circuit indicators and the see-through look for teammates |
 | `ServerStorage/Dev.luau` | ServerStorage (ModuleScript) | Who gets the developer controls (Studio, or the experience's owner) |
 | `ServerStorage/Sandbox.luau` | ServerStorage (ModuleScript) | The dev sandbox's hand-made test maze (fed to `MazeBuilder.build`) and settings; Match runs the sandbox match and its panel's actions |
 | `ServerStorage/Fear.luau` | ServerStorage (ModuleScript) | Marking a survivor feared (Instill Fear, and the sandbox's feared spawns) |
@@ -295,8 +296,9 @@ Then add the id to `Heroes.ORDER`. Heroes come from the lobby picks and Match's
 `pickSurvivorHero` / `pickMonsterHero` (all different within a team while the roster allows).
 A monster's `Primary` with `autoTarget = true` is carried out by `AutoCatch` (call it from the
 handler) and is what AI monsters catch with.
-The Raider's fedora, role icon, and held whip live in `HeroVisuals/Raider`. Its ability effects
-are in `HeroEffects`, and Kai's visuals are in `KaiEffects`.
+Survivor gear lives in `HeroVisuals/Raider` and `HeroVisuals/Hacker`. Both use
+`HeroVisuals/SurvivorNameplate` for the icon beside the player's display name.
+The ability effects are in `HeroEffects` and `KaiEffects`, respectively.
 
 **Protection from catches** (`ReplicatedStorage/Protection.luau`): every monster catch (Devour,
 Tear Asunder, the Charge, the stand-in's lunge and touch) asks `Abilities.refusesCatch` first. Flourish deflects

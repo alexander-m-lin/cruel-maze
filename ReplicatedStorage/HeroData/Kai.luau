@@ -1,11 +1,11 @@
--- KAI, survivor: a hacker. Reconnaissance, disrupting the Maze Master's devices, and escaping by
+-- HACKER, survivor kit. The stable kit ID is Kai. Reconnaissance, disrupting the Maze Master's devices, and escaping by
 -- deception; no grapple and no stun. His abilities are carried out in
 -- ServerStorage.HeroAbilities.Kai (Encrypt's circuit indicators: ServerStorage.Encrypt) and drawn by
 -- StarterPlayerScripts.KaiEffects. Tune the numbers here.
 
 return {
-	name = "Kai",
-	title = "Hacker",
+	name = "Hacker",
+	presentation = "Hacker",
 	role = "Survivor",
 	abilities = {
 		-- A cone the way you face (fixed when you start it). After castTime it sees through walls

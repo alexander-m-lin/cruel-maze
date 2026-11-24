@@ -65,76 +65,22 @@ local function makeWhip()
 	return grip, coil
 end
 
-local function iconLayer(parent, x, y, width, height, color, radius)
-	local layer = Instance.new("Frame")
-	layer.Position = UDim2.fromOffset(x, y)
-	layer.Size = UDim2.fromOffset(width, height)
-	layer.BackgroundColor3 = color
-	layer.BorderSizePixel = 0
-	layer.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
-	corner.Parent = layer
-end
+Raider.nameplateName = "RaiderNameplate"
+Raider.nameplateHeight = 1.25
 
-local function makeNameplate(head, displayName)
-	local plate = Instance.new("BillboardGui")
-	plate.Name = "RaiderNameplate"
-	plate.Adornee = head
-	plate.Size = UDim2.fromOffset(190, 25)
-	plate.StudsOffsetWorldSpace = Vector3.new(0, head.Size.Y * 1.25 + 0.45, 0)
-	plate.MaxDistance = 275 -- the isometric camera sits 210 studs from its focus
-	plate.AlwaysOnTop = true
-	plate.Enabled = false
-
-	local row = Instance.new("Frame")
-	row.Size = UDim2.fromScale(1, 1)
-	row.BackgroundTransparency = 1
-	row.Parent = plate
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0, 5)
-	layout.Parent = row
-
-	local icon = Instance.new("Frame")
+function Raider.drawIcon(icon, iconLayer)
 	icon.Name = "RaiderHatIcon"
-	icon.Size = UDim2.fromOffset(24, 21)
-	icon.BackgroundTransparency = 1
-	icon.LayoutOrder = 1
-	icon.Parent = row
 	local gold = Color3.fromRGB(247, 195, 118)
 	iconLayer(icon, 5, 3, 14, 13, gold, 4)
 	iconLayer(icon, 5, 11, 14, 3, BAND, 1)
 	iconLayer(icon, 1, 14, 22, 4, gold, 2)
 
-	local name = Instance.new("TextLabel")
-	name.Size = UDim2.fromOffset(0, 25)
-	name.AutomaticSize = Enum.AutomaticSize.X
-	name.BackgroundTransparency = 1
-	name.Font = Enum.Font.GothamBold
-	name.TextSize = 15
-	name.Text = displayName
-	name.TextColor3 = Color3.new(1, 1, 1)
-	name.TextStrokeTransparency = 0.25
-	name.LayoutOrder = 2
-	name.Parent = row
-	return plate
 end
 
-function Raider.new(character, head, hand, humanoid, displayName)
+function Raider.new(head, hand)
 	local hat = makeHat()
 	local grip, coil = makeWhip()
-	local nameplate = displayName and makeNameplate(head, displayName)
-	local originalDisplay = humanoid.DisplayDistanceType
 	local hatScale = 1
-	if nameplate then
-		character:SetAttribute("CustomSurvivorNameplate", true)
-		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		nameplate.Parent = head
-	end
 
 	return {
 		head = head,
@@ -156,24 +102,11 @@ function Raider.new(character, head, hand, humanoid, displayName)
 			hat.Parent = show and parent or nil
 			grip.Parent = show and parent or nil
 			coil.Parent = show and not casting and parent or nil
-			if nameplate then nameplate.Enabled = show end
 		end,
 		destroy = function()
 			hat:Destroy()
 			grip:Destroy()
 			coil:Destroy()
-			if nameplate then
-				nameplate:Destroy()
-				character:SetAttribute("CustomSurvivorNameplate", nil)
-				local state = character:GetAttribute("FogState")
-				if state == "hidden" then
-					humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-				elseif state then
-					humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
-				else
-					humanoid.DisplayDistanceType = originalDisplay
-				end
-			end
 		end,
 	}
 end
