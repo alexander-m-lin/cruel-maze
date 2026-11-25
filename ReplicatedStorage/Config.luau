@@ -31,7 +31,7 @@ Config.RESULTS_TIME = 6           -- seconds the result is shown before the next
 Config.MONSTER_COUNT = 2          -- monsters per match: players in the Monster role, the rest AI (they spread out when roaming)
 
 -- Relics: survivors win by collecting RELICS_NEEDED of the RELIC_TOTAL in the maze
-Config.RELICS_BY_QUADRANT = { 1, 2, 2, 6 } -- start, flanks, opposite (the top of the map)
+Config.RELICS_BY_QUADRANT = { 1, 2, 2, 5 } -- start, flanks, opposite (the top of the map)
 Config.RELIC_TOTAL = Config.RELICS_BY_QUADRANT[1] + Config.RELICS_BY_QUADRANT[2]
 	+ Config.RELICS_BY_QUADRANT[3] + Config.RELICS_BY_QUADRANT[4]
 Config.RELICS_NEEDED = 8
@@ -42,7 +42,7 @@ Config.RELIC_COLLECT_TIME = 3     -- seconds a survivor must stay in a relic's c
 Config.RELIC_VISION_RADIUS = 30   -- once a survivor has seen a relic, your team keeps seeing this many studs around it until it's collected
 
 -- Team captures and respawning
-Config.CAPTURE_LIMIT = 9
+Config.CAPTURE_LIMIT = 8
 Config.RESPAWN_TIME = 5           -- seconds to pick a sanctuary once the countdown opens
 
 -- Sanctuaries: safe blocks of cells with 2-3 exits that monsters can never enter, and where the

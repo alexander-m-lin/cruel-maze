@@ -164,7 +164,7 @@ and Living Nightmare whenever it's ready and a survivor is feared (then it goes 
 inner walls after feared survivors, faster). The cast animations are simple stand-ins for now.
 
 **How a match goes (as a survivor):**
-- Find and collect **8 of the 11 relics** within **4 minutes**. Standing on a relic shows a prompt (a mouse with its left button lit):
+- Find and collect **8 of the 10 relics** within **4 minutes**. Standing on a relic shows a prompt (a mouse with its left button lit):
   **left-click** to start collecting, then stay on it for 3 seconds (leaving or getting caught
   resets it; the monster turning up doesn't). Once anyone on your team has seen a relic,
   the area around it stays visible to your team until it's collected. Each maze has one relic
@@ -190,7 +190,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 - **Doors** (wall panels between two darker posts) open and close during the match. A door shakes,
   rumbles and kicks up dust for 2 seconds before it moves. Your map shows each door as you last saw it. With
   every door shut, everything is still reachable: doors only send you the long way round.
-- The monsters win when the timer expires or the team reaches **9 captures**.
+- The monsters win when the timer expires or the team reaches **8 captures**.
 
 ## Layout
 
