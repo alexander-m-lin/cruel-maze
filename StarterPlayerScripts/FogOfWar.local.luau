@@ -976,6 +976,39 @@ local function showCapturedSanctuaries()
 	end
 end
 
+-- RELICS THE MONSTER SIDE KNOWS (MonsterDiscovered: all of them from the start, with
+-- Config.MONSTERS_KNOW_RELICS): for a monster player, the relic's cell and its walls count as
+-- explored, as captured sanctuaries do for survivors: the area shows dimly, remembered, the way the
+-- Maze Master sees the whole maze. It's not sight: who's there now stays hidden, as anywhere you
+-- can't see.
+local relicsShown = {}        -- [relic info] = the maze it was shown in
+local function showKnownRelics()
+	local status = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
+	local folder = status and status:FindFirstChild("Relics")
+	if not folder or player:GetAttribute("Role") ~= Config.Roles.Monster then return end
+	local reach = maze:GetAttribute("CellSize") / 2 + 1.5   -- the cell round its centre, plus its walls
+	for _, info in folder:GetChildren() do
+		if info:GetAttribute("MonsterDiscovered") and relicsShown[info] ~= maze then
+			relicsShown[info] = maze
+			local c = info:GetAttribute("Center")
+			local x1, x2 = tileRange(c.X - reach, c.X + reach)
+			local z1, z2 = tileRange(c.Z - reach, c.Z + reach)
+			for x = x1, x2 do
+				for z = z1, z2 do
+					local tile = tiles[x][z]
+					if not tile.explored then
+						reveal(tile)
+						setTarget(tile, T_EXPLORED)
+					end
+				end
+			end
+		end
+	end
+	for info in relicsShown do
+		if not info.Parent then relicsShown[info] = nil end   -- an old match's relic
+	end
+end
+
 -- THE MAZE MASTER knows the whole layout: every tile is on their map
 local mapShownFor = nil
 local function showWholeMap()
@@ -996,6 +1029,7 @@ end
 local function updateVisibility()
 	if not ready or not (maze and maze.Parent) then return end
 	showCapturedSanctuaries()
+	showKnownRelics()
 	showWholeMap()
 	-- The animated victim still shares sight until their body is removed.
 	local eye, facing = eyesOf(player.Character, true)

@@ -179,7 +179,8 @@ inner walls after feared survivors, faster). The cast animations are simple stan
   start instead, one per relic in each quadrant (`WARD_FIELD_BY_QUADRANT`, so thickest at the top),
   never two in neighbouring cells or next to a sanctuary. A destroyed one is gone for the match, and
   the Maze Master places none. The monster side knows every relic's place from the start
-  (`MONSTERS_KNOW_RELICS`). Survivor bots that aren't after a relic go and destroy a ward they see
+  (`MONSTERS_KNOW_RELICS`): a monster player's fog shows each relic's cell dimly, as explored
+  (no live sight there). Survivor bots that aren't after a relic go and destroy a ward they see
   half the time (decided once per ward). Anything that reveals you (a false relic,
   being feared) also lights up a small ring round you for the monster side. AI monsters come for you,
   even through walls, whenever you're within 120 studs and the monster side can see you
