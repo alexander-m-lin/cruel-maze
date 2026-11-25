@@ -71,10 +71,10 @@ return {
 			id = "Crush", name = "Crush", cooldown = 30,
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			range = 100,            -- studs
-			windup = 2.5,           -- seconds from use to impact...
+			windup = 2,             -- seconds from use to impact...
 			crouch = 0.3,           -- ...the first of them crouched, then airborne
 			height = 16,            -- studs his arc rises (walls are 7)
-			telegraph = 1.7,        -- seconds before impact the landing ring shows
+			telegraph = 1.2,        -- seconds before impact the landing ring shows
 			threatRange = 40,       -- survivors this close to the landing see the ring through the fog
 			radius = 14,            -- studs
 			stun = 2.5,             -- seconds

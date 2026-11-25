@@ -86,22 +86,27 @@ function Raider.new(head, hand)
 		head = head,
 		hand = hand,
 		update = function(parent, show, casting)
-			if show then
+			-- Devour hides the head inside the hood, then hides the original body on release.
+			local showHat = show and head.LocalTransparencyModifier < 1
+			local showWhip = show and hand.LocalTransparencyModifier < 1
+			if showHat then
 				local headScale = math.max(head.Size.Y, head.Size.X / 2, head.Size.Z)
 				if headScale ~= hatScale then
 					hat:ScaleTo(headScale)
 					hatScale = headScale
 				end
 				hat:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y * 0.47, 0))
+			end
+			if showWhip then
 				local attachment = hand:FindFirstChild("RightGripAttachment")
 				local gripPosition = attachment and attachment.Position or Vector3.new(0, -hand.Size.Y * 0.35, 0)
 				local pose = hand.CFrame * CFrame.new(gripPosition)
 				grip:PivotTo(pose)
 				if not casting then coil:PivotTo(pose) end
 			end
-			hat.Parent = show and parent or nil
-			grip.Parent = show and parent or nil
-			coil.Parent = show and not casting and parent or nil
+			hat.Parent = showHat and parent or nil
+			grip.Parent = showWhip and parent or nil
+			coil.Parent = showWhip and not casting and parent or nil
 		end,
 		destroy = function()
 			hat:Destroy()
