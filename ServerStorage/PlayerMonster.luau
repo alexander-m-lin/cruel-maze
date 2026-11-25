@@ -80,6 +80,8 @@ function PlayerMonster.new(player, maze, options)
 end
 
 function PlayerMonster:Destroy()
+	self.active = false
+	if self.nightmareEnd then self.nightmareEnd() end
 	if self.model then self.model:Destroy() end
 	self.model = nil
 	if self.player.Parent then
@@ -189,7 +191,7 @@ function PlayerMonster:DevourCatch(survivor)
 	local root = rootOf(self.player)
 	local theirs = rootOf(survivor)
 	if not (root and theirs) then return end
-	self:catch(survivor, (theirs.Position - root.Position) * Vector3.new(1, 0, 1), os.clock())
+	return self:catch(survivor, (theirs.Position - root.Position) * Vector3.new(1, 0, 1), os.clock())
 end
 
 -- THE MINOTAUR'S CHARGE (HeroAbilities.Minotaur plans it and decides who it catches; the player's
@@ -267,7 +269,6 @@ function PlayerMonster:Nightmare(def, onEnd)
 	if not self.active or self.killUntil or os.clock() < (self.stunUntil or 0) then return false end
 	local character = self.player.Character
 	if not rootOf(self.player) then return false end
-	local untilServer = workspace:GetServerTimeNow() + def.duration
 	local function setGroup(group)
 		for _, d in character:GetDescendants() do
 			if d:IsA("BasePart") then d.CollisionGroup = group end
@@ -275,20 +276,35 @@ function PlayerMonster:Nightmare(def, onEnd)
 	end
 	setGroup("Nightmare")
 	self.player:SetAttribute("NightmareBoost", def.speedBoost)
-	self.player:SetAttribute("NightmareUntil", untilServer)
-	self.model:SetAttribute("NightmareUntil", untilServer)
-	self.model:SetAttribute("CastKind", "LivingNightmare")
-	self.model:SetAttribute("CastAt", workspace:GetServerTimeNow())
-	task.delay(def.duration, function()
-		if (self.player:GetAttribute("NightmareUntil") or 0) > workspace:GetServerTimeNow() + 0.05 then return end  -- cast again since
+	self.nightmareEnd = function()
+		self.nightmareEnd, self.nightmareToken = nil, nil
 		self.player:SetAttribute("NightmareUntil", nil)
+		self.player:SetAttribute("NightmareBoost", nil)
 		if self.model then self.model:SetAttribute("NightmareUntil", nil) end
-		if character.Parent then
+		if character.Parent and self.player.Character == character then
 			setGroup("MonsterPlayers")
 			onEnd(character)
 		end
-	end)
+	end
+	self:RefreshNightmare(def)
+	self.model:SetAttribute("CastKind", "LivingNightmare")
+	self.model:SetAttribute("CastAt", workspace:GetServerTimeNow())
 	return true
+end
+
+function PlayerMonster:Nightmaring()
+	return self.nightmareEnd ~= nil and (self.player:GetAttribute("NightmareUntil") or 0) > workspace:GetServerTimeNow()
+end
+
+function PlayerMonster:RefreshNightmare(def)
+	local token = {}
+	self.nightmareToken = token
+	local untilServer = workspace:GetServerTimeNow() + def.duration
+	self.player:SetAttribute("NightmareUntil", untilServer)
+	self.model:SetAttribute("NightmareUntil", untilServer)
+	task.delay(def.duration, function()
+		if self.nightmareToken == token then self.nightmareEnd() end
+	end)
 end
 
 function PlayerMonster:Step(dt, targets)
@@ -410,7 +426,7 @@ function PlayerMonster:catch(player, toThem, now)
 	self.model:SetAttribute("KillVictim", player.UserId)
 	self.model:SetAttribute("KillStart", workspace:GetServerTimeNow())
 	self:publish()
-	self.onCatch(player, self)
+	return self.onCatch(player, self) ~= false
 end
 
 return PlayerMonster

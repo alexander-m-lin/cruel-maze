@@ -10,7 +10,7 @@
 -- computers draw it from the same "Devour..." attributes whatever the hero). A stun or pull
 -- meanwhile calls it off (monster.devourToken is cleared). Nobody to target: not used, no cooldown.
 --
---   local ok, message = AutoCatch.run(ctx, cast)
+--   local ok, message = AutoCatch.run(ctx, cast, onCatch) -- optional callback on a confirmed catch
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DevourAim = require(ReplicatedStorage.DevourAim)
@@ -23,11 +23,11 @@ local function flat(v) return v * Vector3.new(1, 0, 1) end
 
 -- not stunned, pulled (a whip) or mid-kill: free to carry on with the catch
 local function monsterFree(monster)
-	if monster:Killing() or (monster.stunUntil or 0) > os.clock() or monster.pull ~= nil then return false end
+	if not monster.active or monster:Killing() or (monster.stunUntil or 0) > os.clock() or monster.pull ~= nil then return false end
 	return not (monster.player and Movement.held(monster.player))
 end
 
-function AutoCatch.run(ctx, cast)
+function AutoCatch.run(ctx, cast, onCatch)
 	local monster, def = cast.monster, cast.def
 	if not (monster and monster.DevourStart and monster.pos) or not monster.active then return false end   -- (inactive: the countdown)
 	local objectives = ctx.match.objectives
@@ -90,7 +90,7 @@ function AutoCatch.run(ctx, cast)
 			if ctx.match ~= match or not monsterFree(monster) then return end
 			local theirs = ctx.rootOf(survivor)
 			if not theirs or survivor:GetAttribute("Seized") or objectives:IsSafe(theirs.Position) then return end
-			monster:DevourCatch(survivor)
+			if monster:DevourCatch(survivor) and onCatch then onCatch() end
 		end)
 	end)
 	return true

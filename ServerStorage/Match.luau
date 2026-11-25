@@ -334,9 +334,9 @@ end
 -- A successful monster catch (including a crushing wall) uses the same counter and respawn path.
 local function onCaught(player, monster, kill)
 	if not canPlay() or not player.Parent or player:GetAttribute("Role") ~= Roles.Survivor
-		or respawns[player] or player:GetAttribute("Seized") then return end
+		or respawns[player] or player:GetAttribute("Seized") then return false end
 	local character = aliveCharacter(player)
-	if not character then return end
+	if not character then return false end
 	player:SetAttribute("Seized", true)
 	scheduleRespawn(player, character)
 	teamCaptures += 1
@@ -344,6 +344,7 @@ local function onCaught(player, monster, kill)
 	if not sandbox and teamCaptures >= Config.CAPTURE_LIMIT then matchOutcome = "caught" end
 	if not isBot(player) then caughtEvent:FireClient(player) end
 	playCapture(player, character, kill or (monster and monster.kill))
+	return true
 end
 
 -- Can the monster side see this spot right now? The same sources as their fog (FogOfWar), checked
@@ -436,6 +437,15 @@ chooseSpawnEvent.OnServerEvent:Connect(function(player, sanctuaryId)
 	player:SetAttribute("Sanctuary", sanctuaryId)
 end)
 
+local function publishFalseRelics()
+	local ids = {}
+	for _, relic in objectives and objectives.fakes or {} do table.insert(ids, relic.id) end
+	for _, player in Players:GetPlayers() do
+		local role = player:GetAttribute("Role")
+		if role == Roles.Monster or role == Roles.MazeMaster then falseRelicsEvent:FireClient(player, ids) end
+	end
+end
+
 local function cleanUp()
 	Abilities.stop()
 	Encrypt.clear()
@@ -447,6 +457,7 @@ local function cleanUp()
 	table.clear(bots)
 	if objectives then objectives:Destroy() end
 	objectives = nil
+	publishFalseRelics()
 	if doors then doors:Destroy() end
 	doors = nil
 	crushers = nil
@@ -859,16 +870,10 @@ local function runCountdown()
 			noticeEvent:FireAllClients(("%s captured a sanctuary!"):format(player.DisplayName))
 		end,
 		-- a false relic was placed: tell the monster side (only them) which relics are false
-		onFalseRelicPlaced = function()
-			local ids = {}
-			for _, relic in objectives.fakes do table.insert(ids, relic.id) end
-			for _, player in Players:GetPlayers() do
-				local role = player:GetAttribute("Role")
-				if role == Roles.Monster or role == Roles.MazeMaster then falseRelicsEvent:FireClient(player, ids) end
-			end
-		end,
+		onFalseRelicPlaced = publishFalseRelics,
 		-- a survivor clicked a false relic: revealed to the monster side, and slowed
 		onFalseRelic = function(player, relic)
+			publishFalseRelics()
 			local now = workspace:GetServerTimeNow()
 			player:SetAttribute("RevealedUntil", now + Config.FALSE_RELIC_REVEAL_TIME)
 			player:SetAttribute("SlowUntil", now + Config.FALSE_RELIC_SLOW_TIME)
@@ -950,8 +955,6 @@ local function runCountdown()
 		for _, role in roles do if role == Roles.Survivor then humans += 1 end end
 		for _ = 1, math.max(0, Config.ROLE_SLOTS.Survivor - humans) do addBot() end
 	end
-	if sandbox then objectives:AddFalseRelic(Sandbox.FALSE_RELIC[1], Sandbox.FALSE_RELIC[2]) end
-
 	setState(States.Countdown, Config.COUNTDOWN)
 	for player, role in roles do
 		player:SetAttribute("Role", role)
@@ -980,6 +983,7 @@ local function runCountdown()
 			task.spawn(player.LoadCharacter, player)  -- a fresh character (start sanctuary, or monster spot)
 		end
 	end
+	if sandbox then objectives:AddFalseRelic(Sandbox.FALSE_RELIC[1], Sandbox.FALSE_RELIC[2]) end
 	task.wait(Config.COUNTDOWN)
 end
 

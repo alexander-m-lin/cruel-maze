@@ -8,7 +8,7 @@
 -- reaching a sanctuary or another survivor clears it; otherwise they're feared: "FearedUntil",
 -- "FearSlow" (Movement slows them) and "RevealedUntil" (the monster side sees them).
 --
--- LIVING NIGHTMARE: (monster players; AI monsters don't use it yet) the character goes into the
+-- LIVING NIGHTMARE: the character goes into the
 -- "Nightmare" collision group, which passes through the maze's "MazeInner" walls and doors, and
 -- "NightmareUntil" + "NightmareBoost" speed it up toward feared survivors (Movement, SpeedCheck).
 
@@ -25,13 +25,12 @@ local function flat(v) return v * Vector3.new(1, 0, 1) end
 ---------------------------------------------------------------- Devour
 -- (the auto-targeted catch itself is AutoCatch, shared with the Minotaur's Tear Asunder)
 function handlers.Devour(ctx, cast)
-	local ok, message = AutoCatch.run(ctx, cast)
-	if not ok then return ok, message end
 	local monster, def = cast.monster, cast.def
-	local now = workspace:GetServerTimeNow()
-	-- in his Living Nightmare it recharges much faster
-	local nightmare = (cast.user ~= nil and (cast.user:GetAttribute("NightmareUntil") or 0) > now)
-		or (cast.user == nil and monster.Nightmaring ~= nil and monster:Nightmaring())
+	local ok, message = AutoCatch.run(ctx, cast, function()
+		if monster:Nightmaring() then monster:RefreshNightmare(cast.hero.abilities.Ultimate) end
+	end)
+	if not ok then return ok, message end
+	local nightmare = monster:Nightmaring()
 	return true, nil, nightmare and def.nightmareCooldown or nil
 end
 

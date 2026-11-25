@@ -52,6 +52,8 @@ local BODY_RADIUS  = 4      -- how wide it is, for checking it can fit past wall
 local RIG_SCALE    = 1.8    -- the rig is scaled up by this much (bigger = longer, slower strides)
 local TURN_SPEED   = 8      -- how quickly it turns to face where it's going
 local ROAM_CHOICES = 12     -- when roaming with other monsters, how many random cells it weighs up
+local RECENT_RELIC_TIME = 20  -- seconds after collection that a relic is a priority
+local RELIC_REVISIT_TIME = 15 -- seconds between patrol visits to the same relic
 
 -- THE KILL (the stand-in monster): when it catches someone it stops, lifts them over its head, and
 -- tears them apart. Times in seconds from the catch. MonsterAnimate draws it on players' computers
@@ -244,6 +246,7 @@ function MonsterAI.new(maze, options)
 	self.pos = self:centerOf(start[1], start[2])
 	self.facing = Vector3.new(0, 0, -1)
 	self.path = {}            -- list of {x, z} cells still to walk through
+	self.relicVisits = {}
 	self.mode = "roam"
 	self.chaseTarget, self.targetCell, self.lastSeenAt = nil, nil, 0
 	self.chaseStartedAt = 0
@@ -255,6 +258,7 @@ function MonsterAI.new(maze, options)
 end
 
 function MonsterAI:Destroy()
+	self.active = false
 	if self.model then self.model:Destroy() end
 	self.model = nil
 end
@@ -284,8 +288,8 @@ function MonsterAI:findPath(sx, sz, tx, tz)
 		head += 1
 		if c[1] == tx and c[2] == tz then break end
 		for _, d in DIRS do
-			if not walls[c[1]][c[2]][d[3]] then          -- no wall on that side = can walk through
-				local nx, nz = c[1] + d[1], c[2] + d[2]
+			local nx, nz = c[1] + d[1], c[2] + d[2]
+			if walls[nx] and walls[nx][nz] and (self.nightmareUntil or not walls[c[1]][c[2]][d[3]]) then
 				if cameFrom[key(nx, nz)] == nil and not self.isBlocked(nx, nz) then
 					cameFrom[key(nx, nz)] = c
 					table.insert(queue, {nx, nz})
@@ -395,6 +399,20 @@ end
 -- Each hero with a Q/E brain (MonsterAI.BRAINS): when to use them
 local brains = {}
 MonsterAI.BRAINS = brains          -- [hero id] = true for heroes whose Q and E the AI knows how to use
+local NIGHTMARE = Heroes.get("FearEater").abilities.Ultimate
+
+function MonsterAI:fearedTarget(targets, now)
+	local serverNow = workspace:GetServerTimeNow()
+	local best, nearest = nil, NIGHTMARE.pursuitRange
+	for _, target in targets do
+		local root = rootOf(target)
+		if root and (self.graceUntil[target] or 0) <= now and (target:GetAttribute("FearedUntil") or 0) > serverNow then
+			local distance = ((root.Position - self.pos) * Vector3.new(1, 0, 1)).Magnitude
+			if distance <= nearest then best, nearest = target, distance end
+		end
+	end
+	return best
+end
 
 function MonsterAI:castAbilities(targets)
 	if self.dash or self.killUntil or self.charging or self.leap or self.devourToken then return end
@@ -402,19 +420,15 @@ function MonsterAI:castAbilities(targets)
 	if brain then return brain(self, targets) end
 end
 
--- FEAR EATER: Instill Fear on cooldown; Living Nightmare when it's ready and any survivor is feared
+-- FEAR EATER: Instill Fear on cooldown; prioritize Nightmare when there's a feared quarry in reach.
 brains.FearEater = function(self, targets)
+	if self:Nightmaring() and self.chaseTarget
+		and (self.chaseTarget:GetAttribute("FearedUntil") or 0) > workspace:GetServerTimeNow() then return end
+	if not self:Nightmaring() and Abilities.ready(self, "Ultimate") and self:fearedTarget(targets, os.clock()) then
+		if Abilities.useMonster(self, "Ultimate", self.facing) then return end
+	end
 	if Abilities.ready(self, "Secondary") then
 		Abilities.useMonster(self, "Secondary", self.facing)
-	end
-	if not self.nightmareUntil and Abilities.ready(self, "Ultimate") then
-		local now = workspace:GetServerTimeNow()
-		for _, player in targets do
-			if (player:GetAttribute("FearedUntil") or 0) > now then
-				Abilities.useMonster(self, "Ultimate", self.facing)
-				break
-			end
-		end
 	end
 end
 
@@ -620,14 +634,18 @@ end
 -- survivors def.speedBoost faster. (onEnd is for monster players; it sorts itself out: endNightmare.)
 function MonsterAI:Nightmare(def)
 	if not self.active or self.killUntil or self.pull or os.clock() < (self.stunUntil or 0) then return false end
-	self.nightmareUntil = os.clock() + def.duration
 	self.nightmareBoost = def.speedBoost
 	self.path = {}
-	local untilServer = workspace:GetServerTimeNow() + def.duration
-	self.model:SetAttribute("NightmareUntil", untilServer)
+	self.detectTimer = 0
+	self:RefreshNightmare(def)
 	self.model:SetAttribute("CastKind", "LivingNightmare")
 	self.model:SetAttribute("CastAt", workspace:GetServerTimeNow())
 	return true
+end
+
+function MonsterAI:RefreshNightmare(def)
+	self.nightmareUntil = os.clock() + def.duration
+	self.model:SetAttribute("NightmareUntil", workspace:GetServerTimeNow() + def.duration)
 end
 
 function MonsterAI:Nightmaring()
@@ -668,7 +686,8 @@ end
 -- Where to roam next: a random cell it's allowed into. With other monsters about, it weighs up
 -- several random cells and takes the one furthest from the others - both where they are and
 -- where they're heading - so they spread out instead of bunching up.
-function MonsterAI:pickRoamCell()
+-- Patrol uncollected relics and investigate recent collections before wandering.
+function MonsterAI:pickRoamCell(now)
 	local maze = self.maze
 	local function randomCell()
 		local tx, tz
@@ -685,6 +704,25 @@ function MonsterAI:pickRoamCell()
 			if other.roamGoal then table.insert(others, other.roamGoal) end
 		end
 	end
+	local cx, cz = self:cellOf(self.pos)
+	local bestRelic, bestRelicScore = nil, -math.huge
+	for _, relic in maze.relics do
+		local x, z = relic.x, relic.z
+		local collectedAt = relic.collectedAt or -math.huge
+		local age = now - collectedAt
+		local visitedAt = self.relicVisits[relic] or -math.huge
+		if (relic.collected and age >= RECENT_RELIC_TIME) or (x == cx and z == cz) or self.isBlocked(x, z)
+			or (visitedAt >= collectedAt and now - visitedAt < RELIC_REVISIT_TIME) then continue end
+		local distance = math.abs(x - cx) + math.abs(z - cz)
+		local separation = 6
+		for _, cell in others do
+			separation = math.min(separation, math.abs(x - cell[1]) + math.abs(z - cell[2]))
+		end
+		local recent = relic.collected and 15 * (1 - age / RECENT_RELIC_TIME) or 0
+		local score = recent + separation - distance * 0.6 + math.random() * 3
+		if score > bestRelicScore then bestRelic, bestRelicScore = relic, score end
+	end
+	if bestRelic then return bestRelic.x, bestRelic.z, bestRelic end
 	if #others == 0 then return randomCell() end
 	local bestX, bestZ, bestScore
 	for _ = 1, ROAM_CHOICES do
@@ -753,8 +791,8 @@ function MonsterAI:Step(dt, targets)
 	end
 	-- A Minotaur cast takes the frame. Charge or Crush can start a windup here,
 	-- before the chase code below gets a chance to start Tear Asunder.
-	if self.castsAbilities and self:castAbilities(targets) then return end
 	if self.nightmareUntil and now >= self.nightmareUntil then self:endNightmare() end
+	if self.castsAbilities and self:castAbilities(targets) then return end
 	local maze = self.maze
 
 	-- The player it was chasing is out of reach (reached safety, caught, left): give up on them
@@ -767,18 +805,21 @@ function MonsterAI:Step(dt, targets)
 		end
 	end
 
-	-- 1. SENSES (5 times a second): pick the closest player it can detect
+	-- 1. SENSES (5 times a second): Nightmare tracks feared survivors before ordinary sight.
 	self.detectTimer -= dt
 	if self.detectTimer <= 0 then
 		self.detectTimer = 0.2
-		local best, bestDist
-		for _, player in targets do
-			local root = rootOf(player)
-			local revealed = root and ((player:GetAttribute("RevealedUntil") or 0) > workspace:GetServerTimeNow()
-				or (self.spottedBySide ~= nil and self.spottedBySide(player)))
-			if root and (self.graceUntil[player] or 0) < now and self:canDetect(root, revealed) then
-				local d = (root.Position - self.pos).Magnitude
-				if not bestDist or d < bestDist then best, bestDist = player, d end
+		local best = self.nightmareUntil and self:fearedTarget(targets, now)
+		if not best then
+			local bestDist
+			for _, player in targets do
+				local root = rootOf(player)
+				local revealed = root and ((player:GetAttribute("RevealedUntil") or 0) > workspace:GetServerTimeNow()
+					or (self.spottedBySide ~= nil and self.spottedBySide(player)))
+				if root and (self.graceUntil[player] or 0) < now and self:canDetect(root, revealed) then
+					local d = (root.Position - self.pos).Magnitude
+					if not bestDist or d < bestDist then best, bestDist = player, d end
+				end
 			end
 		end
 		if best then
@@ -795,6 +836,14 @@ function MonsterAI:Step(dt, targets)
 		elseif self.mode == "chase" and now - self.lastSeenAt > LOSE_AFTER then
 			self.mode = "search"                       -- head for where it last saw you
 			self.path = {}
+		end
+		if self.mode == "roam" then
+			local last = self.lastRelicCollection or -math.huge
+			for _, relic in maze.relics do last = math.max(last, relic.collectedAt or -math.huge) end
+			if last > (self.lastRelicCollection or -math.huge) then
+				self.lastRelicCollection = last
+				if now - last < RECENT_RELIC_TIME then self.path = {} end
+			end
 		end
 	end
 
@@ -821,7 +870,10 @@ function MonsterAI:Step(dt, targets)
 				if #self.path == 0 and self.mode == "search" then self.mode = "roam" end   -- reached it, nobody here
 			end
 			if self.mode == "roam" and #self.path == 0 then
-				local tx, tz = self:pickRoamCell()
+				local relic = self.roamRelic
+				if relic and relic.x == cx and relic.z == cz then self.relicVisits[relic] = now end
+				local tx, tz, nextRelic = self:pickRoamCell(now)
+				self.roamRelic = nextRelic
 				self.roamGoal = { tx, tz }
 				self.path = self:findPath(cx, cz, tx, tz)
 			end
@@ -901,7 +953,7 @@ function MonsterAI:catch(player, root, now)
 	self.model:SetAttribute("KillVictim", player.UserId)
 	self.model:SetAttribute("KillStart", workspace:GetServerTimeNow())
 	self:publish(now)
-	self.onCatch(player, self)
+	return self.onCatch(player, self) ~= false
 end
 
 ---------------------------------------------------------------- Devour
@@ -953,7 +1005,7 @@ end
 -- 3: caught them
 function MonsterAI:DevourCatch(survivor)
 	local root = rootOf(survivor)
-	if root then self:catch(survivor, root, os.clock()) end
+	if root then return self:catch(survivor, root, os.clock()) end
 end
 
 function MonsterAI:stepDash(now)

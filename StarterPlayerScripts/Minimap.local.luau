@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local FogState = require(script.Parent:WaitForChild("FogState"))
+local falseRelicIds = require(script.Parent:WaitForChild("FalseRelicIds"))
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -46,6 +47,7 @@ local DOT_SELF     = Color3.fromRGB(255, 255, 255)
 local DOT_ALLY     = Color3.fromRGB(80, 220, 235)
 local DOT_RELIC    = Color3.fromRGB(255, 205, 80)
 local DOT_MONSTER  = Color3.fromRGB(255, 50, 50)
+local FALSE_RELIC_OUTLINE = Color3.fromRGB(255, 40, 30)
 
 ---------------------------------------------------------------- the frame
 local gui = Instance.new("ScreenGui")
@@ -202,7 +204,7 @@ end
 local dots = {}               -- reused each frame: [n] = Frame
 local used = 0
 
-local function dot(worldPos, color, size, half, square)
+local function dot(worldPos, color, size, half, square, outline)
 	used += 1
 	local d = dots[used]
 	if not d then
@@ -214,9 +216,6 @@ local function dot(worldPos, color, size, half, square)
 		corner.CornerRadius = UDim.new(0.5, 0)
 		corner.Parent = d
 		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.new(0, 0, 0)
-		stroke.Thickness = 1
-		stroke.Transparency = 0.3
 		stroke.Parent = d
 		d.Parent = dotLayer
 		dots[used] = d
@@ -227,6 +226,9 @@ local function dot(worldPos, color, size, half, square)
 	d.BackgroundColor3 = color
 	d.Rotation = square and 45 or 0
 	d.UICorner.CornerRadius = UDim.new(square and 0 or 0.5, 0)
+	d.UIStroke.Color = outline or Color3.new(0, 0, 0)
+	d.UIStroke.Thickness = outline and 2 or 1
+	d.UIStroke.Transparency = outline and 0 or 0.3
 	d.Visible = true
 	d.ZIndex = color == DOT_SELF and 4 or 3
 end
@@ -249,7 +251,8 @@ local function drawDots(half)
 			local known = (myRole == Roles.MazeMaster) or (monsterSide and info:GetAttribute("MonsterDiscovered"))
 				or (not monsterSide and info:GetAttribute("Discovered"))
 			if known and not info:GetAttribute("Collected") then
-				dot(info:GetAttribute("Center"), DOT_RELIC, 8, half, true)
+				local outline = monsterSide and falseRelicIds[info:GetAttribute("Id")] and FALSE_RELIC_OUTLINE or nil
+				dot(info:GetAttribute("Center"), DOT_RELIC, 8, half, true, outline)
 			end
 		end
 	end

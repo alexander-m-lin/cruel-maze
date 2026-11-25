@@ -166,6 +166,7 @@ end
 
 local function collect(self, relic, player)
 	relic.collected = true
+	relic.collectedAt = os.clock()
 	relic.info:SetAttribute("Collected", true)
 	self.collected += 1
 	self.status:SetAttribute("RelicsCollected", self.collected)
