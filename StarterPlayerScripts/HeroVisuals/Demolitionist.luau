@@ -1,3 +1,7 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local FlashTrajectory = require(ReplicatedStorage:WaitForChild("FlashTrajectory"))
+
 local Demolitionist = {}
 
 local RED = Color3.fromRGB(222, 53, 41)
@@ -63,5 +67,53 @@ function Demolitionist.new(_, _, character)
 		destroy = function() pack:Destroy() end,
 	}
 end
+
+local preview = Instance.new("Model")
+preview.Name = "FlashGrenadeAim"
+local segments = 40
+local rangeParts = {}
+local function previewPart()
+	local part = Instance.new("Part")
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = Color3.fromRGB(173, 237, 255)
+	part.Parent = preview
+	return part
+end
+for i = 1, segments do rangeParts[i] = previewPart() end
+local spot = previewPart()
+spot.Shape = Enum.PartType.Cylinder
+spot.Size = Vector3.new(0.12, 3.5, 3.5)
+
+Demolitionist.aim = {
+	Primary = {
+		update = function(player, def, point)
+			local maze = workspace:FindFirstChild("Maze")
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if not (maze and root) then preview.Parent = nil return end
+			local floor = maze:GetAttribute("FloorY")
+			local half = maze:GetAttribute("Cells") * maze:GetAttribute("CellSize") / 2
+			local target = FlashTrajectory.target(root.Position, point, root.CFrame.LookVector, floor, half, def)
+			-- Lift the marker over the fog along the camera's viewing axis, preserving screen position.
+			local rise = maze:GetAttribute("WallHeight") + 1.3
+			local projected = Config.CAMERA_DIRECTION * (rise / Config.CAMERA_DIRECTION.Y)
+			local center = Vector3.new(root.Position.X, floor, root.Position.Z) + projected
+			for i, part in rangeParts do
+				local angle = 2 * math.pi * i / segments
+				local radial = Vector3.new(math.cos(angle), 0, math.sin(angle))
+				local at = center + radial * def.range
+				part.Size = Vector3.new(2 * def.range * math.sin(math.pi / segments) + 0.06, 0.08, 0.24)
+				part.CFrame = CFrame.lookAt(at, at + radial)
+				part.Transparency = 0.36
+			end
+			local landing = Vector3.new(target.X, floor + 0.05, target.Z) + projected
+			spot.CFrame = CFrame.new(landing) * CFrame.Angles(0, 0, math.pi / 2)
+			spot.Transparency = 0.2
+			preview.Parent = workspace.CurrentCamera
+		end,
+		hide = function() preview.Parent = nil end,
+	},
+}
 
 return Demolitionist

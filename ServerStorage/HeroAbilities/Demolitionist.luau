@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local FlashTrajectory = require(game:GetService("ReplicatedStorage").FlashTrajectory)
 local MazeBreach = require(ServerStorage.MazeBreach)
 
 local handlers, charges = {}, {}
@@ -57,34 +58,83 @@ local function reveal(ctx, at, def)
 	task.delay(def.revealDuration, function() mark:Destroy() end)
 end
 
+-- The server keeps monster positions at floor level. Check a body-sized capsule
+-- at each position along this step of the grenade's flight, up to the first wall.
+local function monsterContact(match, from, to, def, rays)
+	local travel = to - from
+	local flatTravel = Vector3.new(travel.X, 0, travel.Z)
+	local lengthSquared = flatTravel:Dot(flatTravel)
+	local radius = def.monsterContactRadius + def.projectileRadius
+	local best, first
+	for _, monster in match.monsters do
+		if not monster.active or not monster.pos then continue end
+		local t = lengthSquared > 0 and math.clamp((monster.pos - from):Dot(flatTravel) / lengthSquared, 0, 1) or 0.5
+		if first and t >= first then continue end
+		local point = from + travel * t
+		local body = Vector3.new(monster.pos.X,
+			math.clamp(point.Y, monster.pos.Y + 1, monster.pos.Y + def.monsterContactHeight), monster.pos.Z)
+		local toward = body - point
+		if toward.Magnitude <= radius and (toward.Magnitude < 0.001 or not workspace:Raycast(point, toward, rays)) then
+			best, first = point, t
+		end
+	end
+	return best
+end
+
 function handlers.FlashGrenade(ctx, cast)
 	local match, def = ctx.match, cast.def
-	local at = cast.root.Position
-	local grenade, body = device(ctx, "FlashGrenade", at, Vector3.one * (def.projectileRadius * 2),
+	local maze = match.maze
+	local from = cast.root.Position
+	local target = FlashTrajectory.target(from, cast.point, cast.aim, maze.floorY, maze.half, def)
+	local wallTop = maze.floorY + maze.model:GetAttribute("WallHeight")
+	local grenade, body = device(ctx, "FlashGrenade", from, Vector3.one * (def.projectileRadius * 2),
 		Enum.PartType.Ball, Color3.fromRGB(122, 163, 172))
-	ctx.fx:FireAllClients("DemolitionThrow", cast.user.UserId, at)
-	local velocity = cast.aim * def.throwSpeed + Vector3.yAxis * def.lift
+	ctx.fx:FireAllClients("DemolitionThrow", cast.user.UserId, target)
 	local gravity = -Vector3.yAxis * def.gravity
 	local rays = ctx.rayParams
 	task.spawn(function()
+		local at, velocity = from, Vector3.zero
 		local simulated = 0
+		local lobbing, contacted = true, false
 		local started = os.clock()
-		while simulated < def.fuse do
+		while simulated < def.fuse and not contacted do
 			RunService.Heartbeat:Wait()
 			if not grenade.Parent or not active(match, ctx) then return end
 			local elapsed = math.min(os.clock() - started, def.fuse)
 			while simulated < elapsed do
 				local dt = math.min(def.physicsStep, elapsed - simulated)
+				if lobbing then dt = math.min(dt, def.lobDuration - simulated) end
 				simulated += dt
-				local displacement = (velocity + gravity * (dt / 2)) * dt
-				velocity += gravity * dt
-				if displacement.Magnitude < 1e-5 then continue end
-				local hit = workspace:Spherecast(at, def.projectileRadius, displacement, rays)
-				if not hit then
-					at += displacement
+				local displacement
+				if lobbing then
+					local nextPoint = FlashTrajectory.at(from, target, wallTop, def.lobClearance, simulated / def.lobDuration)
+					displacement = nextPoint - at
+					velocity = displacement / dt
 				else
-					at += displacement.Unit * hit.Distance + hit.Normal * 0.025
-					velocity -= hit.Normal * ((1 + def.bounce) * math.min(velocity:Dot(hit.Normal), 0))
+					displacement = (velocity + gravity * (dt / 2)) * dt
+					velocity += gravity * dt
+				end
+				local hit = displacement.Magnitude > 1e-5 and workspace:Spherecast(at, def.projectileRadius, displacement, rays)
+				local nextAt = hit and (at + displacement.Unit * hit.Distance + hit.Normal * 0.025) or at + displacement
+				local contact = monsterContact(match, at, nextAt, def, rays)
+				if contact then
+					at, contacted = contact, true
+					break
+				end
+				at = nextAt
+				local normal = hit and hit.Normal
+				if lobbing and (hit or simulated >= def.lobDuration) then
+					local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
+					if horizontal.Magnitude > def.landingSpeed then horizontal = horizontal.Unit * def.landingSpeed end
+					velocity = horizontal + Vector3.yAxis * math.max(velocity.Y, -def.landingDropSpeed)
+					lobbing = false
+					if not normal then
+						normal = Vector3.yAxis
+						at += normal * 0.025
+					end
+				end
+				if normal then
+					velocity -= normal * ((1 + def.bounce) * math.min(velocity:Dot(normal), 0))
 				end
 			end
 			body.Position = at

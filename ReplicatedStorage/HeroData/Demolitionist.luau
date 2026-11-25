@@ -5,9 +5,12 @@ return {
 	abilities = {
 		Primary = {
 			id = "FlashGrenade", name = "Flash Grenade", cooldown = 12,
+			targeted = true, facingOnButton = true, range = 26,
 			fuse = 1.5, stunRadius = 18, stun = 0.5,
 			revealRadius = 45, revealDuration = 2,
-			throwSpeed = 48, lift = 15, gravity = 100, bounce = 0.8, projectileRadius = 0.55,
+			lobDuration = 0.65, lobClearance = 4, landingSpeed = 48, landingDropSpeed = 20,
+			gravity = 100, bounce = 0.8, projectileRadius = 0.55,
+			monsterContactRadius = 2.4, monsterContactHeight = 6,
 			physicsStep = 1 / 120,
 		},
 		Secondary = {

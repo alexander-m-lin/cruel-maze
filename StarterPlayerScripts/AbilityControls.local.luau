@@ -92,7 +92,7 @@ local function use(slot, fromButton)
 	if def.targeted then
 		if def.surfaceTarget then
 			if not fromButton then point = mouseOnFloor(true) end
-		else
+		elseif not (fromButton and def.facingOnButton) then
 			point = mouseOnFloor() or root.Position + root.CFrame.LookVector * (def.range or 0)
 		end
 	end
@@ -168,6 +168,14 @@ demolitionIcon.AnchorPoint = Vector2.new(0.5, 1)
 demolitionIcon.Position = UDim2.new(0.5, 0, 1, -126)
 demolitionIcon.Visible = false
 
+local aiming = {}   -- [slot] = the aimer while its key or button is held
+local function clearAim(slot)
+	local held = aiming[slot]
+	if held then held.aimer.hide() end
+	aiming[slot] = nil
+	return held
+end
+
 local buttons = {}
 for _, slot in Heroes.SLOTS do
 	local b = Instance.new("TextButton")
@@ -198,6 +206,20 @@ for _, slot in Heroes.SLOTS do
 	shade.Parent = b
 	Instance.new("UICorner", shade).CornerRadius = UDim.new(0, 8)
 	b.Activated:Connect(function() use(slot, true) end)
+	b.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch then return end
+		local hero = myHero()
+		local def = hero and hero.abilities[slot]
+		local aimer = def and def.facingOnButton and aimerFor(hero, slot)
+		if aimer then
+			clearAim(slot)
+			aiming[slot] = { aimer = aimer, def = def, touch = input }
+		end
+	end)
+	b.InputEnded:Connect(function(input)
+		local held = aiming[slot]
+		if held and held.touch == input then clearAim(slot) end
+	end)
 	buttons[slot] = { button = b, shade = shade }
 end
 
@@ -234,7 +256,6 @@ RunService.RenderStepped:Connect(function()
 end)
 
 ---------------------------------------------------------------- the keys
-local aiming = {}   -- [slot] = the aimer while its key is held
 local function bindSlot(slot)
 	ContextActionService:UnbindAction("Ability" .. slot)
 	ContextActionService:BindAction("Ability" .. slot, function(_, state)
@@ -244,6 +265,7 @@ local function bindSlot(slot)
 			local def = hero.abilities[slot]
 			local aimer = def and aimerFor(hero, slot)
 			if aimer then
+				clearAim(slot)
 				aiming[slot] = { aimer = aimer, def = def }
 			else
 				use(slot)
@@ -251,10 +273,10 @@ local function bindSlot(slot)
 			return Enum.ContextActionResult.Sink
 		elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
 			local held = aiming[slot]
-			if not held then return Enum.ContextActionResult.Pass end
-			aiming[slot] = nil
-			held.aimer.hide()
-			if state == Enum.UserInputState.End and myHero() then use(slot) end
+			if not held or held.touch then return Enum.ContextActionResult.Pass end
+			clearAim(slot)
+			local hero = myHero()
+			if state == Enum.UserInputState.End and hero and hero.abilities[slot] == held.def then use(slot) end
 			return Enum.ContextActionResult.Sink
 		end
 		return Enum.ContextActionResult.Pass
@@ -262,18 +284,20 @@ local function bindSlot(slot)
 end
 for slot in INPUTS do bindSlot(slot) end
 player:GetAttributeChangedSignal("Role"):Connect(function()     -- (Primary's button depends on the role)
-	aiming.Primary = nil
+	clearAim("Primary")
 	bindSlot("Primary")
 end)
 
 -- previews follow you while their keys are held (and go away if the match ends meanwhile)
 RunService.RenderStepped:Connect(function()
+	local hero = myHero()
 	for slot, held in aiming do
-		if myHero() then
-			held.aimer.update(player, held.def)
+		if hero and hero.abilities[slot] == held.def then
+			local point
+			if not held.touch and held.def.facingOnButton then point = mouseOnFloor() end
+			held.aimer.update(player, held.def, point)
 		else
-			held.aimer.hide()
-			aiming[slot] = nil
+			clearAim(slot)
 		end
 	end
 end)
