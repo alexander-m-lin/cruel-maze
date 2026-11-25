@@ -419,13 +419,14 @@ brains.FearEater = function(self, targets)
 end
 
 -- THE MINOTAUR:
---   Devastating Charge whenever it's ready and a survivor it can see (its own eyes, a reveal, or
+--   Devastating Charge if there is no Crush cast, it's ready, and a survivor it can see (its own eyes, a reveal, or
 --   its side's sight: as for chasing) is within CHARGE_RANGE in a clear straight run, wide enough
 --   for his body: at them.
 --   Crush whenever it's ready and, within its range, a survivor it can see is standing still to
---   capture something (collecting a relic or destroying a ward: "Collector" on its info), or a
---   landing would catch 2 or more survivors it can see in the stun (the best spot between them).
+--   capture something (collecting a relic or destroying a ward: "Collector" on its info), a
+--   landing would catch 2 or more survivors in the stun, or it can leap to a distant survivor.
 local CHARGE_RANGE = 70            -- studs
+local CRUSH_CHASE_MIN_DISTANCE = 35 -- studs, minimum leap distance when closing on one survivor
 local CRUSH_SPREAD = 0.85          -- (of its radius: survivors move during the leap, so it aims a bit tighter)
 
 -- survivors it can see now: { { player, root, at (floor-level) } }
@@ -464,20 +465,7 @@ brains.Minotaur = function(self, targets)
 	if not hero then return end
 	local seen = self:visibleSurvivors(targets)
 	if #seen == 0 then return end
-	-- Q: a clear charge at the nearest one in range
-	if Abilities.ready(self, "Secondary") then
-		local best, bestD
-		for _, s in seen do
-			local d = (s.at - self.pos).Magnitude
-			if d > 1 and d <= CHARGE_RANGE and (not bestD or d < bestD) and self:canPass(self.pos, s.at) then
-				best, bestD = s, d
-			end
-		end
-		if best then
-			return Abilities.useMonster(self, "Secondary", (best.at - self.pos).Unit)
-		end
-	end
-	-- E: on someone capturing, or where it'd stun the most (at least 2)
+	-- E: favor a group or a survivor capturing, then leap to close distance
 	if Abilities.ready(self, "Ultimate") then
 		local def = hero.abilities.Ultimate
 		local reach = {}
@@ -513,9 +501,31 @@ brains.Minotaur = function(self, targets)
 				end
 			end
 		end
+		if not spot then
+			local nearestD
+			for _, s in reach do
+				local d = (s.at - self.pos).Magnitude
+				if d >= CRUSH_CHASE_MIN_DISTANCE and (not nearestD or d < nearestD) then
+					spot, nearestD = s.at, d
+				end
+			end
+		end
 		if spot then
 			local toward = (spot - self.pos) * Vector3.new(1, 0, 1)
 			return Abilities.useMonster(self, "Ultimate", toward.Magnitude > 0.1 and toward.Unit or self.facing, spot)
+		end
+	end
+	-- Q: a clear charge at the nearest one in range
+	if Abilities.ready(self, "Secondary") then
+		local best, bestD
+		for _, s in seen do
+			local d = (s.at - self.pos).Magnitude
+			if d > 1 and d <= CHARGE_RANGE and (not bestD or d < bestD) and self:canPass(self.pos, s.at) then
+				best, bestD = s, d
+			end
+		end
+		if best then
+			return Abilities.useMonster(self, "Secondary", (best.at - self.pos).Unit)
 		end
 	end
 end
