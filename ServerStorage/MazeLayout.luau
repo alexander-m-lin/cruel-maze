@@ -265,60 +265,146 @@ function MazeLayout.carveSanctuaries(walls, n, count, spacing, options)
 end
 
 ---------------------------------------------------------------- relic rooms
--- Picks up to `count` relic cells: cells with 2-3 openings (so there's more than one way out),
--- not in or right next to a sanctuary, at least `spacing` cells apart (straight-line distance),
--- and at most `nearStart` of them in the start sanctuary's quarter of the maze.
--- Monsters can walk through relic cells, so picks never affect how the maze connects.
--- If it can't fit `count` relics that far apart, it tries again with the spacing reduced in
--- half-cell steps (down to 2), so the match always gets its full set.
--- Returns a list of { x, z }, and the spacing actually used.
-local tryPick
-function MazeLayout.pickRelics(walls, n, sanctuaries, count, spacing, nearStart)
-	local picks
-	local s = spacing
-	while true do
-		picks = tryPick(walls, n, sanctuaries, count, s, nearStart or count)
-		if #picks >= count or s <= 2 then break end
-		s -= 0.5
+-- For each cell, list the chokepoints between it and the start. A DFS subtree
+-- whose lowest back edge cannot get above its parent is isolated by that parent.
+local function relicChokepoints(walls, start)
+	local entered, order, chokepoints = {}, {}, {}
+	local function visit(x, z, parent)
+		local k = key(x, z)
+		table.insert(order, k)
+		local first = #order
+		entered[k] = first
+		chokepoints[k] = {}
+		local lowest = first
+		for _, d in DIRS do
+			if walls[x][z][d[3]] then continue end
+			local nx, nz = x + d[1], z + d[2]
+			local nextKey = key(nx, nz)
+			if nextKey == parent then continue end
+			if entered[nextKey] then
+				lowest = math.min(lowest, entered[nextKey])
+			else
+				local childFirst = #order + 1
+				local childLowest = visit(nx, nz, k)
+				lowest = math.min(lowest, childLowest)
+				if parent and childLowest >= first then
+					for i = childFirst, #order do table.insert(chokepoints[order[i]], k) end
+				end
+			end
+		end
+		return lowest
 	end
-	return picks, s
+	visit(start.x, start.z)
+	return chokepoints
 end
 
-function tryPick(walls, n, sanctuaries, count, spacing, nearStart)
-	local startQuadrant = quadrant(sanctuaries[1].x, sanctuaries[1].z, n)
-	local inStart = 0
-	local nearSanctuary = {}
-	for _, sanctuary in sanctuaries do
-		for dx = -1, sanctuary.size do
-			for dz = -1, sanctuary.size do nearSanctuary[key(sanctuary.x + dx, sanctuary.z + dz)] = true end
-		end
+-- Include the relic on the chokepoint itself, if there is one.
+local function countChokepoints(counts, chokepoints, k, limit)
+	if (counts[k] or 0) >= limit then return false end
+	for _, cut in chokepoints[k] do
+		if (counts[cut] or 0) >= limit then return false end
 	end
-	local candidates = {}
+	counts[k] = (counts[k] or 0) + 1
+	for _, cut in chokepoints[k] do
+		counts[cut] = (counts[cut] or 0) + 1
+	end
+	return true
+end
+
+function MazeLayout.relicsAvoidChokepoints(walls, start, picks, limit, doors)
+	-- Closing corridor doors only removes routes. Passing this check means
+	-- every other door state also passes.
+	for _, door in doors do setWall(walls, door.x, door.z, door.d, true) end
+	local chokepoints = relicChokepoints(walls, start)
+	for _, door in doors do setWall(walls, door.x, door.z, door.d, not door.open) end
+	local counts = {}
+	for _, p in picks do
+		if not countChokepoints(counts, chokepoints, key(p[1], p[2]), limit) then return false end
+	end
+	return true
+end
+
+-- A continuous run of two-exit cells is one corridor, even if it bends.
+local function relicCorridors(walls, n)
+	local corridor = {}
 	for x = 1, n do
 		for z = 1, n do
-			local sides = openSides(walls, x, z)
-			if (sides == 2 or sides == 3) and not nearSanctuary[key(x, z)] then
-				table.insert(candidates, { x, z })
+			local k = key(x, z)
+			if corridor[k] or openSides(walls, x, z) ~= 2 then continue end
+			local queue, head = { { x, z } }, 1
+			corridor[k] = k
+			while head <= #queue do
+				local c = queue[head]
+				head += 1
+				for _, d in DIRS do
+					if walls[c[1]][c[2]][d[3]] then continue end
+					local nx, nz = c[1] + d[1], c[2] + d[2]
+					local nk = key(nx, nz)
+					if not corridor[nk] and openSides(walls, nx, nz) == 2 then
+						corridor[nk] = k
+						table.insert(queue, { nx, nz })
+					end
+				end
 			end
 		end
 	end
-	shuffle(candidates)
+	return corridor
+end
 
-	local picks = {}
-	for _, c in candidates do
-		if #picks >= count then break end
-		local ok = true
-		for _, p in picks do
-			if (Vector2.new(p[1], p[2]) - Vector2.new(c[1], c[2])).Magnitude < spacing then ok = false break end
-		end
-		local q = quadrant(c[1], c[2], n)
-		if ok and q == startQuadrant and inStart >= nearStart then ok = false end
-		if ok then
-			table.insert(picks, c)
-			if q == startQuadrant then inStart += 1 end
+-- Place exact quadrant quotas, starting with the six in the opposite quadrant.
+-- The start sanctuary is in (1, 1); the camera puts its diagonal opposite at the top.
+function MazeLayout.pickRelics(walls, n, sanctuaries, options)
+	local quota, limit = options.relicsByQuadrant, options.relicsPerChokepoint
+	local chokepoints = relicChokepoints(walls, sanctuaries[1])
+	local corridor = relicCorridors(walls, n)
+	local candidates = { {}, {}, {}, {} }
+	local mid = n // 2 + 1
+	for x = 1, n do
+		for z = 1, n do
+			local sides = openSides(walls, x, z)
+			if sides ~= 2 and sides ~= 3 then continue end
+			local near = false
+			for _, sanctuary in sanctuaries do
+				if MazeLayout.nearSanctuary(sanctuary, x, z, 1) then near = true break end
+			end
+			if near then continue end
+			local q = quadrant(x, z, n)
+			table.insert(candidates[q], { x, z, x + z - 2 * mid <= options.relicApproachDepth })
 		end
 	end
-	return picks
+
+	local preferredApproaches = math.random(1, 2)
+	for spacing = options.relicSpacing, 2, -0.5 do
+		for attempt = 1, 8 do
+			local approaches = attempt % 2 == 1 and preferredApproaches or 3 - preferredApproaches
+			local picks, usedCorridors, counts = {}, {}, {}
+			local function pick(q, required, approach)
+				shuffle(candidates[q])
+				local added = 0
+				for _, c in candidates[q] do
+					if added == required then break end
+					if approach ~= nil and c[3] ~= approach then continue end
+					local k = key(c[1], c[2])
+					local run = q == 4 and corridor[k]
+					if run and usedCorridors[run] then continue end
+					local fits = true
+					for _, p in picks do
+						if (p[1] - c[1])^2 + (p[2] - c[2])^2 < spacing^2 then fits = false break end
+					end
+					if not fits or not countChokepoints(counts, chokepoints, k, limit) then continue end
+					if run then usedCorridors[run] = true end
+					table.insert(picks, { c[1], c[2] })
+					added += 1
+				end
+				return added == required
+			end
+			if pick(4, math.min(approaches, quota[4]), true) and pick(4, math.max(0, quota[4] - approaches), false)
+				and pick(2, quota[2]) and pick(3, quota[3]) and pick(1, quota[1]) then
+				return shuffle(picks)
+			end
+		end
+	end
+	return nil
 end
 
 ---------------------------------------------------------------- doors

@@ -67,26 +67,26 @@ local function aliveRoot(character)
 	return nil
 end
 
--- Who to watch when you have no character (choosing a sanctuary, or out of lives):
+-- Who to watch when you have no character during the respawn countdown:
 -- a teammate who's still alive (a player, or a survivor bot), sticking with the same one while
 -- they are. People first, then bots.
 local watching = nil   -- the character being watched
 local function teammateRoot()
 	local myRole = player:GetAttribute("Role")
-	if watching and watching.Parent and aliveRoot(watching) then
+	if watching and watching.Parent and not watching:GetAttribute("Respawning") and aliveRoot(watching) then
 		return aliveRoot(watching), watching
 	end
 	watching = nil
 	if not myRole then return nil end
 	for _, other in Players:GetPlayers() do
-		if other ~= player and other:GetAttribute("Role") == myRole and aliveRoot(other.Character) then
+		if other ~= player and other:GetAttribute("Role") == myRole and not other:GetAttribute("Respawning") and aliveRoot(other.Character) then
 			watching = other.Character
 			return aliveRoot(watching), watching
 		end
 	end
 	if myRole == Config.Roles.Survivor then
 		for _, bot in CollectionService:GetTagged("SurvivorBot") do
-			if bot:IsDescendantOf(workspace) and aliveRoot(bot) then
+			if bot:IsDescendantOf(workspace) and not bot:GetAttribute("Respawning") and aliveRoot(bot) then
 				watching = bot
 				return aliveRoot(bot), bot
 			end

@@ -62,7 +62,6 @@ function Objectives.new(maze, callbacks)
 	self.relicAt = {}            -- [cell key] = relic (false relics too)
 	self.fakes = {}              -- false relics still standing
 	self.sanctuaryAt = {}             -- [cell key] = sanctuary
-	self.lastUpdate = os.clock()
 
 	-- sight lines (for spotting relics) are only blocked by the maze
 	self.rayParams = RaycastParams.new()
@@ -79,7 +78,6 @@ function Objectives.new(maze, callbacks)
 	for _, relic in maze.relics do
 		relic.collected = false
 		relic.discovered = false
-		relic.progress = 0                          -- seconds of collecting so far
 		self.relicAt[key(relic.x, relic.z)] = relic
 	end
 
@@ -174,7 +172,7 @@ local function collect(self, relic, player)
 	relic.info:SetAttribute("CollectSince", nil)
 	relic.info:SetAttribute("Collector", nil)
 	relic.gem:Destroy()                         -- the relic is gone from its pedestal
-	if self.callbacks.onRelic then self.callbacks.onRelic(player, relic) end
+	if self.callbacks.onRelic then return self.callbacks.onRelic(player, relic) end
 end
 
 local function capture(self, sanctuary, player)
@@ -228,8 +226,6 @@ end
 -- survivors: the players who can spot, collect and capture (alive, in the match)
 function Objectives:Update(survivors)
 	local now = os.clock()
-	local dt = math.min(now - self.lastUpdate, 0.5)
-	self.lastUpdate = now
 
 	local onRelic = {}      -- [player] = the relic whose cell they're standing in
 	for _, player in survivors do
@@ -267,11 +263,10 @@ function Objectives:Update(survivors)
 		local player = relic.collector
 		if relic.collected or not player then continue end
 		if onRelic[player] == relic then
-			relic.progress += dt
-			if relic.progress >= Config.RELIC_COLLECT_TIME then collect(self, relic, player) end
+			if now - relic.collectStartedAt >= Config.RELIC_COLLECT_TIME and collect(self, relic, player) then return end
 		else
 			relic.collector = nil
-			relic.progress = 0
+			relic.collectStartedAt = nil
 			relic.info:SetAttribute("CollectSince", nil)
 			relic.info:SetAttribute("Collector", nil)
 		end
@@ -348,6 +343,7 @@ end
 -- A player clicked to collect a relic. Check it all: alive, standing in its cell, and nobody is
 -- already collecting it.
 function Objectives:StartCollecting(player, relicId)
+	if player:GetAttribute("Respawning") or player:GetAttribute("Seized") then return end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -362,7 +358,7 @@ function Objectives:StartCollecting(player, relicId)
 	end
 	discover(relic)
 	relic.collector = player
-	relic.progress = 0
+	relic.collectStartedAt = os.clock()
 	relic.info:SetAttribute("CollectSince", workspace:GetServerTimeNow())
 	relic.info:SetAttribute("Collector", player.UserId)
 end

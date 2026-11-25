@@ -31,10 +31,10 @@ starts another straight away, and "Doors" opens the doors panel. "Sandbox" start
 instead: a 9 x 9 test maze (an open square with a wall jutting in, a door in it, a crushing wall in
 a short corridor, one relic, one false relic and one sanctuary, wrapped round the top corner by
 winding hallways like the real maze's), with only the players in it, no
-timer, no end and 99 lives. A panel down the left places things where you click the floor (a
+timer or capture limit. A panel down the left places things where you click the floor (a
 roaming bot, a dummy bot held in place, a feared dummy, an AI monster, a ward, a false relic) and
 does things at once (fear every survivor, freeze or unfreeze AI monsters, make your abilities
-ready, Auto-ready (a toggle: every ability you use recharges in 1 second), give your lives back,
+ready, Auto-ready (a toggle: every ability you use recharges in 1 second), and
 clear the bots and AI monsters). At its top a tracker shows where you
 are (studs and maze cell) and how fast you're moving, next to the walk speed you're allowed right
 now. "New match" goes back to a normal match.
@@ -163,12 +163,14 @@ and Living Nightmare whenever it's ready and a survivor is feared (then it goes 
 inner walls after feared survivors, faster). The cast animations are simple stand-ins for now.
 
 **How a match goes (as a survivor):**
-- Find and collect **6 of the 9 relics** within **4 minutes**. Standing on a relic shows a prompt (a mouse with its left button lit):
+- Find and collect **8 of the 11 relics** within **4 minutes**. Standing on a relic shows a prompt (a mouse with its left button lit):
   **left-click** to start collecting, then stay on it for 3 seconds (leaving or getting caught
   resets it; the monster turning up doesn't). Once anyone on your team has seen a relic,
-  the area around it stays visible to your team until it's collected.
+  the area around it stays visible to your team until it's collected. Each maze has one relic
+  near the starting side, two on each flank, and six on the opposite side.
 - An AI **monster** roams the maze, and chases you when it sees or hears you. If it catches you,
-  you lose one of your **3 lives**.
+  it adds one to the survivor team's capture counter. You respawn after **5 seconds** and can
+  pick a captured sanctuary during the countdown.
 - **Wards** (floating purple eyes) let the monster side see 50 studs around them, in line of sight. Once your team spots
   one it stays shown; stand next to one and left-click, then stay close for 2 seconds (a bar
   fills), to destroy it (the monster side sees where). Anything that reveals you (a false relic,
@@ -187,7 +189,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 - **Doors** (wall panels between two darker posts) open and close during the match. A door shakes,
   rumbles and kicks up dust for 2 seconds before it moves. Your map shows each door as you last saw it. With
   every door shut, everything is still reachable: doors only send you the long way round.
-- The monster wins if time runs out or every survivor is out of lives.
+- The monsters win when the timer expires or the team reaches **9 captures**.
 
 ## Layout
 
@@ -200,7 +202,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | File | Where it lives in Studio | What it does |
 |---|---|---|
 | `ServerScriptService/Main.legacy.luau` | ServerScriptService | Starts the game (runs `Match`) |
-| `ServerStorage/Match.luau` | ServerStorage (ModuleScript) | Runs matches one after another: Waiting → Countdown → Playing → Results. Lives, being caught, respawning, the end of a match |
+| `ServerStorage/Match.luau` | ServerStorage (ModuleScript) | Runs matches one after another: Waiting → Countdown → Playing → Results. Team captures, respawning, the end of a match |
 | `ServerStorage/MazeBuilder.luau` | ServerStorage (ModuleScript) | Generates and builds each maze: walls, floors, sanctuaries, relics. Wall and floor looks |
 | `ServerStorage/MazeLayout.luau` | ServerStorage (ModuleScript) | Layout rules: carving sanctuaries, picking relic spots and door slots, keeping the maze connected (even with every door shut) |
 | `ServerStorage/Doors.luau` | ServerStorage (ModuleScript) | Opening and closing doors mid-match (warning, movement, nudging people out of the way), the door AI, and the Studio dev panel's requests |
@@ -233,12 +235,12 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `StarterPlayerScripts/SandboxPanel.local.luau` | StarterPlayer › StarterPlayerScripts | Developers only, in the sandbox: the panel for placing bots, monsters, wards and false relics, and the quick actions |
 | `ServerStorage/WardEyes.luau` | ServerStorage (ModuleScript) | Wards: placing, spotting and destroying the Maze Master's floating eyes |
 | `ServerStorage/Crushers.luau` | ServerStorage (ModuleScript) | Crushing walls: warning, slam, crushing survivors between, sliding back |
-| `ReplicatedStorage/Config.luau` | ReplicatedStorage (ModuleScript) | Settings shared by the server and players' computers: speeds, vision, match length, relics, lives, sanctuaries |
+| `ReplicatedStorage/Config.luau` | ReplicatedStorage (ModuleScript) | Settings shared by the server and players' computers: speeds, vision, match length, relics, captures, sanctuaries |
 | `ReplicatedStorage/Sounds.luau` | ReplicatedStorage (ModuleScript) | Every sound effect and the music, with volumes |
 | `ReplicatedStorage/Movement.luau` | ReplicatedStorage (ModuleScript) | Movement rules shared by players and bots: speed by facing, frozen when held, slowed by false relics, running backwards |
 | `ReplicatedStorage/Characters.luau` | ReplicatedStorage (ModuleScript) | Finds the character behind a UserId, a player's or a survivor bot's (relic beams, the kill) |
 | `ReplicatedStorage/Net.luau` | ReplicatedStorage (ModuleScript) | Creates/finds the remote events used to message between server and players |
-| `StarterGui/MazeHUD/HUD.local.luau` | StarterGui › MazeHUD | Timer, relics and lives, announcements, relic progress bars |
+| `StarterGui/MazeHUD/HUD.local.luau` | StarterGui › MazeHUD | Timer, relics and team captures, announcements, relic progress bars |
 | `StarterPlayerScripts/Controls.local.luau` | StarterPlayer › StarterPlayerScripts | Facing the mouse, speed by direction, backwards running, facing a relic while collecting it |
 | `StarterPlayerScripts/IsometricCamera.local.luau` | StarterPlayer › StarterPlayerScripts | Fixed isometric camera; watches a teammate (a player, or a survivor bot) when you have no character |
 | `StarterPlayerScripts/FogOfWar.local.luau` | StarterPlayer › StarterPlayerScripts | Fog of war and line of sight, shared with teammates, plus the vision around spotted relics |

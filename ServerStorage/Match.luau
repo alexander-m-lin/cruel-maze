@@ -4,27 +4,27 @@
 --   Waiting   - THE LOBBY: everyone waits between matches, picks a preferred role ("PreferredRole"
 --               on the player) and anyone presses Start (needs Config.MIN_PLAYERS players)
 --   Countdown - a new maze is built and everyone gets a role (3 survivors, 2 monsters, 1 Maze
---               Master; see assignRoles). Survivors get lives and a character in the start sanctuary,
+--               Master; see assignRoles). Survivors get a character in the start sanctuary,
 --               monsters a character at their start spot, the Maze Master no character at all. All
 --               frozen while a short countdown runs; the monsters don't hunt yet
 --   Playing   - survivors have Config.MATCH_TIME seconds to collect Config.RELICS_NEEDED relics.
---               Caught survivors lose a life and pick a captured sanctuary to come back in;
---               with no lives left they're out.
+--               Captures count against the team. Caught survivors respawn at a captured sanctuary.
 --   Results   - the result is shown for a few seconds, then everything is cleared away
 --
 -- How a match ends:
 --   survivors win  - enough relics collected
---   monsters win   - time runs out, or every survivor is out of lives
+--   monsters win   - time runs out, or the capture limit is reached
 --
 -- Players' computers follow along through attributes on ReplicatedStorage.Match:
 --   State   - the current state (one of Config.States)
 --   EndsAt  - server time when the current state ends (countdown, match timer, results)
 --   Message - text to show on screen ("" = none)
 --   RelicsCollected / RelicsNeeded / RelicsTotal, and a Sanctuaries folder (see Objectives)
+--   TeamCaptures / CaptureLimit
 --   Winner  - during Results: the role that won (Config.Roles.Survivor or .Monster)
 --   Sandbox - true while the match is the dev Sandbox (ServerStorage.Sandbox)
 -- and on each player:
---   Role, Lives, Out (no lives left), Respawning (choosing a sanctuary), RespawnBy (deadline),
+--   Role, Respawning (choosing a sanctuary), RespawnBy (deadline),
 --   Sanctuary (the sanctuary they'll come back in), BaseSpeed (see Controls), Seized (held by a
 --   monster that's killing them: their controls stop), Killing (a monster player mid-kill: can't
 --   move), DevRole (Studio only: the role they asked for in the dev panel), RevealedUntil (server
@@ -68,15 +68,13 @@ local BotAbilities = require(ServerStorage.BotAbilities)
 
 local States, Roles = Config.States, Config.Roles
 
-local RESPAWN_AFTER_KILL = 0.5              -- seconds after the kill has played out before you can come back
-
 local Match = {}
 
 local status = Instance.new("Configuration")   -- just a container for the attributes above
 status.Name = "Match"
 status.Parent = ReplicatedStorage
 
-local caughtEvent = Net.event("Caught")              -- server -> player: you were caught (lives left)
+local caughtEvent = Net.event("Caught")              -- server -> player: you were caught
 local chooseSpawnEvent = Net.event("ChooseSpawn")    -- player -> server: respawn me in this sanctuary
 local noticeEvent = Net.event("Notice")              -- server -> everyone: a short message (relic found...)
 local collectEvent = Net.event("CollectRelic")       -- player -> server: I clicked to collect this relic
@@ -134,7 +132,10 @@ local crushers = nil     -- this match's crushing walls (see Crushers)
 local wards = nil        -- the Maze Master's wards, floating eyes (see WardEyes)
 local mazeMasterTools = nil  -- the Maze Master's tools (see MazeMaster): a person's, or the AI's
 local mazeMasterAI = nil     -- the AI working them when nobody is the Maze Master (see MazeMasterAI)
-local respawnFrom = {}   -- [player] = os.clock() from when they may come back (after being caught)
+local respawns = {}      -- [survivor] = the pending respawn for this capture
+local teamCaptures = 0
+local matchOutcome = nil -- latched by the first victory condition
+local matchEndsAt = math.huge
 
 -- Characters only appear when this script says so (so caught players can choose where to respawn)
 Players.CharacterAutoLoads = false
@@ -147,6 +148,11 @@ local function setState(newState, duration, message)
 	status:SetAttribute("Message", message or "")
 end
 
+local function canPlay()
+	return state == States.Playing and not matchOutcome and not restartRequested
+		and workspace:GetServerTimeNow() < matchEndsAt
+end
+
 local function aliveCharacter(player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -156,16 +162,16 @@ local function aliveCharacter(player)
 	return nil
 end
 
--- Survivors still in the match (not out of lives)
+-- All survivors on the roster, including those waiting to respawn
 local function survivorsInMatch()
 	local list = {}
 	for _, player in Players:GetPlayers() do
-		if player:GetAttribute("Role") == Roles.Survivor and not player:GetAttribute("Out") then
+		if player:GetAttribute("Role") == Roles.Survivor then
 			table.insert(list, player)
 		end
 	end
 	for _, bot in bots do
-		if not bot:GetAttribute("Out") then table.insert(list, bot) end
+		table.insert(list, bot)
 	end
 	return list
 end
@@ -175,7 +181,8 @@ end
 local function huntable()
 	local list = {}
 	for _, player in survivorsInMatch() do
-		local character = not player:GetAttribute("Seized") and not Protection.encrypted(player) and aliveCharacter(player)
+		local character = not respawns[player] and not player:GetAttribute("Seized")
+			and not Protection.encrypted(player) and aliveCharacter(player)
 		if character and not (objectives and objectives:IsSafe(character.HumanoidRootPart.Position)) then
 			table.insert(list, player)
 		end
@@ -232,12 +239,19 @@ end
 
 -- A survivor's character (a player's or a bot's): in the "Survivors" collision group, which monster
 -- players pass through. Parts added later (accessories loading) join it too.
-local function setUpSurvivorCharacter(character)
+local scheduleRespawn
+local function setUpSurvivorCharacter(player, character)
 	local function join(d)
 		if d:IsA("BasePart") then d.CollisionGroup = "Survivors" end
 	end
 	for _, d in character:GetDescendants() do join(d) end
 	character.DescendantAdded:Connect(join)
+	character:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+		-- A death outside a capture (such as falling out of the map) still allows a respawn.
+		if (canPlay() or state == States.Countdown) and player.Character == character and not respawns[player] then
+			scheduleRespawn(player, character)
+		end
+	end)
 end
 
 -- A monster player's character: invisible (the monster body is drawn in its place), no name tag,
@@ -261,100 +275,75 @@ local function setUpMonsterCharacter(player, character)
 	SpeedCheck.moved(player)
 end
 
-local function respawn(player)
-	if not player.Parent or not player:GetAttribute("Respawning") then return end
-	player:SetAttribute("Respawning", nil)
-	player:SetAttribute("RespawnBy", nil)
-	player:LoadCharacter()     -- CharacterAdded (below) moves the new character into the sanctuary
-	if isBot(player) then                                  -- (bots have no CharacterAdded)
-		setUpSurvivorCharacter(player.Character)
+local function respawn(player, pending)
+	if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
+	player:LoadCharacter()
+	if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
+	local character = player.Character
+	if character then
+		if isBot(player) then setUpSurvivorCharacter(player, character) end
 		placeInSanctuary(player)
+		character:SetAttribute("Respawning", nil)
 	end
+	player:SetAttribute("Seized", nil)
+	player:SetAttribute("RespawnBy", nil)
+	player:SetAttribute("Respawning", nil)
+	respawns[player] = nil
 end
 
--- THE KILL (timing: the monster's `kill`, MonsterAI.killFor): the stand-in lifts its victim
--- overhead and tears them apart; Fear Eater devours them and drops the body. It's drawn on each
--- player's computer (MonsterAnimate, HeroVisuals), where the monster's hands are: the victim's body
--- is shown in its grip, and when it's let go of (kill.RELEASE) players' computers carry on with
--- their own copy of it (the pieces, or the body on the floor). Here the victim is only frozen in
--- place, then removed just after it's let go of.
-local function playKill(player, character, kill)
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not (humanoid and root) then return end
-	player:SetAttribute("Seized", true)
-	humanoid.PlatformStand = true                      -- no walking or balancing while held
-	root.Anchored = true                               -- players' computers move it, for show only
-	for _, part in character:GetDescendants() do
-		if part:IsA("BasePart") then part.CanCollide = false end
-	end
-	task.delay(kill.RELEASE + 0.3, function()
-		player:SetAttribute("Seized", nil)
-		if character.Parent then character:Destroy() end   -- the pieces are players' own copies by now
-	end)
-end
-
--- CRUSHED (a crushing wall): held where they stand, then the body is gone. Not by setting their
--- health to 0: that plays Roblox's default death sound (the "oof"). Players' computers draw it
--- (CrusherView: a burst of dust and a crack, and the body hidden at once). The hidden body stays
--- for Config.CRUSHED_LINGER seconds, so their camera stays on the shut walls before they're asked
--- where to respawn (onCaught waits the same).
+-- Freeze the original body while clients animate the kill. It is removed just after release,
+-- leaving the existing spectator camera free to follow a teammate for the rest of the countdown.
 local crushedEvent = Net.event("Crushed")            -- server -> everyone: (UserId, position)
-local function playCrushed(player, character)
+local function playCapture(player, character, kill)
 	local root = character:FindFirstChild("HumanoidRootPart")
-	player:SetAttribute("Seized", true)
-	if root then
-		root.Anchored = true
+	root.Anchored = true
+	if kill then
+		character:FindFirstChildOfClass("Humanoid").PlatformStand = true
+		for _, part in character:GetDescendants() do
+			if part:IsA("BasePart") then part.CanCollide = false end
+		end
+	else
 		crushedEvent:FireAllClients(player.UserId, root.Position)
 	end
-	task.delay(Config.CRUSHED_LINGER, function()
-		player:SetAttribute("Seized", nil)
+	local linger = kill and kill.RELEASE + 0.3 or Config.CRUSHED_LINGER
+	task.delay(linger, function()
 		if character.Parent then character:Destroy() end
 	end)
 end
 
--- kill: the timing to use instead of the monster's own (the Minotaur's Charge tramples: its `trample`)
-local function onCaught(player, monster, kill)
-	if state ~= States.Playing then return end
-	kill = kill or (monster and monster.kill)
-	local killDone = kill and kill.DONE or Config.CRUSHED_LINGER
-	respawnFrom[player] = os.clock() + killDone + RESPAWN_AFTER_KILL
-	local lives = math.max(0, (player:GetAttribute("Lives") or 1) - 1)
-	player:SetAttribute("Lives", lives)
-	if not isBot(player) then caughtEvent:FireClient(player, lives) end
-	local character = player.Character
-	if monster and character then
-		playKill(player, character, kill)
-	elseif character then
-		playCrushed(player, character)
-	end
-
-	-- Once the kill has played out: out of the match, or choose where to come back (if they
-	-- don't choose in time, their last sanctuary is used)
-	task.delay(killDone, function()
-		if state ~= States.Playing or not player.Parent then return end
-		if lives <= 0 then
-			player:SetAttribute("Out", true)    -- out for the rest of the match: watches teammates
-			return
-		end
-		player:SetAttribute("Respawning", true)
-		player:SetAttribute("RespawnBy", workspace:GetServerTimeNow() + Config.RESPAWN_CHOICE_TIME)
+function scheduleRespawn(player, character)
+	local pending = {}
+	respawns[player] = pending
+	character:SetAttribute("Respawning", true)
+	player:SetAttribute("ScanUntil", nil)
+	player:SetAttribute("RespawnBy", workspace:GetServerTimeNow() + Config.RESPAWN_TIME)
+	player:SetAttribute("Respawning", true)
+	task.delay(Config.RESPAWN_TIME, function()
+		if respawns[player] ~= pending or not canPlay() then return end
 		if isBot(player) then
-			-- bots pick a captured sanctuary at random, straight away
 			local sanctuaries = {}
 			for _, sanctuary in maze.sanctuaries do
 				if sanctuary.captured then table.insert(sanctuaries, sanctuary.id) end
 			end
-			player:SetAttribute("Sanctuary", sanctuaries[math.random(#sanctuaries)] or 1)
-			task.delay(0.5, function()
-				if state == States.Playing then respawn(player) end
-			end)
-			return
+			player:SetAttribute("Sanctuary", #sanctuaries > 0 and sanctuaries[math.random(#sanctuaries)] or 1)
 		end
-		task.delay(Config.RESPAWN_CHOICE_TIME, function()
-			if state == States.Playing then respawn(player) end
-		end)
+		respawn(player, pending)
 	end)
+end
+
+-- A successful monster catch (including a crushing wall) uses the same counter and respawn path.
+local function onCaught(player, monster, kill)
+	if not canPlay() or not player.Parent or player:GetAttribute("Role") ~= Roles.Survivor
+		or respawns[player] or player:GetAttribute("Seized") then return end
+	local character = aliveCharacter(player)
+	if not character then return end
+	player:SetAttribute("Seized", true)
+	scheduleRespawn(player, character)
+	teamCaptures += 1
+	status:SetAttribute("TeamCaptures", teamCaptures)
+	if not sandbox and teamCaptures >= Config.CAPTURE_LIMIT then matchOutcome = "caught" end
+	if not isBot(player) then caughtEvent:FireClient(player) end
+	playCapture(player, character, kill or (monster and monster.kill))
 end
 
 -- Can the monster side see this spot right now? The same sources as their fog (FogOfWar), checked
@@ -380,7 +369,7 @@ end
 -- A survivor clicked to destroy a ward (WardEyes checks they're really next to it)
 destroyWardEvent.OnServerEvent:Connect(function(player, wardId)
 	if state ~= States.Playing or not wards or typeof(wardId) ~= "number" then return end
-	if player:GetAttribute("Role") ~= Roles.Survivor or player:GetAttribute("Seized") then return end
+	if player:GetAttribute("Role") ~= Roles.Survivor or respawns[player] or player:GetAttribute("Seized") then return end
 	wards:StartDestroying(player, wardId)
 	if wards:byId(wardId) and wards:byId(wardId).collector == player then Encrypt.stop(player) end   -- (interacting ends Encrypt)
 end)
@@ -435,24 +424,16 @@ end)
 
 -- A player clicked to collect a relic (Objectives checks they're really on it)
 collectEvent.OnServerEvent:Connect(function(player, relicId)
-	if state ~= States.Playing or not objectives or typeof(relicId) ~= "number" then return end
-	if player:GetAttribute("Role") ~= Roles.Survivor or player:GetAttribute("Seized") then return end
+	if not canPlay() or not objectives or typeof(relicId) ~= "number" then return end
+	if player:GetAttribute("Role") ~= Roles.Survivor or respawns[player] or player:GetAttribute("Seized") then return end
 	objectives:StartCollecting(player, relicId)
 end)
 
 -- A player picked a sanctuary. Check everything: never trust what a client sends.
 chooseSpawnEvent.OnServerEvent:Connect(function(player, sanctuaryId)
-	if state ~= States.Playing or not player:GetAttribute("Respawning") then return end
+	if not canPlay() or not respawns[player] or workspace:GetServerTimeNow() >= (player:GetAttribute("RespawnBy") or 0) then return end
 	if typeof(sanctuaryId) ~= "number" or not objectives or not objectives:CapturedSanctuary(sanctuaryId) then return end
 	player:SetAttribute("Sanctuary", sanctuaryId)
-	local wait = (respawnFrom[player] or 0) - os.clock()
-	if wait > 0 then
-		task.delay(wait, function()
-			if state == States.Playing then respawn(player) end
-		end)
-	else
-		respawn(player)
-	end
 end)
 
 local function cleanUp()
@@ -474,10 +455,10 @@ local function cleanUp()
 	if mazeMasterTools then mazeMasterTools:Destroy() end
 	mazeMasterTools = nil
 	mazeMasterAI = nil
-	table.clear(respawnFrom)
+	table.clear(respawns)
 	for _, player in Players:GetPlayers() do
 		player.ReplicationFocus = nil          -- (the Maze Master's; see runCountdown)
-		for _, name in { "Lives", "Out", "Respawning", "RespawnBy", "Sanctuary", "Killing", "RevealedUntil", "SlowUntil",
+		for _, name in { "Respawning", "RespawnBy", "Seized", "Sanctuary", "Killing", "RevealedUntil", "SlowUntil",
 			"StunnedUntil", "CastingUntil", "PullAt", "PullTime", "PullFrom", "PullTo", "PullStyle",
 			"DeflectUntil", "EncryptedUntil", "ScanFrom", "ScanDir", "ScanCone", "ScanRange", "ScanAt", "ScanUntil" } do
 			player:SetAttribute(name, nil)
@@ -634,7 +615,6 @@ local function addBot()
 	local bot = SurvivorBot.new(maze, objectives, botCount)
 	table.insert(bots, bot)
 	bot:SetAttribute("Role", Roles.Survivor)
-	bot:SetAttribute("Lives", sandbox and Sandbox.LIVES or Config.LIVES)
 	bot:SetAttribute("Sanctuary", 1)
 	bot:SetAttribute("Hero", pickSurvivorHero(nil))
 	-- the first Config.AI_SURVIVORS_CASTING bots whose hero has a brain use their abilities (BotAbilities)
@@ -648,7 +628,7 @@ local function addBot()
 	end
 	bot:SetAttribute("BaseSpeed", state == States.Playing and Config.PLAYER_SPEED or 0)
 	bot:LoadCharacter()
-	setUpSurvivorCharacter(bot.Character)
+	setUpSurvivorCharacter(bot, bot.Character)
 	placeInSanctuary(bot)
 	return bot
 end
@@ -777,16 +757,6 @@ sandboxAction = function(player, action, at)
 		player:SetAttribute("AutoReady", on or nil)     -- (Abilities cuts every cooldown to 1 s)
 		Abilities.resetCooldowns(player)
 		return true, on and "Auto-ready on: every cooldown 1 s" or "Auto-ready off"
-	elseif action == "lives" then
-		if player:GetAttribute("Role") ~= Roles.Survivor then return false, "Survivors only" end
-		player:SetAttribute("Lives", Sandbox.LIVES)
-		if player:GetAttribute("Out") then
-			player:SetAttribute("Out", nil)
-			player:SetAttribute("Respawning", true)
-			player:SetAttribute("Sanctuary", 1)
-			respawn(player)
-		end
-		return true, "Lives back"
 	elseif action == "hero" and player:GetAttribute("Role") == Roles.Monster then
 		-- a monster: the next monster hero, a new body where they stand
 		local old = playerMonsters[player]
@@ -846,9 +816,23 @@ local function runWaiting()
 	startRequested = false
 end
 
+local function onRelicCollected(player)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then stats.Relics.Value += 1 end
+	noticeEvent:FireAllClients(("%s collected a relic! (%d/%d)"):format(
+		player.DisplayName, objectives.collected, Config.RELICS_NEEDED))
+	if not sandbox and objectives.collected >= Config.RELICS_NEEDED then
+		matchOutcome = "survivors"
+		return true -- stop resolving relics once the match has been won
+	end
+end
+
 local function runCountdown()
 	sandbox = sandboxNext
 	status:SetAttribute("Sandbox", sandbox or nil)
+	teamCaptures, matchOutcome = 0, nil
+	status:SetAttribute("TeamCaptures", teamCaptures)
+	status:SetAttribute("CaptureLimit", not sandbox and Config.CAPTURE_LIMIT or nil)
 	for _, player in Players:GetPlayers() do player:SetAttribute("AutoReady", nil) end   -- (the Sandbox's toggle)
 	local concepts = workspace:FindFirstChild("SandboxConcepts")   -- (the Sandbox panel's "Concepts")
 	if concepts then concepts:Destroy() end
@@ -861,9 +845,6 @@ local function runCountdown()
 		sanctuarySize = Config.SANCTUARY_SIZE,
 		startSanctuarySize = Config.START_SANCTUARY_SIZE,
 		sanctuaryExitSpacing = Config.SANCTUARY_EXIT_SPACING,
-		relics = Config.RELIC_TOTAL,
-		relicSpacing = Config.RELIC_SPACING,
-		relicsNearStart = Config.RELICS_NEAR_START,
 		doorCorridors = Config.DOOR_CORRIDORS,
 		doorShortcuts = Config.DOOR_SHORTCUTS,
 		doorSpacing = Config.DOOR_SPACING,
@@ -872,12 +853,7 @@ local function runCountdown()
 		crusherSpacing = Config.CRUSHER_SPACING,
 	})
 	objectives = Objectives.new(maze, {
-		onRelic = function(player, relic)
-			local stats = player:FindFirstChild("leaderstats")
-			if stats then stats.Relics.Value += 1 end
-			noticeEvent:FireAllClients(("%s collected a relic! (%d/%d)"):format(
-				player.DisplayName, objectives.collected, Config.RELICS_NEEDED))
-		end,
+		onRelic = onRelicCollected,
 		onInteract = function(player) Encrypt.stop(player) end,   -- (interacting ends Kai's Encrypt)
 		onCapture = function(player, sanctuary)
 			noticeEvent:FireAllClients(("%s captured a sanctuary!"):format(player.DisplayName))
@@ -979,8 +955,6 @@ local function runCountdown()
 	setState(States.Countdown, Config.COUNTDOWN)
 	for player, role in roles do
 		player:SetAttribute("Role", role)
-		player:SetAttribute("Lives", role == Roles.Survivor and (sandbox and Sandbox.LIVES or Config.LIVES) or nil)
-		player:SetAttribute("Out", nil)
 		player:SetAttribute("Respawning", nil)
 		player:SetAttribute("Killing", nil)
 		player:SetAttribute("Sanctuary", role == Roles.Survivor and 1 or nil)
@@ -1012,7 +986,7 @@ end
 -- Returns "survivors", "time", "caught", or nil if the match was abandoned (everyone left)
 local function runPlaying()
 	setState(States.Playing, not sandbox and Config.MATCH_TIME or nil)   -- (the Sandbox has no timer, and never ends)
-	local endsAt = sandbox and math.huge or os.clock() + Config.MATCH_TIME
+	matchEndsAt = status:GetAttribute("EndsAt") or math.huge
 	for _, monster in monsters do monster.active = true end
 	for _, bot in bots do bot:SetAttribute("BaseSpeed", Config.PLAYER_SPEED) end
 	doors.running = true
@@ -1024,22 +998,24 @@ local function runPlaying()
 		doors = doors, crushers = crushers, wards = wards })
 	for _, player in Players:GetPlayers() do applySpeed(player) end
 
-	local hadSurvivors = #survivorsInMatch() > 0
+	local nextUpdate = 0
 	while true do
+		if matchOutcome then return matchOutcome end
 		if #Players:GetPlayers() < Config.MIN_PLAYERS or restartRequested then return nil end
-		local collectors = {}
-		for _, player in survivorsInMatch() do
-			if not player:GetAttribute("Seized") then table.insert(collectors, player) end
+		local now = workspace:GetServerTimeNow()
+		if now >= matchEndsAt then return "time" end
+		if now >= nextUpdate then
+			nextUpdate = now + 0.1
+			local collectors = {}
+			for _, player in survivorsInMatch() do
+				if not respawns[player] and not player:GetAttribute("Seized") then table.insert(collectors, player) end
+			end
+			objectives:Update(collectors)
+			if matchOutcome then return matchOutcome end
+			wards:Update(collectors)
+			objectives:UpdateMonsterSight(monsters, wards)
 		end
-		objectives:Update(collectors)
-		wards:Update(collectors)
-		objectives:UpdateMonsterSight(monsters, wards)
-		if not sandbox then
-			if objectives.collected >= Config.RELICS_NEEDED then return "survivors" end
-			if os.clock() >= endsAt then return "time" end
-			if #survivorsInMatch() == 0 and hadSurvivors then return "caught" end   -- (none at all: a test, play on)
-		end
-		task.wait(0.1)
+		RunService.Heartbeat:Wait()
 	end
 end
 
@@ -1058,7 +1034,7 @@ local function runResults(outcome, elapsed)
 	elseif outcome == "time" then
 		message = ("Time's up! The monsters win. (%d/%d relics)"):format(objectives.collected, Config.RELICS_NEEDED)
 	else
-		message = "Every survivor was caught! The monsters win."
+		message = ("The monsters win with %d/%d captures!"):format(teamCaptures, Config.CAPTURE_LIMIT)
 	end
 	status:SetAttribute("Winner", outcome == "survivors" and Roles.Survivor or Roles.Monster)
 	setState(States.Results, Config.RESULTS_TIME, message)
@@ -1082,6 +1058,8 @@ local function onPlayerAdded(player)
 	relics.Parent = stats
 
 	player.CharacterAdded:Connect(function(character)
+		local pending = respawns[player]
+		if pending then character:SetAttribute("Respawning", true) end
 		character:WaitForChild("Humanoid")
 		character:WaitForChild("HumanoidRootPart")
 		applySpeed(player)
@@ -1096,16 +1074,15 @@ local function onPlayerAdded(player)
 			elseif player:GetAttribute("Role") == Roles.Monster then
 				task.defer(setUpMonsterCharacter, player, character)
 			else
-				setUpSurvivorCharacter(character)
-				task.defer(placeInSanctuary, player)
+				setUpSurvivorCharacter(player, character)
+				if not pending then task.defer(placeInSanctuary, player) end
 			end
 		end
 	end)
 
-	-- Joining mid-match: you're a survivor with full lives, in the start sanctuary
+	-- Joining mid-match: start as a survivor in the start sanctuary
 	if state == States.Countdown or state == States.Playing then
 		player:SetAttribute("Role", Roles.Survivor)
-		player:SetAttribute("Lives", Config.LIVES)
 		player:SetAttribute("Sanctuary", 1)
 		player:SetAttribute("Hero", pickSurvivorHero(player:GetAttribute("PreferredHero")))
 	end
@@ -1113,7 +1090,7 @@ local function onPlayerAdded(player)
 end
 
 Players.PlayerRemoving:Connect(function(player)
-	respawnFrom[player] = nil
+	respawns[player] = nil
 end)
 
 ---------------------------------------------------------------- test hook (Studio only)
@@ -1220,6 +1197,7 @@ function Match.run()
 		if crushers then safely("crushers", crushers.Step, crushers) end
 		if mazeMasterTools then safely("Maze Master tools", mazeMasterTools.Step, mazeMasterTools, dt) end
 		if mazeMasterAI then safely("Maze Master AI", mazeMasterAI.Step, mazeMasterAI, dt) end
+		if state == States.Results or (state == States.Playing and not canPlay()) then return end
 		for _, bot in bots do safely("survivor bot", bot.Step, bot, dt, monsters) end
 		if #monsters == 0 then return end
 		local targets = huntable()

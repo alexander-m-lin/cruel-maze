@@ -1,6 +1,6 @@
 -- The on-screen HUD:
 --   top:     the countdown / time left in the match
---   below:   relics collected and your lives
+--   below:   relics collected and team captures
 --   below:   messages (match results, relic found, caught, choosing a sanctuary...)
 -- Follows the match through attributes on ReplicatedStorage.Match and on your player
 -- (see ServerStorage.Match and ServerStorage.Objectives).
@@ -27,7 +27,7 @@ local match = ReplicatedStorage:WaitForChild("Match")
 -- A second line under the timer, in the same style
 local statusLabel = gui:FindFirstChild("StatusLabel") or timerLabel:Clone()
 statusLabel.Name = "StatusLabel"
-statusLabel.Size = UDim2.fromOffset(300, 36)
+statusLabel.Size = UDim2.fromOffset(364, 36)
 statusLabel.Position = UDim2.new(0.5, 0, 0, 76)
 statusLabel.TextSize = 20
 statusLabel.Visible = false
@@ -40,12 +40,8 @@ local function flash(text, seconds)
 	flashText, flashUntil = text, os.clock() + (seconds or 3)
 end
 
-Net.event("Caught").OnClientEvent:Connect(function(livesLeft)
-	if livesLeft and livesLeft <= 0 then
-		flash("Caught! You're out of lives - watching your team.", 4)
-	else
-		flash(("Caught! %d %s left."):format(livesLeft or 0, livesLeft == 1 and "life" or "lives"), 2.5)
-	end
+Net.event("Caught").OnClientEvent:Connect(function()
+	flash("Caught!", 1)
 end)
 Net.event("Notice").OnClientEvent:Connect(function(text)
 	flash(text, 3)
@@ -74,31 +70,27 @@ RunService.RenderStepped:Connect(function()
 		timerLabel.Text = "Lobby"
 	end
 
-	-- Second line: relics and lives, during a match
-	local inMatch = state == States.Countdown or state == States.Playing
+	-- Second line: team objectives, including their final counts on the results screen
+	local inMatch = state == States.Countdown or state == States.Playing or state == States.Results
 	statusLabel.Visible = inMatch
 	if inMatch then
+		local sandbox = match:GetAttribute("Sandbox")
 		local relics = ("Relics %d/%d"):format(
-			match:GetAttribute("RelicsCollected") or 0, match:GetAttribute("RelicsNeeded") or Config.RELICS_NEEDED)
-		local role = player:GetAttribute("Role")
-		if role == Config.Roles.Survivor then
-			local lives = player:GetAttribute("Lives") or 0
-			local hearts = lives <= 5 and string.rep("♥", lives) or ("♥ x%d"):format(lives)   -- (the Sandbox's 99)
-			statusLabel.Text = ("%s   ·   Lives %s"):format(relics, player:GetAttribute("Out") and "out" or hearts)
-		else
-			statusLabel.Text = ("%s   ·   %s"):format(relics, role == Config.Roles.MazeMaster and "Maze Master" or "Monster")
-		end
+			match:GetAttribute("RelicsCollected") or 0,
+			sandbox and match:GetAttribute("RelicsTotal") or match:GetAttribute("RelicsNeeded") or Config.RELICS_NEEDED)
+		local captures = match:GetAttribute("TeamCaptures") or 0
+		local limit = match:GetAttribute("CaptureLimit") or Config.CAPTURE_LIMIT
+		local captureText = sandbox and ("Captures %d"):format(captures) or ("Captures %d/%d"):format(captures, limit)
+		statusLabel.Text = ("%s   ·   %s"):format(relics, captureText)
 	end
 
 	-- Messages: a recent local flash, else your own situation, else the server's message
 	local text = match:GetAttribute("Message") or ""
-	if player:GetAttribute("Respawning") then
+	if state == States.Playing and player:GetAttribute("Respawning") then
 		local by = player:GetAttribute("RespawnBy")
-		text = ("Choose a sanctuary on the map  (%ds)"):format(by and math.max(0, math.ceil(by - now)) or 0)
-	elseif player:GetAttribute("Out") and state == States.Playing then
-		text = "You're out of lives - watching your team."
+		text = ("Respawning in %ds"):format(by and math.max(0, math.ceil(by - now)) or 0)
 	end
-	if os.clock() < flashUntil then text = flashText end
+	if state == States.Playing and os.clock() < flashUntil then text = flashText end
 	announceLabel.Text = text
 	announceLabel.Visible = text ~= ""
 

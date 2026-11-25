@@ -685,6 +685,7 @@ end
 
 -- Where a character's eyes are and which way they face (flattened onto the ground)
 local function eyesOf(character)
+	if character and character:GetAttribute("Respawning") then return nil end
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not (root and humanoid and humanoid.Health > 0) then return nil end
@@ -721,6 +722,7 @@ local function botMonsters()
 		end
 	elseif side == "survivors" then
 		for _, model in CollectionService:GetTagged("SurvivorBot") do
+			if model:GetAttribute("Respawning") then continue end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local humanoid = model:FindFirstChildOfClass("Humanoid")
 			if root and humanoid and humanoid.Health > 0 then table.insert(list, root) end
@@ -924,8 +926,7 @@ local function updateVisibility()
 	if not ready or not (maze and maze.Parent) then return end
 	showCapturedSanctuaries()
 	showWholeMap()
-	-- Your own sight, every update (if you have a character: while respawning or out of lives you
-	-- see only through your teammates)
+	-- Your own sight, every update. Respawning survivors see through the team.
 	local eye, facing = eyesOf(player.Character)
 	local merged = eye and sightFrom(eye, facing) or {}
 	local eyes = { eye }

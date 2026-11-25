@@ -4,7 +4,7 @@
 --   - the maze: Sandbox.layout() below, handed to MazeBuilder.build instead of a generated one
 --   - who's there: only the players (no AI monsters, survivor bots or AI Maze Master to start with);
 --     the sandbox panel (SandboxPanel, on a developer's computer) spawns more through Match
---   - no end: no timer, no win or loss, and Sandbox.LIVES each
+--   - no end: no timer or capture limit
 --
 -- Started from the dev panel's "Sandbox" button (Match: the "DevMatch" remote's "sandbox" action);
 -- "New match" goes back to a normal match.
@@ -29,7 +29,6 @@ local N, E = DIRS[1], DIRS[2]
 
 local Sandbox = {}
 
-Sandbox.LIVES = 99                 -- each survivor (players and spawned bots)
 Sandbox.FALSE_RELIC = { 4, 1 }     -- cell of the false relic placed at the start
 
 -- The maze as a picture: "---" and "|" are walls, any other character in a wall's spot is a wall too

@@ -1,5 +1,5 @@
--- When you're caught (and have lives left), shows a small map of the maze with a button on each
--- sanctuary your team has captured. Click one to respawn there.
+-- During the respawn countdown, shows a map of the maze with a button on each
+-- sanctuary your team has captured. Click one to select where to respawn.
 -- If you don't choose in time, the server brings you back in your last sanctuary.
 --
 -- The map is turned 45° to match the isometric camera, so "up" on the map is "up" on screen.
@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
+local States = require(ReplicatedStorage:WaitForChild("Config")).States
 local chooseSpawn = Net.event("ChooseSpawn")
 local match = ReplicatedStorage:WaitForChild("Match")
 
@@ -78,7 +79,7 @@ local buttons = {}
 local function choose(sanctuaryId)
 	if not player:GetAttribute("Respawning") then return end
 	chooseSpawn:FireServer(sanctuaryId)
-	title.Text = "Respawning..."
+	panel.Visible = false
 end
 
 local function rebuild()
@@ -110,13 +111,14 @@ local function rebuild()
 end
 
 local function update()
-	local show = player:GetAttribute("Respawning") == true
+	local show = match:GetAttribute("State") == States.Playing and player:GetAttribute("Respawning") == true
 	if show and not screen.Enabled then
-		title.Text = "Choose where to respawn"
+		panel.Visible = true
 		rebuild()
 	end
 	screen.Enabled = show
 end
 player:GetAttributeChangedSignal("Respawning"):Connect(update)
+match:GetAttributeChangedSignal("State"):Connect(update)
 update()
 

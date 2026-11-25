@@ -31,16 +31,19 @@ Config.RESULTS_TIME = 6           -- seconds the result is shown before the next
 Config.MONSTER_COUNT = 2          -- monsters per match: players in the Monster role, the rest AI (they spread out when roaming)
 
 -- Relics: survivors win by collecting RELICS_NEEDED of the RELIC_TOTAL in the maze
-Config.RELIC_TOTAL = 9
-Config.RELICS_NEEDED = 6
+Config.RELICS_BY_QUADRANT = { 1, 2, 2, 6 } -- start, flanks, opposite (the top of the map)
+Config.RELIC_TOTAL = Config.RELICS_BY_QUADRANT[1] + Config.RELICS_BY_QUADRANT[2]
+	+ Config.RELICS_BY_QUADRANT[3] + Config.RELICS_BY_QUADRANT[4]
+Config.RELICS_NEEDED = 8
 Config.RELIC_SPACING = 4          -- minimum distance between relics, in maze cells (shrinks a little if they can't fit)
-Config.RELICS_NEAR_START = 1      -- at most this many relics in the start sanctuary's quarter of the maze
+Config.RELIC_APPROACH_DEPTH = 5   -- combined steps past the two midlines, within the opposite quadrant
+Config.RELICS_PER_CHOKEPOINT = 3 -- max relics cut off from the start by a single cell (including any on that cell)
 Config.RELIC_COLLECT_TIME = 3     -- seconds a survivor must stay in a relic's cell to collect it (leaving or being caught resets it)
 Config.RELIC_VISION_RADIUS = 30   -- once a survivor has seen a relic, your team keeps seeing this many studs around it until it's collected
 
--- Lives and respawning
-Config.LIVES = 3                  -- per survivor; caught with none left = out for the rest of the match
-Config.RESPAWN_CHOICE_TIME = 6    -- seconds to pick a sanctuary after being caught (then your last sanctuary is used)
+-- Team captures and respawning
+Config.CAPTURE_LIMIT = 9
+Config.RESPAWN_TIME = 5           -- seconds from capture to respawn, including the sanctuary choice
 
 -- Sanctuaries: safe blocks of cells with 2-3 exits that monsters can never enter, and where the
 -- monster side can't see survivors at all (not by sight, wards or reveals). Your team
@@ -119,7 +122,7 @@ Config.CRUSHER_WARNING = 1.5              -- seconds of rumbling
 Config.CRUSHER_SLAM_TIME = 0.3
 Config.CRUSHER_HOLD_TIME = 0.4          -- seconds they stay shut
 Config.CRUSHER_RETURN_TIME = 1
-Config.CRUSHED_LINGER = 1.5             -- seconds a crushed survivor's view stays on the shut walls before they choose where to respawn
+Config.CRUSHED_LINGER = 1.5             -- seconds the crushed body stays in place before the spectator camera takes over
 Config.CRUSHER_STUN = 1                 -- seconds a monster caught between them is stunned
 Config.CRUSHER_VISION = 6               -- the monster side always sees a crushing wall's cell and this many studs past it each way
 

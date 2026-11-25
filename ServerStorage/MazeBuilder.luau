@@ -14,6 +14,7 @@
 --   relics, and the doors (moved by the Doors module).
 
 local MazeLayout = require(game:GetService("ServerStorage").MazeLayout)
+local Config = require(game:GetService("ReplicatedStorage").Config)
 
 local MazeBuilder = {}
 
@@ -253,8 +254,48 @@ function MazeBuilder.buildProgressBar(parent, adornee, color, height)
 	return bar
 end
 
--- Builds the maze in the workspace (replacing any previous one).
--- Returns a maze table (see the end): the layout, plus its sanctuaries and relics.
+-- Plan relics and their routes before creating any instances.
+function MazeBuilder.plan(n, options)
+	local walls, sanctuaryPlans, relicPlans, doorPlans
+	local relicOptions = {
+		relicSpacing = options.relicSpacing or Config.RELIC_SPACING,
+		relicsByQuadrant = options.relicsByQuadrant or Config.RELICS_BY_QUADRANT,
+		relicApproachDepth = options.relicApproachDepth or Config.RELIC_APPROACH_DEPTH,
+		relicsPerChokepoint = options.relicsPerChokepoint or Config.RELICS_PER_CHOKEPOINT,
+	}
+	local doorOptions = {
+		corridors = options.doorCorridors or 0, shortcuts = options.doorShortcuts or 0,
+		spacing = options.doorSpacing or 3, minDetour = options.doorMinDetour or 6,
+		exitSpacing = options.sanctuaryExitSpacing,
+	}
+	-- Retry the layout when the exact relic quotas and door routes cannot coexist.
+	for attempt = 1, 40 do
+		walls = MazeBuilder.generate(n)
+		sanctuaryPlans = MazeLayout.carveSanctuaries(walls, n, options.sanctuaries or 4, options.sanctuarySpacing or 5, {
+			startSize = options.startSanctuarySize, size = options.sanctuarySize, exitSpacing = options.sanctuaryExitSpacing })
+		if attempt <= 10 and #sanctuaryPlans[1].exits < 3 then continue end
+		local blocked = {}      -- cells monsters can't enter
+		for _, sanctuary in sanctuaryPlans do
+			for k in sanctuary.cells do blocked[k] = true end
+		end
+		MazeLayout.connect(walls, n, blocked)
+		relicPlans = MazeLayout.pickRelics(walls, n, sanctuaryPlans, relicOptions)
+		if not relicPlans then continue end
+		for _ = 1, 3 do
+			local doors = MazeLayout.placeDoors(walls, n, sanctuaryPlans, relicPlans, doorOptions)
+			if MazeLayout.relicsAvoidChokepoints(walls, sanctuaryPlans[1], relicPlans, relicOptions.relicsPerChokepoint, doors) then
+				doorPlans = doors
+				break
+			end
+		end
+		if doorPlans then break end
+	end
+	assert(doorPlans, "Could not place the relics within the maze layout constraints")
+	return walls, sanctuaryPlans, relicPlans, doorPlans
+end
+
+-- Builds the maze in the workspace (replacing any previous one) and returns
+-- its layout, sanctuaries and relics.
 -- options.layout: a fixed layout instead of a generated one (the dev Sandbox):
 --   { n, walls, sanctuaries, relics, doors, crushers } in the forms MazeLayout's planners return
 function MazeBuilder.build(options)
@@ -311,25 +352,7 @@ function MazeBuilder.build(options)
 		walls, sanctuaryPlans, relicPlans = layout.walls, layout.sanctuaries, layout.relics
 		doorPlans, crusherPlans = layout.doors or {}, layout.crushers or {}
 	else
-		-- (a few tries for a maze whose start sanctuary gets 3 well-spread exits: not every maze has room)
-		for _ = 1, 10 do
-			walls = MazeBuilder.generate(n)
-			sanctuaryPlans = MazeLayout.carveSanctuaries(walls, n, options.sanctuaries or 4, options.sanctuarySpacing or 5, {
-				startSize = options.startSanctuarySize, size = options.sanctuarySize, exitSpacing = options.sanctuaryExitSpacing })
-			if #sanctuaryPlans[1].exits >= 3 then break end
-		end
-		local blocked = {}      -- cells monsters can't enter
-		for _, sanctuary in sanctuaryPlans do
-			for k in sanctuary.cells do blocked[k] = true end
-		end
-		MazeLayout.connect(walls, n, blocked)
-		relicPlans = MazeLayout.pickRelics(walls, n, sanctuaryPlans,
-			options.relics or 9, options.relicSpacing or 4, options.relicsNearStart)
-		doorPlans = MazeLayout.placeDoors(walls, n, sanctuaryPlans, relicPlans, {
-			corridors = options.doorCorridors or 0, shortcuts = options.doorShortcuts or 0,
-			spacing = options.doorSpacing or 3, minDetour = options.doorMinDetour or 6,
-			exitSpacing = options.sanctuaryExitSpacing,
-		})
+		walls, sanctuaryPlans, relicPlans, doorPlans = MazeBuilder.plan(n, options)
 		crusherPlans = MazeLayout.placeCrushers(walls, n, sanctuaryPlans, relicPlans, doorPlans,
 			options.crushers or 0, options.crusherSpacing or 3)
 	end
