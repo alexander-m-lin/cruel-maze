@@ -174,7 +174,13 @@ inner walls after feared survivors, faster). The cast animations are simple stan
   **5 seconds** to pick a captured sanctuary before respawning.
 - **Wards** (floating purple eyes) let the monster side see 50 studs around them, in line of sight. Once your team spots
   one it stays shown; stand next to one and left-click, then stay close for 2 seconds (a bar
-  fills), to destroy it (the monster side sees where). Anything that reveals you (a false relic,
+  fills), to destroy it (the monster side sees where).
+  **Ward field (on trial, `Config.WARD_FIELD`):** wards are scattered through the maze at the
+  start instead, one per relic in each quadrant (`WARD_FIELD_BY_QUADRANT`, so thickest at the top),
+  never two in neighbouring cells or next to a sanctuary. A destroyed one is gone for the match, and
+  the Maze Master places none. The monster side knows every relic's place from the start
+  (`MONSTERS_KNOW_RELICS`). Survivor bots that aren't after a relic go and destroy a ward they see
+  half the time (decided once per ward). Anything that reveals you (a false relic,
   being feared) also lights up a small ring round you for the monster side. AI monsters come for you,
   even through walls, whenever you're within 120 studs and the monster side can see you
   in any way: another monster, a ward, a crushing wall, a reveal. Relics give the monster side
@@ -234,7 +240,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ServerStorage/Sandbox.luau` | ServerStorage (ModuleScript) | The dev sandbox's hand-made test maze (fed to `MazeBuilder.build`) and settings; Match runs the sandbox match and its panel's actions |
 | `ServerStorage/Fear.luau` | ServerStorage (ModuleScript) | Marking a survivor feared (Instill Fear, and the sandbox's feared spawns) |
 | `StarterPlayerScripts/SandboxPanel.local.luau` | StarterPlayer › StarterPlayerScripts | Developers only, in the sandbox: the panel for placing bots, monsters, wards and false relics, and the quick actions |
-| `ServerStorage/WardEyes.luau` | ServerStorage (ModuleScript) | Wards: placing, spotting and destroying the Maze Master's floating eyes |
+| `ServerStorage/WardEyes.luau` | ServerStorage (ModuleScript) | Wards: placing, spotting and destroying the floating eyes (the Maze Master's, or the ward field scattered at the start) |
 | `ServerStorage/Crushers.luau` | ServerStorage (ModuleScript) | Crushing walls: warning, slam, crushing survivors between, sliding back |
 | `ReplicatedStorage/Config.luau` | ReplicatedStorage (ModuleScript) | Settings shared by the server and players' computers: speeds, vision, match length, relics, captures, sanctuaries |
 | `ReplicatedStorage/Sounds.luau` | ReplicatedStorage (ModuleScript) | Every sound effect and the music, with volumes |

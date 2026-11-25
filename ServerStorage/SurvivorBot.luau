@@ -19,6 +19,8 @@
 --             last left by (so it doesn't walk back out into the same monster again and again)
 --   COLLECT - sees a relic nobody has collected: goes to it and collects it (it can be fooled by a
 --             false relic, like anyone)
+--   WARD    - otherwise, a ward it sees: WARD_CHANCE of the time (decided once per ward) it goes and
+--             destroys it instead of exploring on
 --   ROAM    - otherwise wanders, preferring cells it hasn't been to
 -- Routes are planned over the maze's grid (shut doors block them) and re-planned every few seconds.
 --
@@ -43,6 +45,7 @@ local SAFE_AFTER = 4          -- seconds without seeing a monster before leaving
 local SAFE_JITTER = 4         -- ...plus up to this many more (so it doesn't come out on a beat)
 local EXIT_NOISE = 60         -- studs of randomness when choosing which exit to leave by
 local EYE = 3
+local WARD_CHANCE = 0.5       -- how often it goes to destroy a ward it sees (when it's not after a relic)
 local DIRS = { {0, -1, "N"}, {1, 0, "E"}, {0, 1, "S"}, {-1, 0, "W"} }
 
 local SurvivorBot = {}
@@ -59,6 +62,7 @@ function SurvivorBot.new(maze, objectives, number)
 	self.maze, self.objectives = maze, objectives
 	self.attributes = {}
 	self.visited = {}
+	self.wardChoices = {}      -- [ward] = whether it decided to destroy it (rolled once, when first seen)
 	self.path = {}
 	self.mode = "roam"
 	self.thinkAt, self.replanAt = 0, 0
@@ -225,6 +229,23 @@ function SurvivorBot:seeRelic(root)
 		if self.objectives:CanSee(root.Position, root.CFrame.LookVector, relic) then
 			local d = (relic.center - root.Position).Magnitude
 			if not bestDist or d < bestDist then best, bestDist = relic, d end
+		end
+	end
+	return best
+end
+
+-- the nearest ward it can see that it decided to destroy (and nobody else is destroying), or nil
+function SurvivorBot:seeWard(root)
+	local wards = self.wards
+	if not wards then return nil end
+	local best, bestDist
+	for _, ward in wards.list do
+		if ward.collector and ward.collector ~= self then continue end
+		if not self.objectives:CanSee(root.Position, root.CFrame.LookVector, ward) then continue end
+		if self.wardChoices[ward] == nil then self.wardChoices[ward] = math.random() < WARD_CHANCE end
+		if self.wardChoices[ward] then
+			local d = (ward.center - root.Position).Magnitude
+			if not bestDist or d < bestDist then best, bestDist = ward, d end
 		end
 	end
 	return best
@@ -407,7 +428,30 @@ function SurvivorBot:think(root, cx, cz, monsters, now)
 	end
 	if self.mode == "leave" and #self.path > 0 and now < self.replanAt then return end
 
-	-- 4. ROAM: head for the nearest cell it hasn't visited (or anywhere, once it's seen it all)
+	-- 4. WARD: destroy one it sees (if it decided to), standing next to it until it's gone
+	local wards = self.wards
+	local ward = self.mode == "ward" and self.ward
+	if ward and (not table.find(wards.list, ward) or (ward.collector and ward.collector ~= self)) then ward = nil end
+	ward = ward or self:seeWard(root)
+	if ward then
+		if self.mode ~= "ward" or self.ward ~= ward then self.replanAt = 0 end
+		self.mode = "ward"
+		self.ward = ward
+		self.relic = nil
+		if wards:inReach(root, ward) then
+			if ward.collector ~= self then wards:StartDestroying(self, ward.id) end
+			self.path = {}
+			self.goalPoint = root.Position
+		elseif now >= self.replanAt then
+			self.replanAt = now + REPLAN_EVERY
+			self.path = self:search(cx, cz, function(x, z) return x == ward.x and z == ward.z end) or {}
+			self.goalPoint = ward.center
+		end
+		return
+	end
+	self.ward = nil
+
+	-- 5. ROAM: head for the nearest cell it hasn't visited (or anywhere, once it's seen it all)
 	if self.mode ~= "roam" or #self.path == 0 or now >= self.replanAt then
 		self.mode = "roam"
 		self.relic = nil

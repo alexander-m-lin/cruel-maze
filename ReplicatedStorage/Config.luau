@@ -105,6 +105,17 @@ Config.WARD_VISION_RADIUS = 50          -- studs, line of sight (walls block; ab
 Config.WARD_HEIGHT = 4.5                -- studs above the floor the eye floats
 Config.WARD_REACH = 8                   -- a survivor this close (studs, flat) can destroy it...
 Config.WARD_DESTROY_TIME = 2            -- ...by staying close this long (a bar shows how far along)
+-- THE WARD FIELD (on trial: a match without a Maze Master placing wards). Many wards are scattered
+-- through the maze when it's built, thickest at the top (the far corner from the start) and thinning
+-- toward the bottom. A destroyed ward is gone for the rest of the match: nothing puts it back, and
+-- the Maze Master (player or AI) places none. So that where they fall doesn't decide what the
+-- monster side knows at the start, the monster side knows every relic's place from the start.
+Config.WARD_FIELD = true
+Config.WARD_FIELD_BY_QUADRANT = Config.RELICS_BY_QUADRANT   -- per quadrant (start, flanks, the top): one ward per relic
+Config.WARD_FIELD_SPACING = 2           -- at least this many cells apart (no two in neighbouring cells)
+Config.WARD_FIELD_BOTTOM = 0.1          -- within a quadrant, how likely a cell at the start corner is to get one,
+                                        -- against 1 at the top (so the field thins gradually, not in steps)
+Config.MONSTERS_KNOW_RELICS = true      -- the monster side starts knowing where every relic is
 
 -- Revealed survivors (a false relic, feared...): the monster side sees them wherever they are,
 -- with a small ring of sight round them (smaller than a relic's), and AI monsters go for them

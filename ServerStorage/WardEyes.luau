@@ -4,6 +4,8 @@
 --   local wards = WardEyes.new(maze, objectives, { onDestroying = fn(ward), onDestroyed = fn(ward) })
 --   wards:CanPlace(x, z)         -- an open cell: not a sanctuary, not a relic's cell, no ward yet
 --   wards:Add(x, z)              -- -> ward (the oldest fades if there are Config.WARDS_MAX already)
+--   wards:Scatter(quotas)        -- THE WARD FIELD (Config.WARD_FIELD): wards over the maze at the start,
+--                                   quotas[quadrant] of them, thickest at the top; no limit on how many stand
 --   wards:Update(survivors)      -- a few times a second: spotting, and destroying
 --   wards:StartDestroying(player, id)   -- a survivor clicked to destroy one (checked here)
 --   wards:Sees(position)         -- does any ward see this spot? (the monster side's sight checks, relics spotted)
@@ -116,9 +118,9 @@ local function buildEye(parent, id, at)
 	return model, eye
 end
 
-function WardEyes:Add(x, z)
+function WardEyes:Add(x, z, uncapped)
 	if not self:CanPlace(x, z) then return nil end
-	if #self.list >= Config.WARDS_MAX then self:remove(self.list[1]) end   -- the oldest fades
+	if not uncapped and #self.list >= Config.WARDS_MAX then self:remove(self.list[1]) end   -- the oldest fades
 	self.count += 1
 	local id = 200 + self.count
 	local center = cellCenter(self.maze, x, z)
@@ -136,6 +138,60 @@ function WardEyes:Add(x, z)
 	local ward = { id = id, x = x, z = z, center = center, model = model, eye = eye, info = info, progress = 0 }
 	table.insert(self.list, ward)
 	return ward
+end
+
+-- THE WARD FIELD: quotas[q] wards in quadrant q (MazeLayout.quadrant: 1 is the start's, 4 the top),
+-- the top quadrant first. Within a quadrant each goes in a random open cell, weighted by how far up
+-- the maze it is (the start sanctuary is in (1, 1), the top is (n, n)): Config.WARD_FIELD_BOTTOM at
+-- the start corner, rising evenly to 1 at the top. None next to a sanctuary (so leaving one isn't
+-- seen straight away), nor within Config.WARD_FIELD_SPACING - 1 cells of another ward.
+function WardEyes:Scatter(quotas)
+	local maze, objectives = self.maze, self.objectives
+	local n = maze.n
+	local bottom = Config.WARD_FIELD_BOTTOM
+	local function nearSanctuary(x, z)
+		for dx = -1, 1 do
+			for dz = -1, 1 do
+				if objectives:IsBlocked(x + dx, z + dz) then return true end
+			end
+		end
+		return false
+	end
+	local function spaced(x, z)
+		for _, ward in self.list do
+			if math.max(math.abs(ward.x - x), math.abs(ward.z - z)) < Config.WARD_FIELD_SPACING then return false end
+		end
+		return true
+	end
+	local placed = 0
+	for q = 4, 1, -1 do
+		local cells = {}
+		for x = 1, n do
+			for z = 1, n do
+				if MazeLayout.quadrant(x, z, n) == q and self:CanPlace(x, z) and not nearSanctuary(x, z) then
+					local up = (x + z - 2) / (2 * n - 2)
+					table.insert(cells, { x = x, z = z, weight = bottom + (1 - bottom) * up })
+				end
+			end
+		end
+		local left = quotas[q] or 0
+		while left > 0 and #cells > 0 do
+			local total = 0
+			for _, cell in cells do total += cell.weight end
+			local pick = math.random() * total
+			local chosen = #cells
+			for i, cell in cells do
+				pick -= cell.weight
+				if pick <= 0 then chosen = i break end
+			end
+			local cell = table.remove(cells, chosen)
+			if spaced(cell.x, cell.z) and self:Add(cell.x, cell.z, true) then
+				left -= 1
+				placed += 1
+			end
+		end
+	end
+	return placed
 end
 
 function WardEyes:remove(ward)

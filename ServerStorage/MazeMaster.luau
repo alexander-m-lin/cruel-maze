@@ -86,6 +86,7 @@ function MazeMaster:Use(tool, target)
 			message = "That door is already moving"
 		end
 	elseif tool == "Ward" then
+		if Config.WARD_FIELD then return false, "The wards are fixed this match" end   -- (the ward field)
 		if typeof(target) ~= "Vector3" then return false, "" end
 		local x, z = self.objectives:CellOf(target)
 		ok = x ~= nil and self.wards:Add(x, z) ~= nil

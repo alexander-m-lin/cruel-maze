@@ -269,7 +269,7 @@ end
 
 -- WARDS: where they watch relics nothing watches yet, or near sightings nothing watches
 function MazeMasterAI:ward(now)
-	if not self:ready("Ward") then return end
+	if Config.WARD_FIELD or not self:ready("Ward") then return end   -- (the ward field: no new wards)
 	local maze, wards = self.maze, self.wards
 	local function wardNear(x, z, reach)
 		for _, ward in wards.list do

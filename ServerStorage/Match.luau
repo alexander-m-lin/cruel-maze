@@ -974,6 +974,14 @@ local function runCountdown()
 	crushers = Crushers.new(maze, { onCrush = function(player) onCaught(player, nil) end, survivors = survivorsInMatch,
 		monsters = monsters })
 	wards = WardEyes.new(maze, objectives)
+	if Config.WARD_FIELD and not sandbox then wards:Scatter(Config.WARD_FIELD_BY_QUADRANT) end   -- (the ward field)
+	if Config.MONSTERS_KNOW_RELICS and not sandbox then
+		-- the monster side knows where every relic is from the start (so the ward field's luck doesn't decide it)
+		for _, relic in maze.relics do
+			relic.monsterDiscovered = true
+			relic.info:SetAttribute("MonsterDiscovered", true)
+		end
+	end
 	if mazeMaster or Config.MAZE_MASTER_AI then
 		mazeMasterTools = MazeMaster.new(mazeMaster, { maze = maze, doors = doors, crushers = crushers, objectives = objectives,
 			wards = wards })
