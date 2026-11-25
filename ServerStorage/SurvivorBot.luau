@@ -93,6 +93,8 @@ function SurvivorBot:LoadCharacter()
 	if root then root:SetNetworkOwner(nil) end     -- the server moves it
 	self.Character = character
 	self.path = {}
+	self.goalPoint = nil
+	self.routePosition = nil
 	self.mode = "roam"
 	self:animate(character)
 	return character
@@ -269,27 +271,39 @@ function SurvivorBot:Step(dt, monsters)
 	local cx, cz = self:cellOf(root.Position)
 	self.visited[cx * 1000 + cz] = true
 
-	-- ABILITIES (a bot that casts; every frame, as escapes can't wait): see BotAbilities
-	if self.castsAbilities then
-		local eye = Vector3.new(root.Position.X, self.maze.floorY + EYE, root.Position.Z)
-		BotAbilities.think(self, self:GetAttribute("Hero"), { root = root, eye = eye, monsters = monsters, wards = self.wards, now = now })
-	end
-
 	if now >= self.thinkAt then
 		self.thinkAt = now + THINK_EVERY
 		self:think(root, cx, cz, monsters, now)
 		if character:GetAttribute("BotMode") ~= self.mode then character:SetAttribute("BotMode", self.mode) end   -- (for testing)
 	end
 
-	-- follow the route, cell centre to cell centre
+	-- Follow the route, counting waypoints crossed between frames during fast pulls.
+	local flat = Vector3.new(1, 0, 1)
+	local at = root.Position * flat
+	local previous = self.routePosition or at
+	local progress = at - previous
+	self.routePosition = at
 	local target = self.goalPoint
-	if self.path[1] then
-		target = self:centerOf(self.path[1][1], self.path[1][2])
-		if ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude < 2.5 then
-			table.remove(self.path, 1)
-			target = self.path[1] and self:centerOf(self.path[1][1], self.path[1][2]) or self.goalPoint
+	while self.path[1] do
+		local waypoint = self:centerOf(self.path[1][1], self.path[1][2])
+		local offset = waypoint * flat - previous
+		local fraction = progress.Magnitude > 0 and math.clamp(offset:Dot(progress) / progress:Dot(progress), 0, 1) or 0
+		if (offset - progress * fraction).Magnitude >= 2.5 then
+			target = waypoint
+			break
 		end
+		table.remove(self.path, 1)
 	end
+
+	-- Defensive casts can react every frame; the whip uses the selected movement target.
+	if self.castsAbilities then
+		local eye = Vector3.new(root.Position.X, self.maze.floorY + EYE, root.Position.Z)
+		BotAbilities.think(self, self:GetAttribute("Hero"), {
+			root = root, eye = eye, monsters = monsters, wards = self.wards, now = now, target = target, collecting = collecting,
+		})
+		if Movement.held(self) then humanoid.WalkSpeed = 0 end
+	end
+
 	if target then humanoid:MoveTo(target + Vector3.new(0, 3, 0)) end
 
 	-- stuck (e.g. a door shut in its face): plan again
@@ -357,7 +371,12 @@ function SurvivorBot:think(root, cx, cz, monsters, now)
 			return
 		end
 	end
-	local relic = self:seeRelic(root)
+	local hunted = self.huntedRelic
+	if hunted and (hunted.collected or not hunted.model.Parent or (hunted.collector and hunted.collector ~= self)) then
+		self.huntedRelic = nil
+		hunted = nil
+	end
+	local relic = self:seeRelic(root) or hunted
 	if relic and (self.mode ~= "collect" or self.relic ~= relic or now >= self.replanAt) then
 		self.mode = "collect"
 		self.relic = relic

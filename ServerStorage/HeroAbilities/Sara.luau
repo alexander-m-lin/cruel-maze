@@ -6,8 +6,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Players = game:GetService("Players")
 local Config = require(game:GetService("ReplicatedStorage").Config)
 local Pull = require(ServerStorage.Pull)
-
-local EYE_HEIGHT = 3       -- the whip travels at this height above the floor
+local WhipHit = require(ServerStorage.WhipHit)
 
 local handlers = {}
 
@@ -15,43 +14,16 @@ local handlers = {}
 function handlers.Whip(ctx, cast)
 	local match, user, root, aim, def = ctx.match, cast.user, cast.root, cast.aim, cast.def
 	local maze = match.maze
-	local origin = Vector3.new(root.Position.X, maze.floorY + EYE_HEIGHT, root.Position.Z)
-	local wall = workspace:Raycast(origin, aim * def.range, ctx.rayParams)
-	local reach = wall and wall.Distance or def.range
-	-- where along the lash something at `p` sits, if it's within `radius` of it with no wall
-	-- between (nil = not hit)
-	local function along(p, radius)
-		local offset = Vector3.new(p.X - origin.X, 0, p.Z - origin.Z)
-		local t = offset:Dot(aim)
-		if t <= 0.5 or t > reach then return nil end
-		local side = offset - aim * t
-		if side.Magnitude > radius then return nil end
-		if side.Magnitude > 0.5 and workspace:Raycast(origin + aim * t, side, ctx.rayParams) then return nil end
-		return t
-	end
-	local hit = { kind = wall and "wall" or "miss", t = reach }
-	local function consider(kind, t, thing)
-		if t and t < hit.t then hit = { kind = kind, t = t, thing = thing } end
-	end
-	for _, monster in match.monsters do
-		if monster.pos then consider("monster", along(monster.pos, def.monsterHitRadius), monster) end
-	end
-	for _, relic in match.maze.relics do
-		if not relic.collected then consider("relic", along(relic.center, def.relicHitRadius), relic) end
-	end
-	for _, relic in match.objectives.fakes do
-		consider("relic", along(relic.center, def.relicHitRadius), relic)
-	end
-
-	local tip = origin + aim * hit.t
+	local hit = WhipHit.trace(maze, match.objectives, match.monsters, root.Position, aim, def, ctx.rayParams)
+	local tip = hit.tip
 	ctx.fx:FireAllClients("Whip", user.UserId, Vector3.new(tip.X, maze.floorY, tip.Z), hit.kind)
 	-- what happens once the lash gets there
-	task.delay(hit.t / def.speed, function()
-		if ctx.match ~= match or not ctx.rootOf(user) then return end
-		local here = ctx.rootOf(user).Position
+	task.delay(math.min(hit.t, def.range) / def.speed, function()
+		if ctx.match ~= match or ctx.rootOf(user) ~= root or user:GetAttribute("Seized") then return end
+		local here = root.Position
 		if hit.kind == "wall" or hit.kind == "relic" then
 			-- you're pulled to it (stopping short of the wall, or beside the relic)
-			local stopShort = hit.kind == "wall" and 2.5 or 3.5
+			local stopShort = hit.kind == "wall" and WhipHit.WALL_STOP_SHORT or 3.5
 			Pull.character(user, tip - aim * stopShort, def.pullSpeed, "slide")
 		elseif hit.kind == "monster" then
 			local monster = hit.thing
@@ -77,6 +49,7 @@ function handlers.TreasureHunt(ctx, cast)
 	for _, relic in match.objectives.fakes do consider(relic) end
 	if not best then return false, "No hidden relics nearby" end
 	match.objectives:Discover(best)
+	if typeof(user) == "table" and user.isBot then user.huntedRelic = best end
 	for _, other in Players:GetPlayers() do
 		if other:GetAttribute("Role") == Config.Roles.Survivor then
 			ctx.fx:FireClient(other, "TreasureHunt", user.UserId, best.center)

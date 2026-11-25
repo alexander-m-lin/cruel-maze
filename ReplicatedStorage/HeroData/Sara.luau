@@ -18,6 +18,7 @@ return {
 			stun = 1,              -- seconds a monster is stunned (after the pull)
 			monsterHitRadius = 5,  -- how close to the lash (studs, either side) a monster must be to be hit...
 			relicHitRadius = 2.5,  -- ...or a relic (and nothing counts behind a wall)
+			tipBonusRadius = 2,   -- wider hitbox at the tip, with up to this much extra reach
 		},
 		-- Find the nearest relic your team hasn't spotted yet (real or false) within range:
 		-- it's spotted, as if you'd seen it.

@@ -6,7 +6,7 @@
 --   BotAbilities.think(bot, heroId, sense) -- every frame (SurvivorBot:Step), for a bot that casts
 --                                             (Match: Config.AI_SURVIVORS_CASTING of them). Escapes are
 --                                             checked every frame; the rest THINK_EVERY seconds.
---     sense = { root, eye (its eye point), monsters, wards (WardEyes or nil), now }
+--     sense = { root, eye (its eye point), monsters, wards (WardEyes or nil), now, target, collecting }
 --
 -- KAI:
 --   ENCRYPT - it's about to be caught, and isn't in a sanctuary: a Devour is winding up at it (the
@@ -20,14 +20,19 @@
 --             can't see right now. "Seen" is the bot's own record: every cell centre within
 --             Config.VIEW_RANGE it has had a clear line to.
 -- Never while encrypted (any other ability would end it).
+--
+-- RAIDER: Flourish as soon as a monster is in range, Treasure Hunt while not headed for
+-- a visible relic, and Whip when there's a wall grapple along the current route.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local Heroes = require(ReplicatedStorage.Heroes)
+local Movement = require(ReplicatedStorage.Movement)
 local Protection = require(ReplicatedStorage.Protection)
 local Abilities = require(ServerStorage.Abilities)
+local WhipHit = require(ServerStorage.WhipHit)
 
 local ENCRYPT_DANGER = 15   -- studs: a monster this close (and in sight) is about to catch it
 local FEARED_DANGER = 40    -- studs: ...or this close while it's feared
@@ -136,6 +141,57 @@ function brains.Kai(bot, sense)
 		local dir = bestHeading(bot, sense, scan, function(x, z) return not seen[x * 1000 + z] end)
 			or bestHeading(bot, sense, scan, function(x, z) return not inView[x * 1000 + z] end)
 		if dir then Abilities.use(bot, "Primary", dir) end
+	end
+end
+
+local MIN_GRAPPLE_PROGRESS = 6
+local GRAPPLE_TURN_MARGIN = 6
+
+-- Aim through the next waypoint. Only use the wall if the pull advances along
+-- this leg of the route, without taking the bot far past a turn or destination.
+local function grappleHeading(bot, sense, def)
+	if not sense.target then return nil end
+	local offset = flat(sense.target - sense.root.Position)
+	if offset.Magnitude < MIN_GRAPPLE_PROGRESS then return nil end
+	local aim, routeLength = offset.Unit, offset.Magnitude
+	for i = 2, #bot.path do
+		local cell = bot.path[i]
+		local to = flat(bot:centerOf(cell[1], cell[2]) - sense.root.Position)
+		local ahead = to:Dot(aim)
+		if (to - aim * ahead).Magnitude > 2.5 or ahead <= routeLength then break end
+		routeLength = ahead
+	end
+	local hit = WhipHit.trace(bot.maze, bot.objectives, sense.monsters, sense.root.Position, aim, def, bot.rays)
+	if hit.kind ~= "wall" then return nil end
+	local advance = hit.t - WhipHit.WALL_STOP_SHORT
+	local margin = bot.mode == "collect" and #bot.path == 0 and 0 or GRAPPLE_TURN_MARGIN
+	if advance >= MIN_GRAPPLE_PROGRESS and advance <= routeLength + margin then return aim end
+	return nil
+end
+
+function brains.Sara(bot, sense)
+	if Movement.held(bot) then return end
+	local kit = Heroes.get("Sara").abilities
+	local root = sense.root
+	if Abilities.ready(bot, "Ultimate") then
+		for _, monster in sense.monsters do
+			if monster.active and monster.pos and flat(monster.pos - root.Position).Magnitude <= kit.Ultimate.range then
+				if Abilities.use(bot, "Ultimate", root.CFrame.LookVector) then return end
+			end
+		end
+	end
+
+	if sense.collecting or sense.now < (bot.abilityThinkAt or 0) then return end
+	bot.abilityThinkAt = sense.now + THINK_EVERY
+
+	local relic = bot.mode == "collect" and bot.relic
+	if Abilities.ready(bot, "Secondary") and not (relic and not relic.collected
+		and relic.model.Parent and bot.objectives:CanSee(root.Position, root.CFrame.LookVector, relic)) then
+		Abilities.use(bot, "Secondary", root.CFrame.LookVector)
+	end
+	if Abilities.ready(bot, "Primary") then
+		local aim = grappleHeading(bot, sense, kit.Primary)
+		if aim then Abilities.use(bot, "Primary", aim) end
 	end
 end
 
