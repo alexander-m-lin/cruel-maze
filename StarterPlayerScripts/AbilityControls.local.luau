@@ -163,11 +163,6 @@ nightmareLabel.TextColor3 = Color3.new(1, 1, 1)
 nightmareLabel.ZIndex = 2
 nightmareLabel.Parent = nightmare
 
-local demolitionIcon = SurvivorNameplate.icon(gui, Demolitionist)
-demolitionIcon.AnchorPoint = Vector2.new(0.5, 1)
-demolitionIcon.Position = UDim2.new(0.5, 0, 1, -126)
-demolitionIcon.Visible = false
-
 local aiming = {}   -- [slot] = the aimer while its key or button is held
 local function clearAim(slot)
 	local held = aiming[slot]
@@ -222,6 +217,11 @@ for _, slot in Heroes.SLOTS do
 	end)
 	buttons[slot] = { button = b, shade = shade }
 end
+
+local demolitionIcon = SurvivorNameplate.icon(buttons.Primary.button, Demolitionist)
+demolitionIcon.AnchorPoint = Vector2.new(1, 0)
+demolitionIcon.Position = UDim2.new(1, -4, 0, 4)
+demolitionIcon.Visible = false
 
 RunService.RenderStepped:Connect(function()
 	local hero = myHero()
