@@ -16,7 +16,6 @@ local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local visuals = script.Parent:WaitForChild("HeroVisuals")
 local SurvivorNameplate = require(visuals:WaitForChild("SurvivorNameplate"))
-local Demolitionist = require(visuals:WaitForChild("Demolitionist"))
 local lobbyEvent = Net.event("Lobby")
 local match = ReplicatedStorage:WaitForChild("Match")
 local player = Players.LocalPlayer
@@ -38,36 +37,67 @@ local LABEL = { [Config.Roles.Survivor] = "Survivor", [Config.Roles.Monster] = "
 local gui = Instance.new("ScreenGui")
 gui.Name = "Lobby"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
+gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 gui.DisplayOrder = 8
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
+-- The dimmer covers the viewport, while the interactive form respects the device and Core UI insets.
+local dimmer = Instance.new("ScreenGui")
+dimmer.Name = "LobbyBackdrop"
+dimmer.ResetOnSpawn = false
+dimmer.ScreenInsets = Enum.ScreenInsets.None
+dimmer.DisplayOrder = gui.DisplayOrder - 1
+dimmer.Enabled = false
+dimmer.Parent = gui.Parent
 local backdrop = Instance.new("Frame")
 backdrop.Size = UDim2.fromScale(1, 1)
 backdrop.BackgroundColor3 = Color3.fromRGB(6, 5, 10)
 backdrop.BackgroundTransparency = 0.25
 backdrop.BorderSizePixel = 0
-backdrop.Parent = gui
+backdrop.Parent = dimmer
 
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 panel.Position = UDim2.fromScale(0.5, 0.5)
-panel.Size = UDim2.new(0, 460, 0, 620)
+panel.Size = UDim2.new(1, -16, 1, -16)
 panel.BackgroundColor3 = PANEL
 panel.BorderSizePixel = 0
-panel.Parent = backdrop
+panel.Parent = gui
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-local sizeLimit = Instance.new("UISizeConstraint")    -- fits on a phone too
+local sizeLimit = Instance.new("UISizeConstraint")
 sizeLimit.MaxSize = Vector2.new(460, 620)
 sizeLimit.Parent = panel
-local padding = Instance.new("UIPadding")
-for _, side in { "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight" } do padding[side] = UDim.new(0, 18) end
-padding.Parent = panel
 
-local function label(text, size, color, y, height, font)
+-- One scroll surface for the whole form. Keep Start reachable even on a short landscape phone.
+local form = Instance.new("ScrollingFrame")
+form.Name = "Preferences"
+form.Position = UDim2.fromOffset(12, 10)
+form.Size = UDim2.new(1, -24, 1, -82)
+form.BackgroundTransparency = 1
+form.BorderSizePixel = 0
+form.ScrollingDirection = Enum.ScrollingDirection.Y
+form.ScrollBarThickness = 4
+form.CanvasSize = UDim2.new()
+form.Parent = panel
+local flow = Instance.new("UIListLayout")
+flow.SortOrder = Enum.SortOrder.LayoutOrder
+flow.HorizontalAlignment = Enum.HorizontalAlignment.Center
+flow.Padding = UDim.new(0, 12)
+flow.Parent = form
+
+local function section(order, height)
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(1, -16, 0, height)
+	frame.LayoutOrder = order
+	frame.BackgroundTransparency = 1
+	frame.Parent = form
+	return frame
+end
+
+local function label(parent, text, size, color, y, height, font)
 	local l = Instance.new("TextLabel")
-	l.Position = UDim2.new(0, 0, 0, y)
+	l.Position = UDim2.fromOffset(0, y)
 	l.Size = UDim2.new(1, 0, 0, height)
 	l.BackgroundTransparency = 1
 	l.Font = font or Enum.Font.GothamMedium
@@ -75,7 +105,7 @@ local function label(text, size, color, y, height, font)
 	l.TextColor3 = color
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.Text = text
-	l.Parent = panel
+	l.Parent = parent
 	return l
 end
 
@@ -99,101 +129,98 @@ local function button(text, parent)
 	return b, stroke
 end
 
-label("CRUEL MAZE", 28, TEXT, 0, 34, Enum.Font.GothamBlack).TextXAlignment = Enum.TextXAlignment.Center
-label("Lobby", 14, DIM, 34, 18).TextXAlignment = Enum.TextXAlignment.Center
+local header = section(1, 52)
+label(header, "CRUEL MAZE", 28, TEXT, 0, 34, Enum.Font.GothamBlack).TextXAlignment = Enum.TextXAlignment.Center
+label(header, "Lobby", 14, DIM, 34, 18).TextXAlignment = Enum.TextXAlignment.Center
 
-local playersTitle = label("Players", 15, TEXT, 66, 20, Enum.Font.GothamBold)
-local list = Instance.new("ScrollingFrame")
-list.Position = UDim2.new(0, 0, 0, 90)
-list.Size = UDim2.new(1, 0, 0, 170)
+local roster = section(2, 50)
+local playersTitle = label(roster, "Players", 15, TEXT, 0, 20, Enum.Font.GothamBold)
+local list = Instance.new("Frame")
+list.Position = UDim2.fromOffset(0, 24)
+list.Size = UDim2.new(1, 0, 1, -24)
 list.BackgroundColor3 = Color3.fromRGB(16, 13, 22)
 list.BorderSizePixel = 0
-list.ScrollBarThickness = 4
-list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-list.CanvasSize = UDim2.new()
-list.Parent = panel
+list.Parent = roster
 Instance.new("UICorner", list).CornerRadius = UDim.new(0, 8)
 local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 2)
 layout.Parent = list
 local listPad = Instance.new("UIPadding")
-listPad.PaddingLeft, listPad.PaddingRight, listPad.PaddingTop = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 6)
+listPad.PaddingLeft, listPad.PaddingRight, listPad.PaddingTop = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 4)
 listPad.Parent = list
 
-label("Your preferred role", 15, TEXT, 272, 20, Enum.Font.GothamBold)
-local choiceRow = Instance.new("Frame")
-choiceRow.Position = UDim2.new(0, 0, 0, 296)
-choiceRow.Size = UDim2.new(1, 0, 0, 40)
-choiceRow.BackgroundTransparency = 1
-choiceRow.Parent = panel
-local choiceButtons = {}
-for i, choice in CHOICES do
-	local b, stroke = button(choice[2], choiceRow)
-	b.Position = UDim2.new((i - 1) / #CHOICES, i == 1 and 0 or 3, 0, 0)
-	b.Size = UDim2.new(1 / #CHOICES, -4, 1, 0)
-	b.TextSize = 13
-	b.Activated:Connect(function() lobbyEvent:FireServer("prefer", choice[1]) end)
-	choiceButtons[i] = { stroke = stroke, role = choice[1] }
-end
-label("You get it if a slot is free. Empty slots are filled with bots.", 12, DIM, 342, 16)
+local function preference(order, title, choices, command)
+	local group = section(order, 72)
+	label(group, title, 15, TEXT, 0, 20, Enum.Font.GothamBold)
+	local row = Instance.new("Frame")
+	row.Position = UDim2.fromOffset(2, 24)
+	row.Size = UDim2.new(1, -4, 1, -24)
+	row.BackgroundTransparency = 1
+	row.Parent = group
+	local grid = Instance.new("UIGridLayout")
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.CellPadding = UDim2.fromOffset(6, 6)
+	grid.Parent = row
 
-label("Your survivor", 15, TEXT, 370, 20, Enum.Font.GothamBold)
-local heroRow = Instance.new("Frame")
-heroRow.Position = UDim2.new(0, 0, 0, 394)
-heroRow.Size = UDim2.new(1, 0, 0, 40)
-heroRow.BackgroundTransparency = 1
-heroRow.Parent = panel
-local HERO_CHOICES = { { nil, "Any" } }
+	local function fit()
+		local columns = math.clamp(math.floor((row.AbsoluteSize.X + 6) / 98), 1, #choices)
+		if #choices == 4 and columns == 3 then columns = 2 end
+		local rows = math.ceil(#choices / columns)
+		local width = math.max(1, math.floor((row.AbsoluteSize.X - 6 * (columns - 1)) / columns))
+		grid.CellSize = UDim2.fromOffset(width, 48)
+		group.Size = UDim2.new(1, -16, 0, 24 + 48 * rows + 6 * (rows - 1))
+	end
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+
+	local buttons = {}
+	for i, choice in choices do
+		local b, stroke = button(choice[2], row)
+		b.LayoutOrder = i
+		b.TextSize = 13
+		if choice[3] then
+			local icon = SurvivorNameplate.icon(b, choice[3])
+			icon.AnchorPoint = Vector2.new(0.5, 0)
+			icon.Position = UDim2.new(0.5, 0, 0, 4)
+			b.Text = ""
+			label(b, choice[2], 13, TEXT, 25, 20, Enum.Font.GothamBold).TextXAlignment = Enum.TextXAlignment.Center
+		end
+		b.Activated:Connect(function() lobbyEvent:FireServer(command, choice[1]) end)
+		buttons[i] = { stroke = stroke, value = choice[1] }
+	end
+	return buttons
+end
+
+local choiceButtons = preference(3, "Your preferred role", CHOICES, "prefer")
+local hint = section(4, 32)
+label(hint, "You get your role if a slot is free. Empty slots are filled with bots.", 12, DIM, 0, 32).TextWrapped = true
+
+local survivorChoices = { { nil, "Any" } }
 for _, id in Heroes.survivorIds() do
 	local hero = Heroes.get(id)
-	local label = hero.title and ("%s (%s)"):format(hero.name, hero.title) or hero.name
-	table.insert(HERO_CHOICES, { id, label })
+	local module = hero.presentation and visuals:FindFirstChild(hero.presentation)
+	local presentation = module and require(module)
+	table.insert(survivorChoices, { id, hero.name, presentation and presentation.drawIcon and presentation })
 end
-local heroButtons = {}
-for i, choice in HERO_CHOICES do
-	local b, stroke = button(choice[2], heroRow)
-	b.Position = UDim2.new((i - 1) / #HERO_CHOICES, i == 1 and 0 or 3, 0, 0)
-	b.Size = UDim2.new(1 / #HERO_CHOICES, -4, 1, 0)
-	b.TextSize = 13
-	if choice[1] == "Demolitionist" then
-		local icon = SurvivorNameplate.icon(b, Demolitionist)
-		icon.AnchorPoint = Vector2.new(0.5, 0)
-		icon.Position = UDim2.new(0.5, 0, 0, 2)
-		b.TextYAlignment = Enum.TextYAlignment.Bottom
-		b.TextScaled = true
-		local limits = Instance.new("UITextSizeConstraint")
-		limits.MaxTextSize = 13
-		limits.MinTextSize = 8
-		limits.Parent = b
-	end
-	b.Activated:Connect(function() lobbyEvent:FireServer("preferHero", choice[1]) end)
-	heroButtons[i] = { stroke = stroke, hero = choice[1] }
-end
+local heroButtons = preference(5, "Your survivor", survivorChoices, "preferHero")
 
-label("Your monster", 15, TEXT, 442, 20, Enum.Font.GothamBold)
-local monsterRow = Instance.new("Frame")
-monsterRow.Position = UDim2.new(0, 0, 0, 466)
-monsterRow.Size = UDim2.new(1, 0, 0, 40)
-monsterRow.BackgroundTransparency = 1
-monsterRow.Parent = panel
-local MONSTER_CHOICES = { { nil, "Any" } }
+local monsterChoices = { { nil, "Any" } }
 for _, id in Heroes.monsterIds() do
 	local hero = Heroes.get(id)
-	table.insert(MONSTER_CHOICES, { id, ("%s (%s)"):format(hero.name, hero.title) })
+	table.insert(monsterChoices, { id, ("%s\n(%s)"):format(hero.name, hero.title) })
 end
-local monsterButtons = {}
-for i, choice in MONSTER_CHOICES do
-	local b, stroke = button(choice[2], monsterRow)
-	b.Position = UDim2.new((i - 1) / #MONSTER_CHOICES, i == 1 and 0 or 3, 0, 0)
-	b.Size = UDim2.new(1 / #MONSTER_CHOICES, -4, 1, 0)
-	b.TextSize = 13
-	b.Activated:Connect(function() lobbyEvent:FireServer("preferMonsterHero", choice[1]) end)
-	monsterButtons[i] = { stroke = stroke, hero = choice[1] }
+local monsterButtons = preference(6, "Your monster", monsterChoices, "preferMonsterHero")
+
+local function fitPanel()
+	local contentHeight = flow.AbsoluteContentSize.Y + 4
+	form.CanvasSize = UDim2.fromOffset(0, contentHeight)
+	sizeLimit.MaxSize = Vector2.new(460, contentHeight + 82)
 end
+flow:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitPanel)
+fitPanel()
 
 local start = button("Start match", panel)
-start.Position = UDim2.new(0, 0, 1, -58)
-start.Size = UDim2.new(1, 0, 0, 52)
+start.Position = UDim2.new(0, 18, 1, -62)
+start.Size = UDim2.new(1, -36, 0, 48)
 start.BackgroundColor3 = PURPLE
 start.TextSize = 20
 start.Activated:Connect(function() lobbyEvent:FireServer("start") end)
@@ -203,8 +230,10 @@ local rows = {}
 local function refresh()
 	local inLobby = match:GetAttribute("State") == Config.States.Waiting
 	gui.Enabled = inLobby
+	dimmer.Enabled = inLobby
 	if not inLobby then return end
 	local players = Players:GetPlayers()
+	roster.Size = UDim2.new(1, -16, 0, 32 + #players * 22)
 	playersTitle.Text = ("Players (%d / %d)"):format(#players, Config.ROLE_SLOTS.Survivor + Config.ROLE_SLOTS.Monster + Config.ROLE_SLOTS.MazeMaster)
 	for i, other in players do
 		local row = rows[i]
@@ -226,11 +255,11 @@ local function refresh()
 	end
 	for i = #players + 1, #rows do rows[i].Visible = false end
 	local mine = player:GetAttribute("PreferredRole")
-	for _, c in choiceButtons do c.stroke.Transparency = c.role == mine and 0 or 1 end
+	for _, c in choiceButtons do c.stroke.Transparency = c.value == mine and 0 or 1 end
 	local myHero = player:GetAttribute("PreferredHero")
-	for _, c in heroButtons do c.stroke.Transparency = c.hero == myHero and 0 or 1 end
+	for _, c in heroButtons do c.stroke.Transparency = c.value == myHero and 0 or 1 end
 	local myMonster = player:GetAttribute("PreferredMonsterHero")
-	for _, c in monsterButtons do c.stroke.Transparency = c.hero == myMonster and 0 or 1 end
+	for _, c in monsterButtons do c.stroke.Transparency = c.value == myMonster and 0 or 1 end
 	local enough = #players >= Config.MIN_PLAYERS
 	start.Text = enough and "Start match" or ("Waiting for %d more..."):format(Config.MIN_PLAYERS - #players)
 	start.AutoButtonColor = enough

@@ -40,9 +40,16 @@ local function inputsFor(slot)
 	if slot == "Primary" and isMonster() then return { Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonR1 } end
 	return INPUTS[slot]
 end
-local function keyLabel(slot)
-	if slot == "Primary" and isMonster() then return "LMB" end
-	return Heroes.KEYS[slot]
+local function shortcut(slot)
+	local input = UserInputService.PreferredInput
+	if input == Enum.PreferredInput.Touch then return "" end
+	local key = Heroes.KEYS[slot]
+	if input == Enum.PreferredInput.Gamepad then
+		key = UserInputService:GetStringForKeyCode(INPUTS[slot][2]):gsub("^Button", "")
+	elseif slot == "Primary" and isMonster() then
+		key = "LMB"
+	end
+	return ("[%s]\n"):format(key)
 end
 
 local function myHero()
@@ -107,19 +114,29 @@ gui.Parent = player:WaitForChild("PlayerGui")
 local bar = Instance.new("Frame")
 bar.AnchorPoint = Vector2.new(0.5, 1)
 bar.Position = UDim2.new(0.5, 0, 1, -16)
-bar.Size = UDim2.fromOffset(3 * 104 + 2 * 8, 84)
+bar.Size = UDim2.new(1, -24, 0, 72)
 bar.BackgroundTransparency = 1
 bar.Parent = gui
+local limit = Instance.new("UISizeConstraint")
+limit.MaxSize = Vector2.new(328, 72)
+limit.Parent = bar
+local slots = Instance.new("Frame")
+slots.Size = UDim2.fromScale(1, 1)
+slots.BackgroundTransparency = 1
+slots.Parent = bar
 local layout = Instance.new("UIListLayout")
 layout.FillDirection = Enum.FillDirection.Horizontal
 layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, 8)
-layout.Parent = bar
+layout.Parent = slots
 
 local message = Instance.new("TextLabel")
 message.AnchorPoint = Vector2.new(0.5, 1)
 message.Position = UDim2.new(0.5, 0, 0, -6)
-message.Size = UDim2.fromOffset(400, 20)
+message.Size = UDim2.new(1, 0, 0, 36)
+message.TextWrapped = true
+message.TextYAlignment = Enum.TextYAlignment.Bottom
 message.BackgroundTransparency = 1
 message.Font = Enum.Font.GothamMedium
 message.TextSize = 14
@@ -136,7 +153,7 @@ end)
 local nightmare = Instance.new("Frame")
 nightmare.Name = "NightmareDuration"
 nightmare.AnchorPoint = Vector2.new(0.5, 1)
-nightmare.Position = UDim2.new(0.5, 0, 1, -126)
+nightmare.Position = UDim2.new(0.5, 0, 1, -136)
 nightmare.Size = UDim2.fromOffset(280, 24)
 nightmare.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
 nightmare.ClipsDescendants = true
@@ -170,9 +187,10 @@ local function clearAim(slot)
 end
 
 local buttons = {}
-for _, slot in Heroes.SLOTS do
+for index, slot in Heroes.SLOTS do
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(104, 84)
+	b.Size = UDim2.new(1 / 3, -16 / 3, 1, 0)
+	b.LayoutOrder = index
 	b.BackgroundColor3 = Color3.fromRGB(36, 30, 24)
 	b.BackgroundTransparency = 0.1
 	b.BorderSizePixel = 0
@@ -181,7 +199,8 @@ for _, slot in Heroes.SLOTS do
 	b.TextSize = 14
 	b.TextColor3 = Color3.new(1, 1, 1)
 	b.TextWrapped = true
-	b.Parent = bar
+	b.Text = ""
+	b.Parent = slots
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -198,6 +217,16 @@ for _, slot in Heroes.SLOTS do
 	shade.ZIndex = 2
 	shade.Parent = b
 	Instance.new("UICorner", shade).CornerRadius = UDim.new(0, 8)
+	local caption = Instance.new("TextLabel")
+	caption.Size = UDim2.new(1, -4, 1, 0)
+	caption.Position = UDim2.fromOffset(2, 0)
+	caption.BackgroundTransparency = 1
+	caption.Font = b.Font
+	caption.TextSize = b.TextSize
+	caption.TextColor3 = b.TextColor3
+	caption.TextWrapped = true
+	caption.ZIndex = 3
+	caption.Parent = b
 	b.Activated:Connect(function() use(slot, true) end)
 	b.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.Touch then return end
@@ -213,8 +242,14 @@ for _, slot in Heroes.SLOTS do
 		local held = aiming[slot]
 		if held and held.touch == input then clearAim(slot) end
 	end)
-	buttons[slot] = { button = b, shade = shade }
+	buttons[slot] = { button = b, caption = caption, shade = shade, shortcut = shortcut(slot) }
 end
+
+local function refreshShortcuts()
+	for slot, b in buttons do b.shortcut = shortcut(slot) end
+end
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshShortcuts)
+player:GetAttributeChangedSignal("Role"):Connect(refreshShortcuts)
 
 RunService.RenderStepped:Connect(function()
 	local hero = myHero()
@@ -233,7 +268,7 @@ RunService.RenderStepped:Connect(function()
 		b.button.Visible = def ~= nil
 		if not def then continue end
 		if def.soon then                           -- not built yet
-			b.button.Text = ("[%s]\n%s\n(soon)"):format(keyLabel(slot), def.name)
+			b.caption.Text = ("%s%s\n(soon)"):format(b.shortcut, def.name)
 			b.shade.Size = UDim2.fromScale(1, 1)
 			continue
 		end
@@ -242,7 +277,7 @@ RunService.RenderStepped:Connect(function()
 		local label = state == "Armed" and "Detonate" or def.name
 		local detail = state and state ~= "Armed" and ("\n%s"):format(state)
 			or left > 0 and ("\n%ds"):format(math.ceil(left)) or ""
-		b.button.Text = ("[%s]\n%s%s"):format(keyLabel(slot), label, detail)
+		b.caption.Text = ("%s%s%s"):format(b.shortcut, label, detail)
 		b.shade.Size = UDim2.fromScale(1, math.clamp(left / def.cooldown, 0, 1))
 	end
 end)

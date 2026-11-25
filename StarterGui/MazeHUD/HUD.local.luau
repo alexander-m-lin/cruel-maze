@@ -51,6 +51,8 @@ end
 
 RunService.RenderStepped:Connect(function()
 	local state = match:GetAttribute("State")
+	gui.Enabled = state ~= States.Waiting
+	if not gui.Enabled then return end
 	local endsAt = match:GetAttribute("EndsAt")
 	local now = workspace:GetServerTimeNow()
 
@@ -63,8 +65,6 @@ RunService.RenderStepped:Connect(function()
 		timerLabel.Text = match:GetAttribute("Sandbox") and "Sandbox" or ""   -- (no timer)
 	elseif state == States.Results then
 		timerLabel.Text = "Match over"
-	elseif state == States.Waiting then
-		timerLabel.Text = "Lobby"
 	end
 
 	-- Second line: team objectives, including their final counts on the results screen

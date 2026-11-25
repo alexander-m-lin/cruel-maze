@@ -216,6 +216,20 @@ Lets a match start with one human player and fill up as people arrive.
 - Ability buttons in an arc around it: tap to quick-cast (auto-aimed), drag to aim and release to cast, drag to a cancel zone to cancel. While aiming, you face the aim.
 - Open: after you let go, does facing stay where you looked (like PC) or snap back to your movement direction?
 
+#### Visual polish candidates from the November 24 Studio playtest
+
+The live review covered the lobby and all three match roles. The clearest cues at playing distance were the sanctuary’s teal floor, the relic’s pool of gold light and the Minotaur’s horns and shoulders. Build on those cues.
+
+| Priority | Area | Next experiment and how to judge it |
+| --- | --- | --- |
+| First | Fog and phone performance | One full match had roughly 28,700 Parts under the client’s FogOfWar folder. Record frame times and memory on a phone during a chase and a Maze Master pan. Trial combining adjacent opaque tiles, then repeat the same route past a door and a sanctuary. Compare what each team sees around corners. |
+| First | Match HUD and transitions | Timer, score and a single relic notice occupied three stacked panels, the widest 560 pixels. Try one compact timer/score row, a short-lived notice beneath it and the respawn countdown inside the picker. Give the final result a persistent winner, reason and final counts. Test with dread active as a teammate collects a relic, at the shortest supported landscape height. |
+| First | Maze Master and minimap | Purple outlines identify usable objects, but an open door can read as two thin lines and its action name appears on hover. Trial a small latch on a door and opposed chevrons on crushers, with a tap preview for the action and cooldown. At minimap size, test a distinct enemy marker shape alongside the existing gold relic diamond. Check a crowded junction in grayscale and with touch. |
+| Next | Maze surfaces, light and navigation | The repeated mossy wall bays and flagstones make distant junctions look alike. Try a broken lintel and a banded wall cap at two junctions using the existing stone materials. Check whether someone can find the same turn on a second lap, including at low graphics quality. Keep the walking surface clear for targeting. |
+| Next | Relics, wards and sanctuary entrances | The gold light carries farther than the skull detail, and the teal room is easier to read than its individual exits. Trial a diamond-shaped pedestal top that echoes the relic map marker and a paired threshold marking at sanctuary exits. Reuse the same pedestal for false relics. Check relic, ward and doorway recognition with local lighting reduced. |
+| Next | Hero silhouettes and animation | Fear Eater’s pale hands and the Minotaur’s horns read across a corridor. Test the Raider hat, Hacker visor and Demolitionist pack at the same distance on varied avatars, while turning and casting. Adjust accessory silhouette or pose where players have to read a nameplate to identify the kit. |
+| Next | Ability and hazard effects | Raider’s Flourish covers a large area with yellow fill. Trial a lighter interior and a stronger outer edge. Compare it beside the Hacker’s EMP, a crusher windup and the Minotaur’s landing warning. With sound muted and particles reduced, a spectator should still be able to point to the danger boundary and the moment to move. |
+
 ### [ ] 7. Progression and monetization
 - Saved player profiles, unlocks and premium characters
 - Skins, game passes and Robux products

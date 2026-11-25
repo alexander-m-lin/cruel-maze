@@ -31,11 +31,14 @@ screen.Parent = player:WaitForChild("PlayerGui")
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 panel.Position = UDim2.fromScale(0.5, 0.55)
-panel.Size = UDim2.fromOffset(MAP_SIZE + 60, MAP_SIZE + 90)
+panel.Size = UDim2.new(1, -16, 0.9, -16)
 panel.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
 panel.BackgroundTransparency = 0.25
 panel.Parent = screen
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+local limit = Instance.new("UISizeConstraint")
+limit.MaxSize = Vector2.new(MAP_SIZE + 60, MAP_SIZE + 90)
+limit.Parent = panel
 
 local title = Instance.new("TextLabel")
 title.BackgroundTransparency = 1
@@ -51,13 +54,18 @@ local map = Instance.new("Frame")             -- the area the diamond sits in
 map.BackgroundTransparency = 1
 map.AnchorPoint = Vector2.new(0.5, 0)
 map.Position = UDim2.new(0.5, 0, 0, 56)
-map.Size = UDim2.fromOffset(MAP_SIZE, MAP_SIZE)
 map.Parent = panel
+local function fitMap()
+	local side = math.max(1, math.min(panel.AbsoluteSize.X - 60, panel.AbsoluteSize.Y - 90))
+	map.Size = UDim2.fromOffset(side, side)
+end
+panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitMap)
+fitMap()
 
 local outline = Instance.new("Frame")         -- the maze's outline: a square turned 45°
 outline.AnchorPoint = Vector2.new(0.5, 0.5)
 outline.Position = UDim2.fromScale(0.5, 0.5)
-outline.Size = UDim2.fromOffset(MAP_SIZE / math.sqrt(2), MAP_SIZE / math.sqrt(2))
+outline.Size = UDim2.fromScale(1 / math.sqrt(2), 1 / math.sqrt(2))
 outline.Rotation = 45
 outline.BackgroundColor3 = Color3.fromRGB(60, 62, 70)
 outline.BackgroundTransparency = 0.3
@@ -66,13 +74,13 @@ local stroke = Instance.new("UIStroke", outline)
 stroke.Color = Color3.fromRGB(140, 150, 130)
 stroke.Thickness = 2
 
--- Where a world position appears on the map (pixels from the map's top-left)
+-- Relative to the map so sanctuary buttons follow it through a resize.
 local function toMap(worldPos)
 	local maze = workspace:FindFirstChild("Maze")
 	local half = maze and maze:GetAttribute("Cells") * maze:GetAttribute("CellSize") / 2 or 150
 	local u = (-worldPos.X + worldPos.Z) / (2 * half)    -- -1..1, left to right
 	local v = (worldPos.X + worldPos.Z) / (2 * half)     -- -1..1, bottom to top
-	return Vector2.new(MAP_SIZE / 2 + u * MAP_SIZE / 2, MAP_SIZE / 2 - v * MAP_SIZE / 2)
+	return UDim2.fromScale((1 + u) / 2, (1 - v) / 2)
 end
 
 local buttons = {}
@@ -95,13 +103,14 @@ local function rebuild()
 		local b = Instance.new("TextButton")
 		b.Text = ""                                -- no label: sanctuaries are picked by where they are
 		b.AnchorPoint = Vector2.new(0.5, 0.5)
-		b.Position = UDim2.fromOffset(toMap(info:GetAttribute("Center")).X, toMap(info:GetAttribute("Center")).Y)
+		b.Position = toMap(info:GetAttribute("Center"))
 		b.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
 		b.BackgroundColor3 = CAPTURED_COLOR
 		b.ZIndex = 3
 		b.Parent = map
 		Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
 		local ring = Instance.new("UIStroke", b)
+		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		ring.Thickness = 3
 		ring.Color = SELECTED_COLOR
 		ring.Enabled = player:GetAttribute("Sanctuary") == id   -- your last sanctuary: the default
