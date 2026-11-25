@@ -32,7 +32,8 @@ local TouchLook = {}
 TouchLook.LAYOUT = {
 	center = Vector2.new(80, 78),     -- the stick's centre, from the bottom-right corner of the safe area (px)
 	radius = 56,                      -- the base's radius; the knob travels this far
-	grabRadius = 90,                  -- a touch starting this close to the centre takes the stick
+	grabRadius = 64,                  -- a touch starting this close to the centre takes the stick (keep it
+	                                  -- inside buttonRing - buttonSize / 2: a tap on a button mustn't turn you)
 	deadZone = 0.22,                  -- of the radius: pushed less than this, it doesn't aim
 	buttonRing = 96,                  -- the ability buttons' distance from the centre
 	buttonSize = 60,
@@ -113,8 +114,9 @@ local function follow(position)
 	baseStroke.Transparency = push.Magnitude >= L.deadZone and 0.1 or 0.55
 end
 
-UserInputService.TouchStarted:Connect(function(input)
-	if touch or not gui.Enabled then return end
+UserInputService.TouchStarted:Connect(function(input, processed)
+	-- (processed: it landed on a button, e.g. an ability's; that's a tap, not a push on the stick)
+	if touch or processed or not gui.Enabled then return end
 	-- (touch positions are in the same space as AbsolutePosition here: the gui keeps the inset)
 	local at = Vector2.new(input.Position.X, input.Position.Y)
 	if (at - centre()).Magnitude > L.grabRadius then return end
