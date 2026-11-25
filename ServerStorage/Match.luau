@@ -373,7 +373,7 @@ function scheduleRespawn(player, character, animationTime)
 		end)
 	end
 	if animationTime then
-		task.delay(animationTime + Config.RESPAWN_POST_KILL_DELAY, beginCountdown)
+		task.delay(animationTime, beginCountdown)
 	else
 		beginCountdown()
 	end

@@ -709,8 +709,8 @@ function revealAround(p, visibleNow)
 end
 
 -- Where a character's eyes are and which way they face (flattened onto the ground)
-local function eyesOf(character)
-	if character and character:GetAttribute("Respawning") then return nil end
+local function eyesOf(character, watchingOwnCapture)
+	if character and character:GetAttribute("Respawning") and not watchingOwnCapture then return nil end
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not (root and humanoid and humanoid.Health > 0) then return nil end
@@ -984,8 +984,10 @@ local function updateVisibility()
 	if not ready or not (maze and maze.Parent) then return end
 	showCapturedSanctuaries()
 	showWholeMap()
-	-- Your own sight, every update. Respawning survivors see through the team.
-	local eye, facing = eyesOf(player.Character)
+	-- Keep the local view during the kill, then switch to team sight after the body is removed.
+	-- Teammates never use the captured survivor's eyes.
+	local watchingOwnCapture = player:GetAttribute("Seized") and not player:GetAttribute("RespawnBy")
+	local eye, facing = eyesOf(player.Character, watchingOwnCapture)
 	local merged = eye and sightFrom(eye, facing) or {}
 	local eyes = { eye }
 
