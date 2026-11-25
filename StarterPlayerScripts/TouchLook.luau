@@ -30,12 +30,13 @@ local match = ReplicatedStorage:WaitForChild("Match")
 local TouchLook = {}
 
 TouchLook.LAYOUT = {
-	center = Vector2.new(112, 104),   -- the stick's centre, from the screen's bottom-right corner (px)
+	center = Vector2.new(80, 78),     -- the stick's centre, from the bottom-right corner of the safe area (px)
 	radius = 56,                      -- the base's radius; the knob travels this far
 	grabRadius = 90,                  -- a touch starting this close to the centre takes the stick
 	deadZone = 0.22,                  -- of the radius: pushed less than this, it doesn't aim
-	buttonRing = 100,                 -- the ability buttons' distance from the centre
-	buttonSize = 62,
+	buttonRing = 96,                  -- the ability buttons' distance from the centre
+	buttonSize = 60,
+	moveStickLift = 40,               -- Roblox's movement stick (left) is lifted this far from where it sits
 }
 local L = TouchLook.LAYOUT
 local GOLD = Color3.fromRGB(235, 190, 90)
@@ -44,6 +45,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "TouchLook"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false        -- (the same as the ability bar, so the buttons line up with it)
+gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets   -- (tucked in the corner: kept clear of a notch)
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -132,6 +134,38 @@ end)
 RunService.RenderStepped:Connect(function()
 	gui.Enabled = shown()
 	if not gui.Enabled and touch then release() end
+end)
+
+-- ROBLOX'S MOVEMENT STICK (left): lifted by LAYOUT.moveStickLift, so the left thumb rests a little
+-- higher. Its frame (the dynamic stick's, or the classic one's, if a player picks it in Roblox's
+-- settings) is moved up; Roblox may lay it out again (a resize), so the lift is put back each time.
+local lifting = {}
+local function liftStick(frame)
+	if lifting[frame] then return end
+	lifting[frame] = true
+	local placed = nil                        -- the position we last set
+	local function lift()
+		if frame.Position == placed then return end
+		local base = frame.Position           -- Roblox's own layout
+		placed = base - UDim2.fromOffset(0, L.moveStickLift)
+		frame.Position = placed
+	end
+	frame:GetPropertyChangedSignal("Position"):Connect(lift)
+	lift()
+	frame.Destroying:Connect(function() lifting[frame] = nil end)
+end
+local function watchTouchGui(touchGui)
+	for _, d in touchGui:GetDescendants() do
+		if d.Name == "DynamicThumbstickFrame" or d.Name == "ThumbstickFrame" then liftStick(d) end
+	end
+	touchGui.DescendantAdded:Connect(function(d)
+		if d.Name == "DynamicThumbstickFrame" or d.Name == "ThumbstickFrame" then liftStick(d) end
+	end)
+end
+local playerGui = player:WaitForChild("PlayerGui")
+if playerGui:FindFirstChild("TouchGui") then watchTouchGui(playerGui.TouchGui) end
+playerGui.ChildAdded:Connect(function(child)
+	if child.Name == "TouchGui" then watchTouchGui(child) end
 end)
 
 function TouchLook.active()

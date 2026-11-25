@@ -12,7 +12,7 @@
 -- off when it's let go (aim.hide() then). Others go off as the key goes down.
 --
 -- ON A TOUCH SCREEN the buttons sit in an arc round the look stick (TouchLook) at the bottom right:
--- Primary to its lower left, Secondary to its left, Ultimate up-left. A tap uses the ability, aimed the way you
+-- Primary to its left, Secondary up-left, Ultimate above. A tap uses the ability, aimed the way you
 -- face (the stick turns you). A targeted ability with an aim preview (Flash Grenade, Crush) is ARMED
 -- by a tap instead: its preview shows, the look stick places the target (its direction, and how far
 -- it's pushed for the distance), and letting go of the stick casts it there. Letting go in the
@@ -122,6 +122,7 @@ end
 local gui = Instance.new("ScreenGui")
 gui.Name = "AbilityBar"
 gui.ResetOnSpawn = false
+gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets   -- (the same as TouchLook's, so the arc lines up with its stick)
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -152,9 +153,9 @@ arc.Name = "TouchArc"
 arc.Size = UDim2.fromScale(1, 1)
 arc.BackgroundTransparency = 1
 arc.Parent = gui
--- degrees round the stick, from its right, anticlockwise: a fan down and to its left, clear of the
--- minimap in the top-right corner
-local ARC_ANGLES = { Primary = 210, Secondary = 165, Ultimate = 120 }
+-- degrees round the stick, from its right, anticlockwise: a fan up and to its left, leaning away from
+-- the minimap in the top-right corner
+local ARC_ANGLES = { Primary = 195, Secondary = 150, Ultimate = 105 }
 
 local message = Instance.new("TextLabel")
 message.AnchorPoint = Vector2.new(0.5, 1)
