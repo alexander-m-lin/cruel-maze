@@ -40,9 +40,9 @@ return {
 			autoTarget = true,      -- (AutoCatch carries it out; FearMarks rings who it'd go for)
 			windup = 0.3,           -- seconds he gathers himself (can't move); the target sees it coming
 			range = 12,             -- studs: who he can target (seen, in front of him)
-			catchRange = 14,        -- studs: still this close (clear line) when the windup ends = caught
+			catchRange = 20,        -- includes a normal runner's travel during the 0.3-second windup
 			fearedRange = 40,       -- studs: a feared survivor this far away (clear line) can be targeted...
-			fearedCatchRange = 46,  -- ...and is caught unless they've got this far (or into a sanctuary)
+			fearedCatchRange = 48,  -- ...and is caught unless they've got this far (or into a sanctuary)
 			dashSpeed = 70,         -- studs per second he lunges at them
 			missDistance = 8,       -- studs he lunges after a miss
 			nightmareCooldown = 1,  -- seconds to recharge during Living Nightmare (casting it also cuts what's left to this)

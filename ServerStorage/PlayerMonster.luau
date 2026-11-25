@@ -86,6 +86,7 @@ function PlayerMonster:Destroy()
 	self.model = nil
 	if self.player.Parent then
 		self.player:SetAttribute("ChaseBoost", nil)
+		self.player:SetAttribute("LungeReadyAt", nil)
 		self.player:SetAttribute("Killing", nil)
 		self.player:SetAttribute("StunnedUntil", nil)
 	end
@@ -153,6 +154,7 @@ function PlayerMonster:Lunge()
 	self.lungeHitFrom = now + Config.LUNGE_WINDUP
 	self.lungeUntil = self.lungeHitFrom + Config.LUNGE_TIME + LATENCY_SLACK
 	self.cooldownUntil = self.lungeUntil + Config.LUNGE_COOLDOWN
+	self.player:SetAttribute("LungeReadyAt", workspace:GetServerTimeNow() + self.cooldownUntil - now)
 	self.mode = "chase"           -- arms up and reaching
 	return true
 end

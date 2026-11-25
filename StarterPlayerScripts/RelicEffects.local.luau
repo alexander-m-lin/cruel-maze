@@ -137,13 +137,10 @@ local player = Players.LocalPlayer
 -- The prompt is a little picture of a mouse with its left button lit up (built from UI shapes, no
 -- image needed). On touch screens, where there's no mouse, it says "Tap" instead. Either way the
 -- whole thing is a button you can tap.
-local ICON_W, ICON_H = 30, 44           -- the mouse's size on screen (pixels)
-local BODY_COLOR = Color3.fromRGB(28, 28, 38)
-local EDGE_COLOR = Color3.fromRGB(230, 230, 225)
-
+local MouseIcon = require(script.Parent:WaitForChild("MouseIcon"))
 local prompt = Instance.new("BillboardGui")
 prompt.Name = "RelicPrompt"
-prompt.Size = UDim2.fromOffset(ICON_W + 8, ICON_H + 8)
+prompt.Size = UDim2.fromOffset(MouseIcon.size.X, MouseIcon.size.Y)
 prompt.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
 prompt.AlwaysOnTop = true
 prompt.Active = true                 -- so the button can be tapped
@@ -156,44 +153,11 @@ button.BackgroundTransparency = 1
 button.Text = ""
 button.Parent = prompt
 
-local function shape(parent, pos, size, color, corner)
-	local f = Instance.new("Frame")
-	f.Position, f.Size = pos, size
-	f.BackgroundColor3 = color
-	f.BorderSizePixel = 0
-	if corner then Instance.new("UICorner", f).CornerRadius = UDim.new(0, corner) end
-	f.Parent = parent
-	return f
-end
-
--- the mouse: a rounded body (its outline is added last, on top of everything)
-local mouse = shape(button, UDim2.fromOffset(4, 4), UDim2.fromOffset(ICON_W, ICON_H), BODY_COLOR, 13)
--- the left button, lit up: a gold copy of the whole body's rounded shape, cut down to its top-left
--- quarter (a clipping box shows only that part), so its curve matches the body's exactly
-local BUTTON_H = math.floor(ICON_H * 0.42)
-local quarter = Instance.new("Frame")
-quarter.Size = UDim2.fromOffset(ICON_W / 2, BUTTON_H)
-quarter.BackgroundTransparency = 1
-quarter.ClipsDescendants = true
-quarter.Parent = mouse
-local lit = { shape(quarter, UDim2.fromOffset(0, 0), UDim2.fromOffset(ICON_W, ICON_H), BEAM_COLOR, 13) }
--- the seams: down the middle between the buttons, and across under them
-shape(mouse, UDim2.fromOffset(ICON_W / 2 - 1, 0), UDim2.fromOffset(2, BUTTON_H), EDGE_COLOR)
-shape(mouse, UDim2.fromOffset(0, BUTTON_H - 1), UDim2.fromOffset(ICON_W, 2), EDGE_COLOR)
--- the outline: a see-through copy of the body's shape drawn above the lit button, so the button
--- never covers the edge
-local outline = shape(mouse, UDim2.fromOffset(0, 0), UDim2.fromScale(1, 1), BODY_COLOR, 13)
-outline.BackgroundTransparency = 1
-outline.ZIndex = 2
-local edge = Instance.new("UIStroke")
-edge.Color = EDGE_COLOR
-edge.Thickness = 2
-edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-edge.Parent = outline
+local mouse, lit = MouseIcon.draw(button, BEAM_COLOR)
 
 local tapLabel = Instance.new("TextLabel")   -- shown instead of the mouse on touch screens
 tapLabel.Size = UDim2.fromScale(1, 1)
-tapLabel.BackgroundColor3 = BODY_COLOR
+tapLabel.BackgroundColor3 = MouseIcon.bodyColor
 tapLabel.BackgroundTransparency = 0.15
 tapLabel.TextColor3 = BEAM_COLOR
 tapLabel.Font = Enum.Font.GothamBold
@@ -256,7 +220,7 @@ RunService.Heartbeat:Connect(function()
 		-- the lit button gently pulses, to catch the eye
 		-- (brightness, not see-through: the button is built from overlapping pieces)
 		local glow = BEAM_COLOR:Lerp(Color3.fromRGB(150, 110, 40), 0.5 + 0.5 * math.sin(os.clock() * 5))
-		for _, f in lit do f.BackgroundColor3 = glow end
+		lit.BackgroundColor3 = glow
 	end
 end)
 

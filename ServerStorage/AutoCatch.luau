@@ -29,8 +29,9 @@ end
 
 function AutoCatch.run(ctx, cast, onCatch)
 	local monster, def = cast.monster, cast.def
-	if not (monster and monster.DevourStart and monster.pos) or not monster.active then return false end   -- (inactive: the countdown)
+	if not (monster and monster.DevourStart and monster.pos) or not monster.active or monster.devourToken then return false end
 	local objectives = ctx.match.objectives
+	local from = cast.root and cast.root.Position or monster.pos
 	local now = workspace:GetServerTimeNow()
 	-- who he could go for: not in a sanctuary, not already held, not encrypted (Kai: hidden, so no
 	-- giving away which circuit is him); feared ones, and whether he sees the rest. (Sara mid-Flourish
@@ -38,21 +39,21 @@ function AutoCatch.run(ctx, cast, onCatch)
 	local candidates, survivorOf = {}, {}
 	for _, survivor in ctx.match.survivors() do
 		local root = ctx.rootOf(survivor)
-		if root and not survivor:GetAttribute("Seized") and not objectives:IsSafe(root.Position)
+		if root and not survivor:GetAttribute("Seized") and not survivor:GetAttribute("Respawning") and not objectives:IsSafe(root.Position)
 			and not Protection.encrypted(survivor) then
 			local feared = def.fearedRange ~= nil and (survivor:GetAttribute("FearedUntil") or 0) > now
-			table.insert(candidates, { root = root, feared = feared,
-				visible = feared or objectives:CanSee(monster.pos, cast.aim, { center = root.Position }) })
+			-- DevourAim applies the facing cone and the same floor-height wall check as the prompt.
+			table.insert(candidates, { root = root, feared = feared, visible = true })
 			survivorOf[root] = survivor
 		end
 	end
-	local target, feared = DevourAim.pick(monster.pos, cast.aim, def, candidates, ctx.wallBetween)
+	local target, feared = DevourAim.pick(from, cast.aim, def, candidates, ctx.wallBetween)
 	if not target then return false, "Nobody in reach" end
 	local survivor = survivorOf[target]
 	local targetAt = target.Position
 	local token = {}
 	monster.devourToken = token
-	local toward = flat(target.Position - monster.pos)
+	local toward = flat(target.Position - from)
 	toward = toward.Magnitude > 0.1 and toward.Unit or cast.aim
 	monster:DevourStart(toward, def, survivor)   -- (he keeps facing them, through the lunge too)
 	survivor:SetAttribute("DevourTargetAt", now)       -- their screen warns them (FearMarks)
@@ -60,7 +61,11 @@ function AutoCatch.run(ctx, cast, onCatch)
 	local match = ctx.match
 
 	task.delay(def.windup, function()
-		if monster.devourToken ~= token or ctx.match ~= match or not monsterFree(monster) then return end
+		if monster.devourToken ~= token then return end
+		if ctx.match ~= match or not monsterFree(monster) then
+			monster.devourToken = nil
+			return
+		end
 		local root = ctx.rootOf(survivor)
 		-- (encrypted meanwhile: he lunges at where they were, giving nothing away)
 		if root and Protection.encrypted(survivor) then root = nil end

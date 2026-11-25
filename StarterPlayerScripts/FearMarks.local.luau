@@ -11,10 +11,8 @@
 --                  feet that starts full and wears away clockwise round the circle, from its
 --                  bottom point on the screen, as the dread runs out (Instill Fear's dreadTime). Gone the moment they're
 --                  feared or safe (the server clears "DreadUntil"). Shown like the feared mark.
---   DEVOUR TARGET - for a Fear Eater player, while Devour is ready (or a Minotaur's Tear Asunder:
---                  any auto-targeted Primary): a ring on the floor under the
---                  survivor a click would go for (DevourAim, the server's own choice; only
---                  survivors you can see count). Red for a feared survivor (a sure catch).
+--   CATCH TARGET - a floor ring and LMB icon on a visible survivor in reach of the monster's
+--                  primary attack. Red marks a feared survivor targeted by Devour.
 --   DEVOUR WARNING - the survivor Devour is coming for ("DevourTargetAt" on you, server time):
 --                  a red flash round the screen edges and a snarl for the windup, time to run.
 
@@ -26,11 +24,14 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Movement = require(ReplicatedStorage:WaitForChild("Movement"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local DevourAim = require(ReplicatedStorage:WaitForChild("DevourAim"))
+local Protection = require(ReplicatedStorage:WaitForChild("Protection"))
+local MouseIcon = require(script.Parent:WaitForChild("MouseIcon"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local CollectionService = game:GetService("CollectionService")
 local SoundService = game:GetService("SoundService")
 
 local player = Players.LocalPlayer
+local match = ReplicatedStorage:WaitForChild("Match")
 
 local RED = Color3.fromRGB(230, 30, 40)
 local DARK_RED = Color3.fromRGB(120, 0, 10)
@@ -290,50 +291,113 @@ ring.Size = Vector3.new(0.12, 7, 7)
 local wallRays = RaycastParams.new()
 wallRays.FilterType = Enum.RaycastFilterType.Include
 
-local function updateTarget(feared)
+local prompt = Instance.new("BillboardGui")
+prompt.Name = "CatchPrompt"
+prompt.Size = UDim2.fromOffset(MouseIcon.size.X, MouseIcon.size.Y)
+prompt.StudsOffsetWorldSpace = Vector3.new(0, 1.5, 0)
+prompt.AlwaysOnTop = true
+prompt.ResetOnSpawn = false
+prompt.Enabled = false
+prompt.Parent = player:WaitForChild("PlayerGui")
+local _, lit = MouseIcon.draw(prompt, TARGET_BLUE)
+
+local function inSanctuary(position)
+	local sanctuaries = match:FindFirstChild("Sanctuaries")
+	for _, info in sanctuaries and sanctuaries:GetChildren() or {} do
+		local lo, hi = info:GetAttribute("Min"), info:GetAttribute("Max")
+		if lo and hi and position.X >= lo.X and position.X < hi.X
+			and position.Z >= lo.Z and position.Z < hi.Z then return true end
+	end
+	return false
+end
+
+local function pickLungeTarget(from, look, candidates, blocked, reach)
+	local best, nearest
+	for _, candidate in candidates do
+		if Protection.deflecting(candidate.holder) then continue end
+		local target = candidate.root
+		local offset = (target.Position - from) * Vector3.new(1, 0, 1)
+		local along = math.clamp(offset:Dot(look), 0, reach)
+		local distance = (offset - look * along).Magnitude
+		if distance < Config.LUNGE_REACH and (not nearest or offset.Magnitude < nearest)
+			and not blocked(from + look * along, target.Position) then
+			best, nearest = target, offset.Magnitude
+		end
+	end
+	return best
+end
+
+local function findTarget()
 	local hero = Heroes.get(player:GetAttribute("Hero"))
 	local def = hero and hero.abilities.Primary
+	local autoTarget = def and def.autoTarget
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local maze = workspace:FindFirstChild("Maze")
-	if player:GetAttribute("Role") ~= Config.Roles.Monster or not def or not def.autoTarget or not root or not maze
-		or (player:GetAttribute("AbilityReadyPrimary") or 0) > workspace:GetServerTimeNow()
-		or player:GetAttribute("Killing") or player:GetAttribute("Lunging") then
-		ring.Parent = nil
-		return
-	end
+	local now = workspace:GetServerTimeNow()
+	local readyAt = autoTarget and player:GetAttribute("AbilityReadyPrimary") or player:GetAttribute("LungeReadyAt")
+	if match:GetAttribute("State") ~= Config.States.Playing or player:GetAttribute("Role") ~= Config.Roles.Monster
+		or (not autoTarget and hero and hero.lunge == false) or not root or not humanoid or humanoid.Health <= 0 or not maze
+		or (readyAt or 0) > now or Movement.held(player) or player:GetAttribute("Killing") or player:GetAttribute("Lunging") then return end
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-	if look.Magnitude < 0.01 then ring.Parent = nil return end
+	if look.Magnitude < 0.01 then return end
+	look = look.Unit
 	wallRays.FilterDescendantsInstances = { maze }
+	local y = (maze:GetAttribute("FloorY") or 0) + 3
 	local function blocked(a, b)
-		local y = root.Position.Y
 		local from, to = Vector3.new(a.X, y, a.Z), Vector3.new(b.X, y, b.Z)
 		local hit = workspace:Raycast(from, to - from, wallRays)
 		return hit ~= nil and hit.Instance.CanCollide
 	end
-	-- survivors you can see (the fog marks them; it hides anyone in a sanctuary)
-	local isFeared = {}
-	for _, r in feared do isFeared[r] = true end
-	local candidates = {}
+
+	local candidates, holders = {}, {}
 	local function consider(body, holder)
 		local r = body and body:FindFirstChild("HumanoidRootPart")
-		if not r or holder:GetAttribute("Seized") or body:GetAttribute("FogState") == "hidden" then return end
-		table.insert(candidates, { root = r, feared = isFeared[r] == true, visible = true })
+		local h = body and body:FindFirstChildOfClass("Humanoid")
+		if not r or not h or h.Health <= 0 or holder:GetAttribute("Seized") or holder:GetAttribute("Respawning")
+			or Protection.encrypted(holder) or body:GetAttribute("FogState") == "hidden" or inSanctuary(r.Position) then return end
+		local feared = def and def.fearedRange ~= nil and (holder:GetAttribute("FearedUntil") or 0) > now
+		table.insert(candidates, { root = r, feared = feared, visible = true, holder = holder })
+		holders[r] = holder
 	end
 	for _, other in Players:GetPlayers() do
 		if other:GetAttribute("Role") == Config.Roles.Survivor then consider(other.Character, other) end
 	end
 	for _, bot in CollectionService:GetTagged("SurvivorBot") do consider(bot, bot) end
-	local target, lockedOn = DevourAim.pick(root.Position, look.Unit, def, candidates, blocked)
-	if not target then ring.Parent = nil return end
+
+	local target, lockedOn
+	if autoTarget then
+		target, lockedOn = DevourAim.pick(root.Position, look, def, candidates, blocked)
+	else
+		local from = Vector3.new(root.Position.X, y, root.Position.Z)
+		local wall = workspace:Raycast(from, look * Config.LUNGE_DISTANCE, wallRays)
+		local reach = wall and math.max(0, wall.Distance - 2) or Config.LUNGE_DISTANCE
+		target = pickLungeTarget(root.Position, look, candidates, blocked, reach)
+	end
+	return target, lockedOn, target and holders[target]
+end
+
+local function updateTarget()
+	local target, lockedOn, holder = findTarget()
+	if not target then
+		ring.Parent = nil
+		prompt.Enabled = false
+		return
+	end
 	local down = workspace:Raycast(target.Position, Vector3.new(0, -20, 0), wallRays)
-	local y = (down and down.Position.Y or target.Position.Y - 3) + 0.08
+	local floor = (down and down.Position.Y or target.Position.Y - 3) + 0.08
 	local pulse = 0.5 + 0.5 * math.sin(os.clock() * 8)
 	local color = lockedOn and RED or TARGET_BLUE
 	ring.Color = color
 	ring.Size = Vector3.new(0.12, 6.5 + pulse, 6.5 + pulse)
-	ring.CFrame = CFrame.new(target.Position.X, y, target.Position.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.CFrame = CFrame.new(target.Position.X, floor, target.Position.Z) * CFrame.Angles(0, 0, math.pi / 2)
 	ring.Parent = workspace.CurrentCamera
+	prompt.Enabled = not Protection.deflecting(holder)
+	if prompt.Enabled then
+		lit.BackgroundColor3 = color
+		prompt.Adornee = target.Parent:FindFirstChild("Head") or target
+	end
 end
 
 ---------------------------------------------------------------- Devour warning (you're its target)
@@ -386,6 +450,6 @@ RunService.RenderStepped:Connect(function()
 	updateMarks(feared)
 	updateDreadRings()
 	updateArrow(feared)
-	updateTarget(feared)
+	updateTarget()
 	updateWarning()
 end)

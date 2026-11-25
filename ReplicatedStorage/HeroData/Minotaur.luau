@@ -44,7 +44,7 @@ return {
 			autoTarget = true,      -- (AutoCatch carries it out; FearMarks rings who it'd go for)
 			windup = 0.3,
 			range = 10,             -- studs: who he can target
-			catchRange = 12,        -- studs: still this close (clear line) when the windup ends = caught
+			catchRange = 18,        -- includes a normal runner's travel during the 0.3-second windup
 			dashSpeed = 70,         -- studs per second he lunges
 			missDistance = 8,       -- studs he lunges after a miss
 		},

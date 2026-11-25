@@ -122,6 +122,34 @@ resultEvent.OnClientEvent:Connect(function(_, text)
 	messageUntil = os.clock() + 2
 end)
 
+local nightmare = Instance.new("Frame")
+nightmare.Name = "NightmareDuration"
+nightmare.AnchorPoint = Vector2.new(0.5, 1)
+nightmare.Position = UDim2.new(0.5, 0, 1, -126)
+nightmare.Size = UDim2.fromOffset(280, 24)
+nightmare.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+nightmare.ClipsDescendants = true
+nightmare.Visible = false
+nightmare.Parent = gui
+Instance.new("UICorner", nightmare).CornerRadius = UDim.new(0, 6)
+
+local nightmareFill = Instance.new("Frame")
+nightmareFill.Name = "Fill"
+nightmareFill.Size = UDim2.fromScale(1, 1)
+nightmareFill.BackgroundColor3 = Color3.fromRGB(116, 57, 174)
+nightmareFill.BorderSizePixel = 0
+nightmareFill.Parent = nightmare
+
+local nightmareLabel = Instance.new("TextLabel")
+nightmareLabel.Name = "Time"
+nightmareLabel.Size = UDim2.fromScale(1, 1)
+nightmareLabel.BackgroundTransparency = 1
+nightmareLabel.Font = Enum.Font.GothamBold
+nightmareLabel.TextSize = 14
+nightmareLabel.TextColor3 = Color3.new(1, 1, 1)
+nightmareLabel.ZIndex = 2
+nightmareLabel.Parent = nightmare
+
 local buttons = {}
 for _, slot in Heroes.SLOTS do
 	local b = Instance.new("TextButton")
@@ -161,6 +189,12 @@ RunService.RenderStepped:Connect(function()
 	if not hero then return end
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
+	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now
+	nightmare.Visible = hero.id == "FearEater" and isMonster() and nightmareLeft > 0
+	if nightmare.Visible then
+		nightmareFill.Size = UDim2.fromScale(math.clamp(nightmareLeft / hero.abilities.Ultimate.duration, 0, 1), 1)
+		nightmareLabel.Text = ("Living Nightmare  %.1fs"):format(nightmareLeft)
+	end
 	for slot, b in buttons do
 		local def = hero.abilities[slot]
 		b.button.Visible = def ~= nil
