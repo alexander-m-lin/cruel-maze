@@ -405,6 +405,12 @@ RunService.RenderStepped:Connect(function()
 	-- (on a touch screen the catch is always automatic: no switch)
 	autoCatch.Visible = not TouchLook.active() and isMonster() and hero.abilities.Primary ~= nil
 		and hero.abilities.Primary.autoTarget == true
+	if autoCatch.Visible then
+		-- outside the button's corner if the screen has room there, else just inside it
+		local outside = buttons.Primary.button.AbsolutePosition.X >= autoCatch.AbsoluteSize.X + 10
+		autoCatch.AnchorPoint = outside and Vector2.new(1, 1) or Vector2.new(0, 1)
+		autoCatch.Position = outside and UDim2.new(0, -6, 1, 0) or UDim2.new(0, 4, 1, -4)
+	end
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
 	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now
