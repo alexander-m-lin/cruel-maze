@@ -7,7 +7,7 @@ function WhipHit.trace(maze, objectives, monsters, position, aim, def, rays)
 	local wall = workspace:Raycast(origin, aim * def.range, rays)
 	local reach = wall and wall.Distance or def.range
 	local tip = origin + aim * reach
-	local hit = { kind = wall and "wall" or "miss", t = reach, tip = tip }
+	local hit = { kind = wall and "wall" or "miss", t = reach, tip = tip, normal = wall and wall.Normal }
 	local function consider(kind, p, radius, thing)
 		local offset = Vector3.new(p.X - origin.X, 0, p.Z - origin.Z)
 		local t = offset:Dot(aim)

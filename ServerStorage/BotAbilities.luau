@@ -144,29 +144,40 @@ function brains.Kai(bot, sense)
 	end
 end
 
-local MIN_GRAPPLE_PROGRESS = 6
-local GRAPPLE_TURN_MARGIN = 6
+local MIN_GRAPPLE_PROGRESS = 4
+local GRAPPLE_TURN_MARGIN = 8
+local GRAPPLE_ANGLES = { 0, -18, 18, -35, 35, -55, 55 }
 
--- Aim through the next waypoint. Only use the wall if the pull advances along
--- this leg of the route, without taking the bot far past a turn or destination.
+-- Check the walls ahead and to either side of this leg of the route.
+-- Favor forward progress and leave clearance at the wall and the next turn.
 local function grappleHeading(bot, sense, def)
 	if not sense.target then return nil end
 	local offset = flat(sense.target - sense.root.Position)
 	if offset.Magnitude < MIN_GRAPPLE_PROGRESS then return nil end
-	local aim, routeLength = offset.Unit, offset.Magnitude
+	local forward, routeLength = offset.Unit, offset.Magnitude
 	for i = 2, #bot.path do
 		local cell = bot.path[i]
 		local to = flat(bot:centerOf(cell[1], cell[2]) - sense.root.Position)
-		local ahead = to:Dot(aim)
-		if (to - aim * ahead).Magnitude > 2.5 or ahead <= routeLength then break end
+		local ahead = to:Dot(forward)
+		if (to - forward * ahead).Magnitude > 2.5 or ahead <= routeLength then break end
 		routeLength = ahead
 	end
-	local hit = WhipHit.trace(bot.maze, bot.objectives, sense.monsters, sense.root.Position, aim, def, bot.rays)
-	if hit.kind ~= "wall" then return nil end
-	local advance = hit.t - WhipHit.WALL_STOP_SHORT
 	local margin = bot.mode == "collect" and #bot.path == 0 and 0 or GRAPPLE_TURN_MARGIN
-	if advance >= MIN_GRAPPLE_PROGRESS and advance <= routeLength + margin then return aim end
-	return nil
+	local side = forward:Cross(Vector3.yAxis)
+	local bestAim, bestScore = nil, MIN_GRAPPLE_PROGRESS
+	for _, degrees in GRAPPLE_ANGLES do
+		local angle = math.rad(degrees)
+		local aim = forward * math.cos(angle) + side * math.sin(angle)
+		local hit = WhipHit.trace(bot.maze, bot.objectives, sense.monsters, sense.root.Position, aim, def, bot.rays)
+		if hit.kind ~= "wall" or -aim:Dot(hit.normal) < 0.5 then continue end
+		local pull = aim * (hit.t - WhipHit.WALL_STOP_SHORT)
+		local ahead = pull:Dot(forward)
+		local lateral = (pull - forward * ahead).Magnitude
+		if ahead <= 0 or ahead > routeLength + margin or lateral > bot.maze.S * 0.45 then continue end
+		local score = routeLength - (forward * routeLength - pull).Magnitude
+		if score > bestScore then bestAim, bestScore = aim, score end
+	end
+	return bestAim
 end
 
 function brains.Sara(bot, sense)
