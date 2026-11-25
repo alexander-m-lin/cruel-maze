@@ -142,10 +142,10 @@ slow, heavy stomp; the chase boost still applies), so the Charge and Crush are h
   middle by then he stops a body's width short of it, otherwise he carries on through. A shut door
   that finishes opening before he gets there lets him through. A stun calls it off. At the wall he
   reels for 0.6 seconds.
-- **E: Crush** (60 s). Hold E to see his 100-stud range and where he'd land (under the mouse);
+- **E: Crush** (30 s). Hold E to see his 100-stud range and where he'd land (under the mouse);
   while you hold it the camera comes loose: push the mouse to an edge of the screen to pan over
-  his range (it eases back onto him when you let go). Let go and he crouches, leaps in a high arc (over walls if need be) and lands 1.5 seconds
-  later. For the last 0.7 seconds a red ring shows where, drawn above the fog and the walls, to
+  his range (it eases back onto him when you let go). Let go and he crouches, leaps in a high arc (over walls if need be) and lands 2.5 seconds
+  later. For the last 1.7 seconds a red ring shows where, drawn above the fog and the walls, to
   his side and to survivors within 40 studs of it. Survivors within 14 studs of the landing, in a
   clear line, are stunned for 2.5 seconds (stars circle their heads) - time for a Charge. The
   landing shakes his screen, and the screen of anyone within 40 studs of it. He has

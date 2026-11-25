@@ -250,7 +250,7 @@ local function leap(model)
 	local at, to = model:GetAttribute("LeapAt"), model:GetAttribute("LeapTo")
 	if not (root and humanoid and at and typeof(to) == "Vector3") then return end
 	local crouch = model:GetAttribute("LeapCrouch") or 0.3
-	local windup = model:GetAttribute("LeapWindup") or 1.5
+	local windup = model:GetAttribute("LeapWindup") or Heroes.list.Minotaur.abilities.Ultimate.windup
 	local height = model:GetAttribute("LeapHeight") or 16
 	humanoid.AutoRotate = false
 	local from = root.Position

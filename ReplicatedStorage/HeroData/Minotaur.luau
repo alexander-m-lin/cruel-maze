@@ -68,13 +68,13 @@ return {
 		-- clear line) are stunned for `stun` seconds. He has to land somewhere he could walk,
 		-- outside sanctuaries (an aim inside a wall or sanctuary is pulled back toward him).
 		Ultimate = {
-			id = "Crush", name = "Crush", cooldown = 60,
+			id = "Crush", name = "Crush", cooldown = 30,
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			range = 100,            -- studs
-			windup = 1.5,           -- seconds from use to impact...
+			windup = 2.5,           -- seconds from use to impact...
 			crouch = 0.3,           -- ...the first of them crouched, then airborne
 			height = 16,            -- studs his arc rises (walls are 7)
-			telegraph = 0.7,        -- seconds before impact the landing ring shows
+			telegraph = 1.7,        -- seconds before impact the landing ring shows
 			threatRange = 40,       -- survivors this close to the landing see the ring through the fog
 			radius = 14,            -- studs
 			stun = 2.5,             -- seconds
