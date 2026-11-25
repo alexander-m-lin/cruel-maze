@@ -88,7 +88,7 @@ RunService.RenderStepped:Connect(function()
 	local text = match:GetAttribute("Message") or ""
 	if state == States.Playing and player:GetAttribute("Respawning") then
 		local by = player:GetAttribute("RespawnBy")
-		text = ("Respawning in %ds"):format(by and math.max(0, math.ceil(by - now)) or 0)
+		text = by and by > now and ("Respawning in %ds"):format(math.ceil(by - now)) or "Respawning…"
 	end
 	if state == States.Playing and os.clock() < flashUntil then text = flashText end
 	announceLabel.Text = text

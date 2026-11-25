@@ -133,6 +133,7 @@ local wards = nil        -- the Maze Master's wards, floating eyes (see WardEyes
 local mazeMasterTools = nil  -- the Maze Master's tools (see MazeMaster): a person's, or the AI's
 local mazeMasterAI = nil     -- the AI working them when nobody is the Maze Master (see MazeMasterAI)
 local respawns = {}      -- [survivor] = the pending respawn for this capture
+local survivorAvatars = {} -- clean copies of fully loaded avatars for immediate respawns
 local teamCaptures = 0
 local matchOutcome = nil -- latched by the first victory condition
 local matchEndsAt = math.huge
@@ -275,16 +276,56 @@ local function setUpMonsterCharacter(player, character)
 	SpeedCheck.moved(player)
 end
 
+local function clearSurvivorAvatar(player)
+	local avatar = survivorAvatars[player]
+	if avatar then avatar:Destroy() end
+	survivorAvatars[player] = nil
+end
+
+local function cacheSurvivorAvatar(player, character)
+	local archivable = character.Archivable
+	character.Archivable = true
+	local avatar = character:Clone()
+	character.Archivable = archivable
+	clearSurvivorAvatar(player)
+	survivorAvatars[player] = avatar
+end
+
+local function loadPlayerCharacter(player)
+	local round = maze
+	player:LoadCharacterAsync()
+	if maze ~= round or not player.Parent or player:GetAttribute("Role") ~= Roles.Survivor then return end
+	local character = aliveCharacter(player)
+	if character and not respawns[player] then cacheSurvivorAvatar(player, character) end
+end
+
 local function respawn(player, pending)
 	if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
-	player:LoadCharacter()
-	if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
-	local character = player.Character
-	if character then
+	local avatar = survivorAvatars[player]
+	local character
+	if avatar then
+		local previous = player.Character
+		character = avatar:Clone()
+		character:SetAttribute("Respawning", true)
+		player.Character = character
+		placeInSanctuary(player)
+		character.Parent = workspace
+		if previous and previous.Parent then previous:Destroy() end
+	else
+		local load = isBot(player) and player.LoadCharacter or loadPlayerCharacter
+		local loaded, loadError = pcall(load, player)
+		if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
+		character = loaded and aliveCharacter(player)
+		if not character then
+			if not loaded then warn("Survivor respawn failed: " .. tostring(loadError)) end
+			task.delay(1, respawn, player, pending)
+			return
+		end
 		if isBot(player) then setUpSurvivorCharacter(player, character) end
 		placeInSanctuary(player)
-		character:SetAttribute("Respawning", nil)
 	end
+	character:SetAttribute("Respawning", nil)
+	if not avatar and not isBot(player) then cacheSurvivorAvatar(player, character) end
 	player:SetAttribute("Seized", nil)
 	player:SetAttribute("RespawnBy", nil)
 	player:SetAttribute("Respawning", nil)
@@ -467,6 +508,7 @@ local function cleanUp()
 	mazeMasterTools = nil
 	mazeMasterAI = nil
 	table.clear(respawns)
+	for player in survivorAvatars do clearSurvivorAvatar(player) end
 	for _, player in Players:GetPlayers() do
 		player.ReplicationFocus = nil          -- (the Maze Master's; see runCountdown)
 		for _, name in { "Respawning", "RespawnBy", "Seized", "Sanctuary", "Killing", "RevealedUntil", "SlowUntil",
@@ -980,7 +1022,7 @@ local function runCountdown()
 			focus.Parent = maze.model
 			player.ReplicationFocus = focus
 		else
-			task.spawn(player.LoadCharacter, player)  -- a fresh character (start sanctuary, or monster spot)
+			task.spawn(loadPlayerCharacter, player)  -- a fresh character (start sanctuary, or monster spot)
 		end
 	end
 	if sandbox then objectives:AddFalseRelic(Sandbox.FALSE_RELIC[1], Sandbox.FALSE_RELIC[2]) end
@@ -1094,11 +1136,12 @@ local function onPlayerAdded(player)
 		player:SetAttribute("Sanctuary", 1)
 		player:SetAttribute("Hero", pickSurvivorHero(player:GetAttribute("PreferredHero")))
 	end
-	player:LoadCharacter()
+	loadPlayerCharacter(player)
 end
 
 Players.PlayerRemoving:Connect(function(player)
 	respawns[player] = nil
+	clearSurvivorAvatar(player)
 end)
 
 ---------------------------------------------------------------- test hook (Studio only)

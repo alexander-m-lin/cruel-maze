@@ -53,8 +53,6 @@ local function myHero()
 end
 
 local heroVisuals = script.Parent:WaitForChild("HeroVisuals")
-local SurvivorNameplate = require(heroVisuals:WaitForChild("SurvivorNameplate"))
-local Demolitionist = require(heroVisuals:WaitForChild("Demolitionist"))
 local targetRays = RaycastParams.new()
 targetRays.FilterType = Enum.RaycastFilterType.Include
 
@@ -218,18 +216,12 @@ for _, slot in Heroes.SLOTS do
 	buttons[slot] = { button = b, shade = shade }
 end
 
-local demolitionIcon = SurvivorNameplate.icon(buttons.Primary.button, Demolitionist)
-demolitionIcon.AnchorPoint = Vector2.new(1, 0)
-demolitionIcon.Position = UDim2.new(1, -4, 0, 4)
-demolitionIcon.Visible = false
-
 RunService.RenderStepped:Connect(function()
 	local hero = myHero()
 	gui.Enabled = hero ~= nil
 	if not hero then return end
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
-	demolitionIcon.Visible = hero.id == "Demolitionist"
 	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now
 	nightmare.Visible = hero.id == "FearEater" and isMonster() and nightmareLeft > 0
 	if nightmare.Visible then

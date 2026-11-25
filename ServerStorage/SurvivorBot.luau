@@ -80,8 +80,11 @@ function SurvivorBot:FindFirstChild() return nil end
 
 function SurvivorBot:LoadCharacter()
 	if self.Character then self.Character:Destroy() end
-	-- the default avatar
-	local character = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	-- Build the default avatar once. Respawns can clone the ready rig without yielding.
+	if not self.avatarTemplate then
+		self.avatarTemplate = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end
+	local character = self.avatarTemplate:Clone()
 	character.Name = self.DisplayName
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	humanoid.DisplayName = self.DisplayName .. " (bot)"
@@ -144,6 +147,7 @@ end
 
 function SurvivorBot:Destroy()
 	if self.Character then self.Character:Destroy() end
+	if self.avatarTemplate then self.avatarTemplate:Destroy() end
 	self.Character = nil
 	self.Parent = nil
 end
