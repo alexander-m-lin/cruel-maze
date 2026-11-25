@@ -15,11 +15,21 @@ function FlashTrajectory.target(from, point, direction, floor, half, def)
 		floor + def.projectileRadius, math.clamp(from.Z + offset.Z, -edge, edge))
 end
 
-function FlashTrajectory.at(from, target, wallTop, clearance, t)
-	local horizontal = from:Lerp(target, t ^ 1.5)
-	local height = math.max(0, wallTop + clearance - (from.Y + target.Y) / 2)
-	local y = from.Y + (target.Y - from.Y) * t + 4 * height * t * (1 - t)
-	return Vector3.new(horizontal.X, y, horizontal.Z)
+function FlashTrajectory.at(from, target, wallTop, def, t)
+	local height = math.max(from.Y, wallTop + def.projectileRadius + def.lobClearance)
+	local riseEnd, descentStart = def.lobRiseFraction, 1 - def.lobDescentFraction
+	if t < riseEnd then
+		local u = t / riseEnd
+		local y = from.Y + (height - from.Y) * (1 - (1 - u)^2)
+		return Vector3.new(from.X, y, from.Z)
+	elseif t <= descentStart then
+		local u = (t - riseEnd) / (descentStart - riseEnd)
+		local at = from:Lerp(target, u * u * (3 - 2 * u))
+		return Vector3.new(at.X, height, at.Z)
+	else
+		local u = (t - descentStart) / def.lobDescentFraction
+		return Vector3.new(target.X, height + (target.Y - height) * u * u, target.Z)
+	end
 end
 
 return FlashTrajectory

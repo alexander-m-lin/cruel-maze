@@ -906,6 +906,15 @@ local function flashReveals()
 	local objects = maze:FindFirstChild("AbilityObjects")
 	local now = workspace:GetServerTimeNow()
 	for _, mark in objects and objects:GetChildren() or {} do
+		if mark.Name == "FlashGrenade" and mark:GetAttribute("OwnerUserId") == player.UserId and mark.PrimaryPart then
+			local radius = mark:GetAttribute("TravelRevealRadius")
+			if radius and radius > 0 then
+				local at = mark.PrimaryPart.Position
+				local eye = Vector3.new(at.X, math.max(at.Y, floorY + EYE_HEIGHT), at.Z)
+				table.insert(list, sightFrom(eye, nil, radius))
+			end
+			continue
+		end
 		if mark.Name ~= "FlashReveal" or now >= (mark:GetAttribute("Until") or 0) then continue end
 		local cached = flashSight[mark]
 		if not cached or cached.version ~= doorVersion then

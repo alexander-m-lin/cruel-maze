@@ -89,6 +89,8 @@ function handlers.FlashGrenade(ctx, cast)
 	local wallTop = maze.floorY + maze.model:GetAttribute("WallHeight")
 	local grenade, body = device(ctx, "FlashGrenade", from, Vector3.one * (def.projectileRadius * 2),
 		Enum.PartType.Ball, Color3.fromRGB(122, 163, 172))
+	grenade:SetAttribute("OwnerUserId", cast.user.UserId)
+	grenade:SetAttribute("TravelRevealRadius", def.travelRevealRadius)
 	ctx.fx:FireAllClients("DemolitionThrow", cast.user.UserId, target)
 	local gravity = -Vector3.yAxis * def.gravity
 	local rays = ctx.rayParams
@@ -107,7 +109,7 @@ function handlers.FlashGrenade(ctx, cast)
 				simulated += dt
 				local displacement
 				if lobbing then
-					local nextPoint = FlashTrajectory.at(from, target, wallTop, def.lobClearance, simulated / def.lobDuration)
+					local nextPoint = FlashTrajectory.at(from, target, wallTop, def, simulated / def.lobDuration)
 					displacement = nextPoint - at
 					velocity = displacement / dt
 				else
@@ -125,6 +127,11 @@ function handlers.FlashGrenade(ctx, cast)
 				local normal = hit and hit.Normal
 				if lobbing and (hit or simulated >= def.lobDuration) then
 					local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
+					if simulated / def.lobDuration > 1 - def.lobDescentFraction then
+						-- Descend straight down to clear a wall beside the landing point.
+						-- Carry the throw's forward momentum into the first bounce.
+						horizontal = ((target - from) * Vector3.new(1, 0, 1)) / def.lobDuration
+					end
 					if horizontal.Magnitude > def.landingSpeed then horizontal = horizontal.Unit * def.landingSpeed end
 					velocity = horizontal + Vector3.yAxis * math.max(velocity.Y, -def.landingDropSpeed)
 					lobbing = false
