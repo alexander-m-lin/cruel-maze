@@ -298,13 +298,15 @@ function PlayerMonster:Nightmaring()
 	return self.nightmareEnd ~= nil and (self.player:GetAttribute("NightmareUntil") or 0) > workspace:GetServerTimeNow()
 end
 
-function PlayerMonster:RefreshNightmare(def)
+-- (hold: seconds before the duration starts counting, e.g. a kill playing out; the bar shows it full)
+function PlayerMonster:RefreshNightmare(def, hold)
 	local token = {}
 	self.nightmareToken = token
-	local untilServer = workspace:GetServerTimeNow() + def.duration
+	local lasts = (hold or 0) + def.duration
+	local untilServer = workspace:GetServerTimeNow() + lasts
 	self.player:SetAttribute("NightmareUntil", untilServer)
 	self.model:SetAttribute("NightmareUntil", untilServer)
-	task.delay(def.duration, function()
+	task.delay(lasts, function()
 		if self.nightmareToken == token then self.nightmareEnd() end
 	end)
 end

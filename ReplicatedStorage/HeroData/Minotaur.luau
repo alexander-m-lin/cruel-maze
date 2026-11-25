@@ -68,7 +68,7 @@ return {
 		-- clear line) are stunned for `stun` seconds. He has to land somewhere he could walk,
 		-- outside sanctuaries (an aim inside a wall or sanctuary is pulled back toward him).
 		Ultimate = {
-			id = "Crush", name = "Crush", cooldown = 30,
+			id = "Crush", name = "Crush", cooldown = 20,
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			range = 100,            -- studs
 			windup = 2,             -- seconds from use to impact...

@@ -121,7 +121,8 @@ sleeves; left click does nothing for him):
 - **E: Living Nightmare** (60 s). For 7 seconds he goes half see-through, trailing dark mist, and
   passes through the maze's inner walls and doors (not the outer wall, and never into a
   sanctuary), moving 60% faster while heading toward a feared survivor (within 60° of straight at
-  them), and Devour recharges in 1 second (casting it cuts Devour's wait to 1 s too). Ending
+  them), and Devour recharges in 1 second (casting it cuts Devour's wait to 1 s too). A catch
+  refreshes it: held at the full 7 s through the kill, counting down once he can move. Ending
   inside a wall pushes him out into the middle of that cell. While it's ready (or 2 seconds from
   ready) and while it runs, a wide red triangle round him points straight at each feared
   survivor, wherever they are (floating just above the walls, so walls and fog never hide them).
@@ -142,7 +143,7 @@ slow, heavy stomp; the chase boost still applies), so the Charge and Crush are h
   middle by then he stops a body's width short of it, otherwise he carries on through. A shut door
   that finishes opening before he gets there lets him through. A stun calls it off. At the wall he
   reels for 0.6 seconds.
-- **E: Crush** (30 s). Hold E to see his 100-stud range and where he'd land (under the mouse);
+- **E: Crush** (20 s). Hold E to see his 100-stud range and where he'd land (under the mouse);
   while you hold it the camera comes loose: push the mouse to an edge of the screen to pan over
   his range (it eases back onto him when you let go). Let go and he crouches, leaps in a high arc (over walls if need be) and lands 2.5 seconds
   later. For the last 1.7 seconds a red ring shows where, drawn above the fog and the walls, to

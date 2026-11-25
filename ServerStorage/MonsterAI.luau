@@ -643,9 +643,11 @@ function MonsterAI:Nightmare(def)
 	return true
 end
 
-function MonsterAI:RefreshNightmare(def)
-	self.nightmareUntil = os.clock() + def.duration
-	self.model:SetAttribute("NightmareUntil", workspace:GetServerTimeNow() + def.duration)
+-- (hold: seconds before the duration starts counting, e.g. a kill playing out)
+function MonsterAI:RefreshNightmare(def, hold)
+	local lasts = (hold or 0) + def.duration
+	self.nightmareUntil = os.clock() + lasts
+	self.model:SetAttribute("NightmareUntil", workspace:GetServerTimeNow() + lasts)
 end
 
 function MonsterAI:Nightmaring()

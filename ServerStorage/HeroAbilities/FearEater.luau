@@ -2,7 +2,8 @@
 -- Each handler gets (ctx, cast): see Abilities for both.
 --
 -- DEVOUR: auto-targeted (AutoCatch, shared with the Minotaur's Tear Asunder), reaching feared
--- survivors much further; in Living Nightmare it recharges in nightmareCooldown.
+-- survivors much further; in Living Nightmare it recharges in nightmareCooldown, and a catch
+-- refreshes the Nightmare (its full duration starts once the kill is over).
 --
 -- INSTILL FEAR: every survivor not in a sanctuary gets "DreadUntil" (server time). Until then,
 -- reaching a sanctuary or another survivor clears it; otherwise they're feared: "FearedUntil",
@@ -27,7 +28,9 @@ local function flat(v) return v * Vector3.new(1, 0, 1) end
 function handlers.Devour(ctx, cast)
 	local monster, def = cast.monster, cast.def
 	local ok, message = AutoCatch.run(ctx, cast, function()
-		if monster:Nightmaring() then monster:RefreshNightmare(cast.hero.abilities.Ultimate) end
+		-- a catch in Living Nightmare refreshes it: held at the full duration while the kill plays
+		-- out, then counting down once he can move again
+		if monster:Nightmaring() then monster:RefreshNightmare(cast.hero.abilities.Ultimate, cast.hero.kill.DONE) end
 	end)
 	if not ok then return ok, message end
 	local nightmare = monster:Nightmaring()

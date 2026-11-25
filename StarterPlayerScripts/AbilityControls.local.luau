@@ -413,7 +413,8 @@ RunService.RenderStepped:Connect(function()
 	end
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
-	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now
+	-- (after a catch it runs past the duration while the kill plays out: held full until then)
+	local nightmareLeft = math.min((player:GetAttribute("NightmareUntil") or 0) - now, hero.abilities.Ultimate and hero.abilities.Ultimate.duration or math.huge)
 	nightmare.Visible = hero.id == "FearEater" and isMonster() and nightmareLeft > 0
 	if nightmare.Visible then
 		nightmareFill.Size = UDim2.fromScale(math.clamp(nightmareLeft / hero.abilities.Ultimate.duration, 0, 1), 1)
