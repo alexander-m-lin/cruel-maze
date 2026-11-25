@@ -46,7 +46,9 @@ function Hacker.new(head)
 	local scale = 1
 
 	return {
+		attachments = { { model = visor, anchor = head } },
 		update = function(parent, show)
+			show = show and head.LocalTransparencyModifier < 1
 			if show then
 				local headScale = math.max(head.Size.Y, head.Size.X / 2, head.Size.Z)
 				if headScale ~= scale then

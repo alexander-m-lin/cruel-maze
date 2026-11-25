@@ -32,6 +32,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local visuals = script.Parent:WaitForChild("HeroVisuals")
 local SurvivorNameplate = require(visuals:WaitForChild("SurvivorNameplate"))
+local Victims = require(script.Parent:WaitForChild("Victims"))
 local survivorPresentations = {
 	Raider = require(visuals:WaitForChild("Raider")),
 	Hacker = require(visuals:WaitForChild("Hacker")),
@@ -502,7 +503,8 @@ end)
 local localPlayer = Players.LocalPlayer
 local survivorGear = {}
 
-local function removeGear(gear)
+local function removeGear(character, gear)
+	Victims.setGear(character, nil)
 	gear.props.destroy()
 	if gear.nameplate then gear.nameplate.destroy() end
 end
@@ -519,7 +521,7 @@ local function updateSurvivor(wanted, holder, character, displayName)
 	wanted[character] = true
 	local gear = survivorGear[character]
 	if gear and (gear.presentation ~= presentation or gear.head ~= head or gear.hand ~= hand) then
-		removeGear(gear)
+		removeGear(character, gear)
 		gear = nil
 	end
 	if not gear then
@@ -531,6 +533,7 @@ local function updateSurvivor(wanted, holder, character, displayName)
 			nameplate = displayName and SurvivorNameplate.new(character, head, humanoid, displayName, presentation),
 		}
 		survivorGear[character] = gear
+		Victims.setGear(character, gear.props.attachments)
 	end
 	local fog = character:GetAttribute("FogState")
 	local ally = localPlayer:GetAttribute("Role") == Config.Roles.Survivor
@@ -556,7 +559,7 @@ local function updateSurvivorGear()
 	end
 	for character, gear in survivorGear do
 		if not wanted[character] then
-			removeGear(gear)
+			removeGear(character, gear)
 			survivorGear[character] = nil
 		end
 	end

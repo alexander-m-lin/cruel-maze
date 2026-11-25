@@ -18,6 +18,12 @@ local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 
 local Victims = {}
+local gearByCharacter = {}
+
+-- Presentations register each prop with the body part and local offset it follows.
+function Victims.setGear(character, attachments)
+	gearByCharacter[character] = attachments
+end
 
 function Victims.hide(character, hidden)
 	if hidden == nil then hidden = true end
@@ -86,18 +92,66 @@ function Victims.limp(j, amount, faceUp)
 	set("Neck", CFrame.Angles(-0.6, 0.2, 0.15))
 end
 
+-- Match parts within their own parent, so accessories with identically named Handles
+-- each keep their own pose and the joints that Roblox cloned with them.
+local function poseCopy(character, copy)
+	local counterparts = {}
+	local function matchChildren(original, clone)
+		local originals = {}
+		for _, child in original:GetChildren() do
+			if not child.Archivable then continue end
+			local key = child.ClassName .. ":" .. child.Name
+			local group = originals[key] or {}
+			table.insert(group, child)
+			originals[key] = group
+		end
+		local matched = {}
+		for _, child in clone:GetChildren() do
+			local key = child.ClassName .. ":" .. child.Name
+			local index = (matched[key] or 0) + 1
+			matched[key] = index
+			local source = originals[key] and originals[key][index]
+			if not source then continue end
+			if child:IsA("BasePart") then
+				child.CFrame = source.CFrame
+				child.LocalTransparencyModifier = 0
+				counterparts[source] = child
+			elseif child:IsA("Decal") then
+				child.LocalTransparencyModifier = 0
+			end
+			matchChildren(source, child)
+		end
+	end
+	matchChildren(character, copy)
+
+	for _, attachment in gearByCharacter[character] or {} do
+		local anchor = counterparts[attachment.anchor]
+		if not anchor then continue end
+		local prop = attachment.model:Clone()
+		prop:PivotTo(anchor.CFrame * (attachment.offset and attachment.offset() or CFrame.identity))
+		local accessory = Instance.new("Accessory")
+		accessory.Name = prop.Name
+		prop.Parent = accessory
+		for _, part in prop:GetDescendants() do
+			if not part:IsA("BasePart") then continue end
+			part.Massless = true
+			part.Anchored = false
+			part.CanCollide = false
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0, weld.Part1 = anchor, part
+			weld.Parent = part
+		end
+		accessory.Parent = copy
+	end
+end
+
 -- THE BODY: the copy is posed exactly like the victim, its joints swapped for loose ball-and-socket
 -- joints (so it stays in one piece but flops), and dropped. The Humanoid stays (it's what shows
 -- their clothes), but it stops arms and legs colliding, so each piece gets an invisible solid box
 -- of its own, welded on. The boxes only collide with the world, not each other (they'd shove each
 -- other apart and the body would jitter and hold its shape).
 function Victims.corpse(character, copy, lifetime)
-	for _, part in copy:GetDescendants() do
-		if part:IsA("BasePart") then
-			local original = character:FindFirstChild(part.Name, true)
-			if original and original:IsA("BasePart") then part.CFrame = original.CFrame end
-		end
-	end
+	poseCopy(character, copy)
 	for _, d in copy:GetDescendants() do
 		if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("IKControl") or d:IsA("Sound")
 			or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") then
@@ -177,6 +231,7 @@ function Victims.corpse(character, copy, lifetime)
 	Victims.hide(character)
 	-- dropped: each piece starts a little differently, so it flops rather than landing as one
 	for _, part in parts do
+		if part:FindFirstAncestorOfClass("Accessory") then continue end
 		part.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 2, -2 - math.random() * 2, (math.random() - 0.5) * 2)
 		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 4
 	end
@@ -211,6 +266,7 @@ local UPPER_BODY = { Head = true, UpperTorso = true, LeftUpperArm = true, LeftLo
 	LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true,
 	Torso = true, ["Left Arm"] = true, ["Right Arm"] = true }   -- (R6 names too)
 function Victims.tear(character, copy, side, speed, lifetime)
+	poseCopy(character, copy)
 	for _, d in copy:GetDescendants() do
 		-- Body joints come in two kinds: classic Motor6Ds, or (newer avatars) AnimationConstraints
 		-- with BallSocketConstraints for ragdolling. Undo them all; only the welds that hold
@@ -234,8 +290,6 @@ function Victims.tear(character, copy, side, speed, lifetime)
 	local parts = {}
 	for _, part in copy:GetDescendants() do
 		if part:IsA("BasePart") then
-			local original = character:FindFirstChild(part.Name, true)
-			if original and original:IsA("BasePart") then part.CFrame = original.CFrame end
 			part.CanQuery, part.CanTouch = false, false
 			part.CanCollide = part:FindFirstAncestorOfClass("Accessory") == nil
 			table.insert(parts, part)

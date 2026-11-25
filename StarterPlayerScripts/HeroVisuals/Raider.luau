@@ -81,10 +81,22 @@ function Raider.new(head, hand)
 	local hat = makeHat()
 	local grip, coil = makeWhip()
 	local hatScale = 1
+	local function hatOffset()
+		return CFrame.new(0, head.Size.Y * 0.47, 0)
+	end
+	local function gripOffset()
+		local attachment = hand:FindFirstChild("RightGripAttachment")
+		return CFrame.new(attachment and attachment.Position or Vector3.new(0, -hand.Size.Y * 0.35, 0))
+	end
 
 	return {
 		head = head,
 		hand = hand,
+		attachments = {
+			{ model = hat, anchor = head, offset = hatOffset },
+			{ model = grip, anchor = hand, offset = gripOffset },
+			{ model = coil, anchor = hand, offset = gripOffset },
+		},
 		update = function(parent, show, casting)
 			-- Devour hides the head inside the hood, then hides the original body on release.
 			local showHat = show and head.LocalTransparencyModifier < 1
@@ -95,12 +107,10 @@ function Raider.new(head, hand)
 					hat:ScaleTo(headScale)
 					hatScale = headScale
 				end
-				hat:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y * 0.47, 0))
+				hat:PivotTo(head.CFrame * hatOffset())
 			end
 			if showWhip then
-				local attachment = hand:FindFirstChild("RightGripAttachment")
-				local gripPosition = attachment and attachment.Position or Vector3.new(0, -hand.Size.Y * 0.35, 0)
-				local pose = hand.CFrame * CFrame.new(gripPosition)
+				local pose = hand.CFrame * gripOffset()
 				grip:PivotTo(pose)
 				if not casting then coil:PivotTo(pose) end
 			end
