@@ -18,6 +18,11 @@
 -- it's pushed for the distance), and letting go of the stick casts it there. Letting go in the
 -- stick's middle calls it off; tapping the armed button again casts it at the current aim.
 -- A monster's Primary (an auto-targeted catch) goes off by itself on a touch screen (FearMarks).
+--
+-- AUTO-CATCH TOGGLE (mouse and keyboard, gamepad): a small "AUTO" switch just off the bottom-left
+-- corner of a monster's Primary (shown when it's auto-targeted). On, the catch goes off by itself as
+-- on a touch screen. It's kept for the session as the "AutoCatch" attribute on you, on this
+-- computer only (FearMarks reads it).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -325,6 +330,38 @@ end
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshShortcuts)
 player:GetAttributeChangedSignal("Role"):Connect(refreshShortcuts)
 
+-- The auto-catch switch, hung off the Primary button's bottom-left corner
+local autoCatch = Instance.new("TextButton")
+autoCatch.Name = "AutoCatch"
+autoCatch.AnchorPoint = Vector2.new(1, 1)
+autoCatch.Position = UDim2.new(0, -6, 1, 0)
+autoCatch.Size = UDim2.fromOffset(46, 20)
+autoCatch.BorderSizePixel = 0
+autoCatch.AutoButtonColor = true
+autoCatch.Font = Enum.Font.GothamBold
+autoCatch.TextSize = 11
+autoCatch.Text = "AUTO"
+autoCatch.ZIndex = 4
+autoCatch.Visible = false
+autoCatch.Parent = buttons.Primary.button
+Instance.new("UICorner", autoCatch).CornerRadius = UDim.new(0, 6)
+local autoStroke = Instance.new("UIStroke")
+autoStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+autoStroke.Color = GOLD
+autoStroke.Parent = autoCatch
+local function showAutoCatch()
+	local on = player:GetAttribute("AutoCatch") == true
+	autoCatch.BackgroundColor3 = on and GOLD or Color3.fromRGB(36, 30, 24)
+	autoCatch.BackgroundTransparency = on and 0 or 0.1
+	autoCatch.TextColor3 = on and Color3.fromRGB(30, 22, 12) or Color3.fromRGB(200, 190, 170)
+	autoStroke.Transparency = on and 0 or 0.55
+end
+autoCatch.Activated:Connect(function()
+	player:SetAttribute("AutoCatch", not player:GetAttribute("AutoCatch") or nil)
+end)
+player:GetAttributeChangedSignal("AutoCatch"):Connect(showAutoCatch)
+showAutoCatch()
+
 -- The bar along the bottom (mouse, gamepad) or the arc round the look stick (touch)
 local touchLayout = nil
 local function layOut(touch)
@@ -365,6 +402,9 @@ RunService.RenderStepped:Connect(function()
 	end
 	layOut(TouchLook.active())
 	if armed and not TouchLook.active() then disarm() end
+	-- (on a touch screen the catch is always automatic: no switch)
+	autoCatch.Visible = not TouchLook.active() and isMonster() and hero.abilities.Primary ~= nil
+		and hero.abilities.Primary.autoTarget == true
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
 	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now

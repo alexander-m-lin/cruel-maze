@@ -13,7 +13,8 @@
 --                  feared or safe (the server clears "DreadUntil"). Shown like the feared mark.
 --   CATCH TARGET - a floor ring and LMB icon on a visible survivor in reach of the monster's
 --                  primary attack. Red marks a feared survivor targeted by Devour.
---   AUTO-CATCH   - on a touch screen, a monster's auto-targeted Primary (Devour, Tear Asunder) goes
+--   AUTO-CATCH   - on a touch screen (or with the ability bar's AUTO switch on: the "AutoCatch"
+--                  attribute), a monster's auto-targeted Primary (Devour, Tear Asunder) goes
 --                  off by itself as soon as it has a catch target (the same one the ring marks), so
 --                  the right thumb is free for the look stick and Q/E. The server still checks it
 --                  all (AutoCatch), and the target still gets the windup's warning.
@@ -407,11 +408,11 @@ local function updateTarget()
 		lit.BackgroundColor3 = color
 		prompt.Adornee = target.Parent:FindFirstChild("Head") or target
 	end
-	-- AUTO-CATCH (touch): go for them now, the way he faces (as a tap would)
+	-- AUTO-CATCH (touch, or the AUTO switch): go for them now, the way he faces (as a tap would)
 	local hero = Heroes.get(player:GetAttribute("Hero"))
 	local def = hero and hero.abilities.Primary
-	if prompt.Enabled and def and def.autoTarget and UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		and os.clock() >= autoCatchAt then
+	local auto = UserInputService.PreferredInput == Enum.PreferredInput.Touch or player:GetAttribute("AutoCatch") == true
+	if prompt.Enabled and def and def.autoTarget and auto and os.clock() >= autoCatchAt then
 		autoCatchAt = os.clock() + AUTO_CATCH_EVERY
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if root then useAbility:FireServer("Primary", root.CFrame.LookVector) end
