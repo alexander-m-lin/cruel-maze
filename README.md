@@ -122,7 +122,8 @@ sleeves; left click does nothing for him):
   passes through the maze's inner walls and doors (not the outer wall, and never into a
   sanctuary), moving 60% faster while heading toward a feared survivor (within 60° of straight at
   them), and Devour recharges in 1 second (casting it cuts Devour's wait to 1 s too). A catch
-  refreshes it: held at the full 7 s through the kill, counting down once he can move. Ending
+  refreshes it: held at the full 7 s through the kill, counting down once he can move. While it
+  lasts, everyone feared stays feared (and revealed) until it ends, refreshes included. Ending
   inside a wall pushes him out into the middle of that cell. While it's ready (or 2 seconds from
   ready) and while it runs, a wide red triangle round him points straight at each feared
   survivor, wherever they are (floating just above the walls, so walls and fog never hide them).

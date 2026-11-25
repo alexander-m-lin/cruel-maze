@@ -23,6 +23,14 @@ local handlers = {}
 
 local function flat(v) return v * Vector3.new(1, 0, 1) end
 
+-- LIVING NIGHTMARE HOLDS FEAR: while he's in it, everyone feared stays feared until it ends - on
+-- casting it, whenever a catch refreshes it, and for anyone Instill Fear fears meanwhile
+local function fearThroughNightmare(match, monster)
+	local untilServer = monster and monster.Nightmaring and monster:Nightmaring() and monster.model
+		and monster.model:GetAttribute("NightmareUntil")
+	if match and untilServer then Fear.lastUntil(match.survivors(), untilServer) end
+end
+
 ---------------------------------------------------------------- Devour
 -- (the auto-targeted catch itself is AutoCatch, shared with the Minotaur's Tear Asunder)
 function handlers.Devour(ctx, cast)
@@ -30,7 +38,10 @@ function handlers.Devour(ctx, cast)
 	local ok, message = AutoCatch.run(ctx, cast, function()
 		-- a catch in Living Nightmare refreshes it: held at the full duration while the kill plays
 		-- out, then counting down once he can move again
-		if monster:Nightmaring() then monster:RefreshNightmare(cast.hero.abilities.Ultimate, cast.hero.kill.DONE) end
+		if monster:Nightmaring() then
+			monster:RefreshNightmare(cast.hero.abilities.Ultimate, cast.hero.kill.DONE)
+			fearThroughNightmare(ctx.match, monster)
+		end
 	end)
 	if not ok then return ok, message end
 	local nightmare = monster:Nightmaring()
@@ -89,6 +100,7 @@ function handlers.InstillFear(ctx, cast)
 		-- still dreading: feared
 		local at = workspace:GetServerTimeNow()
 		for survivor in dreaded do Fear.apply(survivor, def, at) end
+		fearThroughNightmare(match, cast.monster)
 	end)
 	return true
 end
@@ -132,7 +144,7 @@ function handlers.LivingNightmare(ctx, cast)
 	if devour and devour.nightmareCooldown then
 		ctx.shortenCooldown(cast.user or monster, "Primary", devour.nightmareCooldown)
 	end
-	return monster:Nightmare(def, function(character)
+	local started = monster:Nightmare(def, function(character)
 		-- ending inside a wall: pushed out to the middle of the cell he's in (or the nearest open one)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if not root or ctx.match == nil then return end
@@ -163,6 +175,8 @@ function handlers.LivingNightmare(ctx, cast)
 			if Players:GetPlayerFromCharacter(character) then SpeedCheck.moved(Players:GetPlayerFromCharacter(character)) end
 		end
 	end)
+	if started then fearThroughNightmare(ctx.match, monster) end
+	return started
 end
 
 return handlers
