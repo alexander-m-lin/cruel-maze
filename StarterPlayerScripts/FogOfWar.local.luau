@@ -175,11 +175,30 @@ local function tileRange(minV, maxV)
 	return a, b
 end
 
+local function refreshWallTile(tile)
+	local covered = (tile.fixedWalls or 0) > 0
+	for _, door in tile.doorRefs or {} do covered = covered or door.closed end
+	if (tile.onWall or false) == covered then return end
+	tile.onWall = covered
+	if tile.mode == "explored" then
+		if covered then
+			tile.top = tile.top or makeSheet(tile, wallH)
+			tile.top.Position = tile.center + Vector3.new(0, wallH + SHEET / 2 + 0.02, 0)
+		elseif tile.top then
+			tile.top:Destroy()
+			tile.top = nil
+		end
+		applyTransparency(tile)
+	end
+end
+
+local wallRemoved
 local function buildFog(newMaze)
 	if newMaze == maze and fogFolder and fogFolder.Parent then return end -- already built for this maze
 	buildId += 1
 	local myId = buildId
 	ready = false
+	if wallRemoved then wallRemoved:Disconnect() end
 	if fogFolder then fogFolder:Destroy() end
 	table.clear(animating)
 	table.clear(lastVisible)
@@ -292,16 +311,21 @@ local function buildFog(newMaze)
 	end
 	nearBand(bandOuter, outer, SHEET, 0)
 
-	-- Mark which tiles overlap a wall
+	-- Record the tiles each panel or post covers so a breach can uncover them in place.
+	local wallTiles = {}
 	for _, part in maze:GetChildren() do
 		if part.Name == "Wall" then
 			local p, s = part.Position, part.Size
 			local x1, x2 = tileRange(p.X - s.X / 2, p.X + s.X / 2)
 			local z1, z2 = tileRange(p.Z - s.Z / 2, p.Z + s.Z / 2)
+			local covered = {}
+			wallTiles[part] = covered
 			for x = x1, x2 do
 				for z = z1, z2 do
-					tiles[x][z].onWall = true
-					tiles[x][z].fixedWall = true
+					local tile = tiles[x][z]
+					tile.onWall = true
+					tile.fixedWalls = (tile.fixedWalls or 0) + 1
+					table.insert(covered, tile)
 				end
 			end
 		end
@@ -317,38 +341,36 @@ local function buildFog(newMaze)
 			for x = x1, x2 do
 				for z = z1, z2 do
 					local tile = tiles[x][z]
-					if not tile.fixedWall then
-						table.insert(entry.tiles, tile)
-						tile.onWall = entry.closed
-					end
+					table.insert(entry.tiles, tile)
+					tile.doorRefs = tile.doorRefs or {}
+					table.insert(tile.doorRefs, entry)
+					refreshWallTile(tile)
 				end
 			end
 			FogState.doors[part] = entry
 			part:GetAttributeChangedSignal("State"):Connect(function() doorVersion += 1 end)
 		end
 	end
+	wallRemoved = maze.ChildRemoved:Connect(function(part)
+		local covered = wallTiles[part]
+		if not covered then return end
+		wallTiles[part] = nil
+		doorVersion += 1
+		for _, tile in covered do
+			tile.fixedWalls -= 1
+			refreshWallTile(tile)
+		end
+	end)
 	ready = true
 	FogState.tiles, FogState.count, FogState.tileSize, FogState.half = tiles, count, TILE, half
 	FogState.visible = {}
 	FogState.maze = maze
 end
 
--- A remembered door changed: its tiles become wall or floor (with or without a wall-top sheet)
+-- A remembered door changed. Fixed panels still cover any overlapping tiles.
 local function rememberDoor(entry, closed)
 	entry.closed = closed
-	for _, tile in entry.tiles do
-		tile.onWall = closed
-		if tile.mode == "explored" then
-			if closed then
-				tile.top = tile.top or makeSheet(tile, wallH)
-				tile.top.Position = tile.center + Vector3.new(0, wallH + SHEET / 2 + 0.02, 0)
-			elseif tile.top then
-				tile.top:Destroy()
-				tile.top = nil
-			end
-			applyTransparency(tile)
-		end
-	end
+	for _, tile in entry.tiles do refreshWallTile(tile) end
 end
 
 local function tileIndex(pos)
@@ -517,6 +539,9 @@ local function updateHiddenObjects(visibleNow, eyes)
 			local ok, pivot = pcall(circuit.GetPivot, circuit)
 			if ok and inSanctuary(pivot.Position) then sheltered[circuit] = true end
 		end
+	end
+	for _, device in CollectionService:GetTagged("DemolitionDevice") do
+		if device:IsDescendantOf(maze) then objects[device] = mySide == "survivors" end
 	end
 	-- wards: the monster side's own; survivors see one like anything else, and always once spotted
 	local wardInfo = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
@@ -873,6 +898,30 @@ local function scans()
 	return list
 end
 
+-- Flash explosions use the same occluded sight fans as stationary ward and relic vision.
+local flashSight = {}
+local function flashReveals()
+	local list = {}
+	if sideOf(player:GetAttribute("Role")) ~= "survivors" then return list end
+	local objects = maze:FindFirstChild("AbilityObjects")
+	local now = workspace:GetServerTimeNow()
+	for _, mark in objects and objects:GetChildren() or {} do
+		if mark.Name ~= "FlashReveal" or now >= (mark:GetAttribute("Until") or 0) then continue end
+		local cached = flashSight[mark]
+		if not cached or cached.version ~= doorVersion then
+			local at = mark:GetAttribute("Center")
+			cached = { version = doorVersion,
+				seen = sightFrom(Vector3.new(at.X, floorY + EYE_HEIGHT, at.Z), nil, mark:GetAttribute("Radius")) }
+			flashSight[mark] = cached
+		end
+		table.insert(list, cached.seen)
+	end
+	for mark in flashSight do
+		if not mark.Parent then flashSight[mark] = nil end
+	end
+	return list
+end
+
 -- CAPTURED SANCTUARIES: your team knows its own sanctuaries. The start sanctuary (captured from the start)
 -- and every sanctuary your team captures are added to your map whole - floor and walls - rather than
 -- only the parts someone happened to look at. Remembered, not in view: they show dim until seen.
@@ -992,6 +1041,11 @@ local function updateVisibility()
 		end
 	end
 	for _, seen in relicRings() do
+		for tile, t in seen do
+			if not merged[tile] or t > merged[tile] then merged[tile] = t end
+		end
+	end
+	for _, seen in flashReveals() do
 		for tile, t in seen do
 			if not merged[tile] or t > merged[tile] then merged[tile] = t end
 		end

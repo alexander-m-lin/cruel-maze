@@ -13,6 +13,15 @@ local function iconLayer(parent, x, y, width, height, color, radius)
 	corner.Parent = layer
 end
 
+function Nameplate.icon(parent, presentation)
+	local icon = Instance.new("Frame")
+	icon.Size = UDim2.fromOffset(24, 21)
+	icon.BackgroundTransparency = 1
+	icon.Parent = parent
+	presentation.drawIcon(icon, iconLayer)
+	return icon
+end
+
 function Nameplate.new(character, head, humanoid, displayName, presentation)
 	local plate = Instance.new("BillboardGui")
 	plate.Name = presentation.nameplateName
@@ -35,12 +44,8 @@ function Nameplate.new(character, head, humanoid, displayName, presentation)
 	layout.Padding = UDim.new(0, 5)
 	layout.Parent = row
 
-	local icon = Instance.new("Frame")
-	icon.Size = UDim2.fromOffset(24, 21)
-	icon.BackgroundTransparency = 1
+	local icon = Nameplate.icon(row, presentation)
 	icon.LayoutOrder = 1
-	icon.Parent = row
-	presentation.drawIcon(icon, iconLayer)
 
 	local name = Instance.new("TextLabel")
 	name.Size = UDim2.fromOffset(0, 25)

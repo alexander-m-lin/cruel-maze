@@ -53,6 +53,10 @@ local function myHero()
 end
 
 local heroVisuals = script.Parent:WaitForChild("HeroVisuals")
+local SurvivorNameplate = require(heroVisuals:WaitForChild("SurvivorNameplate"))
+local Demolitionist = require(heroVisuals:WaitForChild("Demolitionist"))
+local targetRays = RaycastParams.new()
+targetRays.FilterType = Enum.RaycastFilterType.Include
 
 -- The hero's hold-to-aim preview for this slot, if it has one
 local function aimerFor(hero, slot)
@@ -62,18 +66,23 @@ local function aimerFor(hero, slot)
 end
 
 -- The point on the maze's floor under the mouse (nil without a mouse)
-local function mouseOnFloor()
+local function mouseOnFloor(surface)
 	if not UserInputService.MouseEnabled then return nil end
 	local maze = workspace:FindFirstChild("Maze")
 	local y = maze and maze:GetAttribute("FloorY") or 0
 	local m = UserInputService:GetMouseLocation()
 	local ray = workspace.CurrentCamera:ViewportPointToRay(m.X, m.Y)
+	if surface and maze then
+		targetRays.FilterDescendantsInstances = { maze }
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 1024, targetRays)
+		if hit then return hit.Position end
+	end
 	if math.abs(ray.Direction.Y) < 1e-4 then return nil end
 	local t = (y - ray.Origin.Y) / ray.Direction.Y
 	return t > 0 and ray.Origin + ray.Direction * t or nil
 end
 
-local function use(slot)
+local function use(slot, fromButton)
 	local hero = myHero()
 	if not (hero and hero.abilities[slot]) or hero.abilities[slot].soon then return end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -81,7 +90,11 @@ local function use(slot)
 	local def = hero.abilities[slot]
 	local point = nil
 	if def.targeted then
-		point = mouseOnFloor() or root.Position + root.CFrame.LookVector * (def.range or 0)
+		if def.surfaceTarget then
+			if not fromButton then point = mouseOnFloor(true) end
+		else
+			point = mouseOnFloor() or root.Position + root.CFrame.LookVector * (def.range or 0)
+		end
 	end
 	useEvent:FireServer(slot, root.CFrame.LookVector, point)
 end
@@ -150,6 +163,11 @@ nightmareLabel.TextColor3 = Color3.new(1, 1, 1)
 nightmareLabel.ZIndex = 2
 nightmareLabel.Parent = nightmare
 
+local demolitionIcon = SurvivorNameplate.icon(gui, Demolitionist)
+demolitionIcon.AnchorPoint = Vector2.new(0.5, 1)
+demolitionIcon.Position = UDim2.new(0.5, 0, 1, -126)
+demolitionIcon.Visible = false
+
 local buttons = {}
 for _, slot in Heroes.SLOTS do
 	local b = Instance.new("TextButton")
@@ -179,7 +197,7 @@ for _, slot in Heroes.SLOTS do
 	shade.ZIndex = 2
 	shade.Parent = b
 	Instance.new("UICorner", shade).CornerRadius = UDim.new(0, 8)
-	b.Activated:Connect(function() use(slot) end)
+	b.Activated:Connect(function() use(slot, true) end)
 	buttons[slot] = { button = b, shade = shade }
 end
 
@@ -189,6 +207,7 @@ RunService.RenderStepped:Connect(function()
 	if not hero then return end
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
+	demolitionIcon.Visible = hero.id == "Demolitionist"
 	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now
 	nightmare.Visible = hero.id == "FearEater" and isMonster() and nightmareLeft > 0
 	if nightmare.Visible then
@@ -205,7 +224,11 @@ RunService.RenderStepped:Connect(function()
 			continue
 		end
 		local left = math.max(0, (player:GetAttribute("AbilityReady" .. slot) or 0) - now)
-		b.button.Text = ("[%s]\n%s%s"):format(keyLabel(slot), def.name, left > 0 and ("\n%ds"):format(math.ceil(left)) or "")
+		local state = def.id == "Detonation" and player:GetAttribute("DetonationState")
+		local label = state == "Armed" and "Detonate" or def.name
+		local detail = state and state ~= "Armed" and ("\n%s"):format(state)
+			or left > 0 and ("\n%ds"):format(math.ceil(left)) or ""
+		b.button.Text = ("[%s]\n%s%s"):format(keyLabel(slot), label, detail)
 		b.shade.Size = UDim2.fromScale(1, math.clamp(left / def.cooldown, 0, 1))
 	end
 end)

@@ -95,7 +95,11 @@ function ctx.stopOutsideSanctuaries(from, to)
 end
 
 function Abilities.start(parts)
+	if ctx.effects then ctx.effects:Destroy() end
 	ctx.match = parts
+	ctx.effects = Instance.new("Folder")
+	ctx.effects.Name = "AbilityObjects"
+	ctx.effects.Parent = parts.maze.model
 	table.clear(readyAt)
 	ctx.rayParams = RaycastParams.new()
 	ctx.rayParams.FilterType = Enum.RaycastFilterType.Include
@@ -104,6 +108,8 @@ end
 
 function Abilities.stop()
 	ctx.match = nil
+	if ctx.effects then ctx.effects:Destroy() end
+	ctx.effects = nil
 	for _, player in Players:GetPlayers() do
 		for _, slot in Heroes.SLOTS do player:SetAttribute("AbilityReady" .. slot, nil) end
 	end
@@ -161,7 +167,7 @@ end
 
 -- aim: flat, unit length (`fallback` if it's missing or odd)
 local function flatAim(aim, fallback)
-	if typeof(aim) ~= "Vector3" or aim ~= aim then aim = fallback end
+	if typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude == math.huge then aim = fallback end
 	aim = aim * Vector3.new(1, 0, 1)
 	if aim.Magnitude < 0.01 then aim = fallback * Vector3.new(1, 0, 1) end
 	return aim.Magnitude > 0.01 and aim.Unit or Vector3.new(0, 0, -1)

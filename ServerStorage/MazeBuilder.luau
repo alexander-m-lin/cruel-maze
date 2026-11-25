@@ -374,12 +374,29 @@ function MazeBuilder.build(options)
 		return Vector3.new(i * S - half, y0, j * S - half)
 	end
 	local panelsX, panelsZ = {}, {}   -- [i * 1000 + j] = the wall panel starting at corner (i, j)
+	local wallPanels, wallPosts = {}, {}
+	local sanctuaryCells = {}
+	for _, plan in sanctuaryPlans do
+		for k in plan.cells do sanctuaryCells[k] = true end
+	end
+	local function recordPanel(part, x, z, dir, a, b)
+		local nx, nz = x + dir[1], z + dir[2]
+		wallPanels[part] = {
+			x = x, z = z, dir = dir, ends = { a, b },
+			interior = walls[x] and walls[x][z] and walls[nx] and walls[nx][nz]
+				and not sanctuaryCells[MazeLayout.key(x, z)] and not sanctuaryCells[MazeLayout.key(nx, nz)],
+		}
+	end
 	local function panelX(i, j)   -- from corner (i, j) to (i + 1, j)
-		panelsX[i * 1000 + j] = wall((corner(i, j) + corner(i + 1, j)) / 2, Vector3.new(S, H, T))
+		local part = wall((corner(i, j) + corner(i + 1, j)) / 2, Vector3.new(S, H, T))
+		panelsX[i * 1000 + j] = part
+		recordPanel(part, i + 1, j + 1, MazeLayout.DIRS[1], i * 1000 + j, (i + 1) * 1000 + j)
 		sides[i][j].E, sides[i + 1][j].W = true, true
 	end
 	local function panelZ(i, j)   -- from corner (i, j) to (i, j + 1)
-		panelsZ[i * 1000 + j] = wall((corner(i, j) + corner(i, j + 1)) / 2, Vector3.new(T, H, S))
+		local part = wall((corner(i, j) + corner(i, j + 1)) / 2, Vector3.new(T, H, S))
+		panelsZ[i * 1000 + j] = part
+		recordPanel(part, i + 1, j + 1, MazeLayout.DIRS[4], i * 1000 + j, i * 1000 + j + 1)
 		sides[i][j].S, sides[i][j + 1].N = true, true
 	end
 	for x = 1, n do
@@ -415,7 +432,7 @@ function MazeBuilder.build(options)
 				post.Color = look.post
 				post.Position += Vector3.new(0, 0.2, 0)
 			elseif count > 0 and not straight then
-				wall(corner(i, j), Vector3.new(P, H, P), variants[1])
+				wallPosts[i * 1000 + j] = { part = wall(corner(i, j), Vector3.new(P, H, P), variants[1]), panels = count }
 			end
 		end
 	end
@@ -533,6 +550,9 @@ function MazeBuilder.build(options)
 			homes = { homeA, homeB }, shuts = { shutA, shutB }, inward = inward })
 	end
 
+	for part, panel in wallPanels do
+		part:SetAttribute("Breachable", panel.interior == true and not part:GetAttribute("CrusherId"))
+	end
 	-- Move the spawn pad into the start sanctuary (players are moved to their own spots from there)
 	local start = sanctuaries[1].center
 	local spawn = workspace:FindFirstChild("SpawnLocation")
@@ -561,6 +581,7 @@ function MazeBuilder.build(options)
 	return {
 		model = model,
 		walls = walls,                          -- the layout, for anything that navigates the maze
+		wallPanels = wallPanels, wallPosts = wallPosts,
 		n = n, S = S, half = half, floorY = y0,
 		start = start + Vector3.new(0, 4, 0),   -- the start sanctuary's centre (raised to standing height)
 		sanctuaries = sanctuaries,                          -- sanctuaries: { id, x, z, cells, center, floor, wards }

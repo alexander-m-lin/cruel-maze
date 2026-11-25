@@ -36,12 +36,14 @@ local Victims = require(script.Parent:WaitForChild("Victims"))
 local survivorPresentations = {
 	Raider = require(visuals:WaitForChild("Raider")),
 	Hacker = require(visuals:WaitForChild("Hacker")),
+	Demolitionist = require(visuals:WaitForChild("Demolitionist")),
 }
 
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
+local FogState = require(script.Parent:WaitForChild("FogState"))
 
 local fxEvent = Net.event("AbilityFx")
 local RAIDER = Heroes.list.Sara.abilities
@@ -481,7 +483,86 @@ local function treasureHunt(character, center)
 	sound("TreasureHunt", workspace.CurrentCamera.Focus.Position)
 end
 
-fxEvent.OnClientEvent:Connect(function(kind, userId, a, b)
+local function demolitionVisible(at)
+	local x = math.floor((at.X + FogState.half) / FogState.tileSize) + 1
+	local z = math.floor((at.Z + FogState.half) / FogState.tileSize) + 1
+	local row = FogState.tiles and FogState.tiles[x]
+	return row and FogState.visible[row[z]]
+end
+
+local function blastVisible(userId, at, radius)
+	local viewer = Players.LocalPlayer
+	if userId == viewer.UserId or demolitionVisible(at) then return true end
+	local root = viewer.Character and viewer.Character:FindFirstChild("HumanoidRootPart")
+	return viewer:GetAttribute("Role") == Config.Roles.Monster and root ~= nil
+		and ((root.Position - at) * Vector3.new(1, 0, 1)).Magnitude <= radius
+end
+
+local function demolitionPose(character, at, duration, throwing)
+	if not visible(character) then return end
+	local hand = handOf(character)
+	local arm = character:FindFirstChild("RightUpperArm")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not (hand and arm and humanoid and root) then return end
+	local target = anchoredPart("DemolitionHandTarget")
+	local ik = Instance.new("IKControl")
+	ik.Type, ik.ChainRoot, ik.EndEffector = Enum.IKControlType.Position, arm, hand
+	ik.Target, ik.SmoothTime = target, 0.04
+	ik.Parent = humanoid
+	local started = os.clock()
+	while os.clock() - started < duration and root.Parent and humanoid.Parent do
+		local t = (os.clock() - started) / duration
+		local direction = (at - root.Position) * Vector3.new(1, 0, 1)
+		direction = direction.Magnitude > 0.1 and direction.Unit or root.CFrame.LookVector
+		if throwing then
+			local swing = math.sin(t * math.pi)
+			target.Position = arm.Position + (root.CFrame.RightVector + Vector3.yAxis) * swing + direction * (4 * t - 1.5)
+		else
+			local height = math.clamp(at.Y - arm.Position.Y, -1.8, 0.1)
+			target.Position = arm.Position + direction * (1.15 + 0.4 * math.sin(t * math.pi * 5)) + Vector3.yAxis * height
+		end
+		RunService.RenderStepped:Wait()
+	end
+	ik:Destroy()
+	target:Destroy()
+end
+
+local function demolitionRing(name, at, radius, color, duration)
+	local center = Vector3.new(at.X, floorY() + 0.18, at.Z)
+	local segments = 40
+	for i = 1, segments do
+		local a = 2 * math.pi * i / segments
+		local offset = Vector3.new(math.cos(a), 0, math.sin(a)) * radius
+		local part = anchoredPart(name, Vector3.new(2 * math.pi * radius / segments + 0.08, 0.12, 0.45))
+		local point = center + offset
+		part.CFrame = CFrame.lookAt(point, point + offset)
+		part.Color, part.Material, part.Transparency = color, Enum.Material.Neon, 0.12
+		TweenService:Create(part, TweenInfo.new(duration), { Transparency = 1 }):Play()
+		Debris:AddItem(part, duration)
+	end
+end
+
+local function demolitionDebris(at, size)
+	burst("dust", at, Vector3.xAxis)
+	burst("dust", at, -Vector3.xAxis)
+	for _ = 1, 12 do
+		local offset = (Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * size) * 0.8
+		local rock = anchoredPart("WallDebris", Vector3.one * (0.3 + math.random() * 0.55))
+		rock.Position = at + offset
+		rock.Color = Color3.fromRGB(118, 107, 88)
+		rock.Material = Enum.Material.Slate
+		rock.Transparency = 0
+		TweenService:Create(rock, TweenInfo.new(0.55, Enum.EasingStyle.Quad), {
+			CFrame = CFrame.new(rock.Position + Vector3.new(math.random(-4, 4), -offset.Y - 2, math.random(-4, 4)))
+				* CFrame.Angles(math.random(), math.random(), math.random()),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(rock, 0.6)
+	end
+end
+
+fxEvent.OnClientEvent:Connect(function(kind, userId, a, b, c)
 	local character = Characters.of(userId)
 	if kind == "Whip" and character then
 		task.spawn(whip, character, a, b)
@@ -489,6 +570,30 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b)
 		task.spawn(flourish, character)
 	elseif kind == "TreasureHunt" then
 		treasureHunt(character, a)
+	elseif kind == "DemolitionPlant" and character and visible(character) then
+		sound("EMPCharge", character:GetPivot().Position)
+		task.spawn(demolitionPose, character, a, b, false)
+	elseif kind == "DemolitionThrow" and character and visible(character) then
+		task.spawn(demolitionPose, character, a, 0.25, true)
+	elseif kind == "DetonationArmed" and (userId == Players.LocalPlayer.UserId or demolitionVisible(a)) then
+		sound("Deflect", a)
+	elseif kind == "DetonationWarning" and blastVisible(userId, a, b) then
+		sound("EMPCharge", a)
+		demolitionRing("DetonationWarning", a, b, Color3.fromRGB(255, 67, 47), c)
+	elseif kind == "FlashBurst" and (Players.LocalPlayer:GetAttribute("Role") == Config.Roles.Survivor or demolitionVisible(a)) then
+		sound("Deflect", a)
+		burst("sparks", a, Vector3.xAxis)
+		demolitionRing("FlashStunRadius", a, b, Color3.fromRGB(208, 247, 255), 0.5)
+	elseif (kind == "DetonationBurst" and blastVisible(userId, a, b))
+		or (kind == "BreachBurst" and (userId == Players.LocalPlayer.UserId or demolitionVisible(a))) then
+		sound("CrushSlam", a)
+		if kind == "BreachBurst" then
+			demolitionDebris(a, b)
+		else
+			burst("sparks", a, Vector3.xAxis)
+			burst("dust", a, -Vector3.xAxis)
+			demolitionRing("DetonationRadius", a, b, Color3.fromRGB(255, 153, 62), 0.55)
+		end
 	elseif kind == "Deflect" and character and visible(character) then
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if root then
@@ -516,6 +621,7 @@ local function updateSurvivor(wanted, holder, character, displayName)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local head = character:FindFirstChild("Head")
 	local hand = hero.presentation == "Raider" and handOf(character) or nil
+	if hero.presentation == "Demolitionist" and not (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) then return end
 	if not (humanoid and humanoid.Health > 0 and head) or (hero.presentation == "Raider" and not hand) then return end
 
 	wanted[character] = true
@@ -529,7 +635,7 @@ local function updateSurvivor(wanted, holder, character, displayName)
 			presentation = presentation,
 			head = head,
 			hand = hand,
-			props = presentation.new(head, hand),
+			props = presentation.new(head, hand, character),
 			nameplate = displayName and SurvivorNameplate.new(character, head, humanoid, displayName, presentation),
 		}
 		survivorGear[character] = gear

@@ -14,6 +14,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
+local visuals = script.Parent:WaitForChild("HeroVisuals")
+local SurvivorNameplate = require(visuals:WaitForChild("SurvivorNameplate"))
+local Demolitionist = require(visuals:WaitForChild("Demolitionist"))
 local lobbyEvent = Net.event("Lobby")
 local match = ReplicatedStorage:WaitForChild("Match")
 local player = Players.LocalPlayer
@@ -152,6 +155,17 @@ for i, choice in HERO_CHOICES do
 	b.Position = UDim2.new((i - 1) / #HERO_CHOICES, i == 1 and 0 or 3, 0, 0)
 	b.Size = UDim2.new(1 / #HERO_CHOICES, -4, 1, 0)
 	b.TextSize = 13
+	if choice[1] == "Demolitionist" then
+		local icon = SurvivorNameplate.icon(b, Demolitionist)
+		icon.AnchorPoint = Vector2.new(0.5, 0)
+		icon.Position = UDim2.new(0.5, 0, 0, 2)
+		b.TextYAlignment = Enum.TextYAlignment.Bottom
+		b.TextScaled = true
+		local limits = Instance.new("UITextSizeConstraint")
+		limits.MaxTextSize = 13
+		limits.MinTextSize = 8
+		limits.Parent = b
+	end
 	b.Activated:Connect(function() lobbyEvent:FireServer("preferHero", choice[1]) end)
 	heroButtons[i] = { stroke = stroke, hero = choice[1] }
 end

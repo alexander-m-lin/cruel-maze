@@ -997,8 +997,12 @@ local function runPlaying()
 	if mazeMasterTools then mazeMasterTools.active = true end
 	if mazeMasterAI then mazeMasterAI:Start() end
 	Abilities.start({ maze = maze, objectives = objectives, monsters = monsters, survivors = survivorsInMatch,
+		canPlay = canPlay,
 		stun = function(monster, seconds) if monster.Stun then monster:Stun(seconds) end end,
 		monsterOf = function(player) return playerMonsters[player] end,
+		mazeChanged = function()
+			for _, bot in bots do bot.replanAt = 0 end
+		end,
 		doors = doors, crushers = crushers, wards = wards })
 	for _, player in Players:GetPlayers() do applySpeed(player) end
 
