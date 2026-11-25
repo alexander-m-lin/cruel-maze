@@ -74,7 +74,6 @@ local status = Instance.new("Configuration")   -- just a container for the attri
 status.Name = "Match"
 status.Parent = ReplicatedStorage
 
-local caughtEvent = Net.event("Caught")              -- server -> player: you were caught
 local chooseSpawnEvent = Net.event("ChooseSpawn")    -- player -> server: respawn me in this sanctuary
 local noticeEvent = Net.event("Notice")              -- server -> everyone: a short message (relic found...)
 local collectEvent = Net.event("CollectRelic")       -- player -> server: I clicked to collect this relic
@@ -352,24 +351,32 @@ local function playCapture(player, character, kill)
 	end)
 end
 
-function scheduleRespawn(player, character)
+function scheduleRespawn(player, character, animationTime)
 	local pending = {}
 	respawns[player] = pending
 	character:SetAttribute("Respawning", true)
 	player:SetAttribute("ScanUntil", nil)
-	player:SetAttribute("RespawnBy", workspace:GetServerTimeNow() + Config.RESPAWN_TIME)
 	player:SetAttribute("Respawning", true)
-	task.delay(Config.RESPAWN_TIME, function()
-		if respawns[player] ~= pending or not canPlay() then return end
-		if isBot(player) then
-			local sanctuaries = {}
-			for _, sanctuary in maze.sanctuaries do
-				if sanctuary.captured then table.insert(sanctuaries, sanctuary.id) end
+	local function beginCountdown()
+		if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
+		player:SetAttribute("RespawnBy", workspace:GetServerTimeNow() + Config.RESPAWN_TIME)
+		task.delay(Config.RESPAWN_TIME, function()
+			if respawns[player] ~= pending or not canPlay() then return end
+			if isBot(player) then
+				local sanctuaries = {}
+				for _, sanctuary in maze.sanctuaries do
+					if sanctuary.captured then table.insert(sanctuaries, sanctuary.id) end
+				end
+				player:SetAttribute("Sanctuary", #sanctuaries > 0 and sanctuaries[math.random(#sanctuaries)] or 1)
 			end
-			player:SetAttribute("Sanctuary", #sanctuaries > 0 and sanctuaries[math.random(#sanctuaries)] or 1)
-		end
-		respawn(player, pending)
-	end)
+			respawn(player, pending)
+		end)
+	end
+	if animationTime then
+		task.delay(animationTime + Config.RESPAWN_POST_KILL_DELAY, beginCountdown)
+	else
+		beginCountdown()
+	end
 end
 
 -- A successful monster catch (including a crushing wall) uses the same counter and respawn path.
@@ -379,12 +386,13 @@ local function onCaught(player, monster, kill)
 	local character = aliveCharacter(player)
 	if not character then return false end
 	player:SetAttribute("Seized", true)
-	scheduleRespawn(player, character)
+	local captureKill = kill or (monster and monster.kill)
+	local animationTime = captureKill and math.max(captureKill.DONE, captureKill.RELEASE + 0.3) or Config.CRUSHED_LINGER
+	scheduleRespawn(player, character, animationTime)
 	teamCaptures += 1
 	status:SetAttribute("TeamCaptures", teamCaptures)
 	if not sandbox and teamCaptures >= Config.CAPTURE_LIMIT then matchOutcome = "caught" end
-	if not isBot(player) then caughtEvent:FireClient(player) end
-	playCapture(player, character, kill or (monster and monster.kill))
+	playCapture(player, character, captureKill)
 	return true
 end
 

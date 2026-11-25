@@ -40,9 +40,6 @@ local function flash(text, seconds)
 	flashText, flashUntil = text, os.clock() + (seconds or 3)
 end
 
-Net.event("Caught").OnClientEvent:Connect(function()
-	flash("Caught!", 1)
-end)
 Net.event("Notice").OnClientEvent:Connect(function(text)
 	flash(text, 3)
 end)
@@ -86,11 +83,14 @@ RunService.RenderStepped:Connect(function()
 
 	-- Messages: a recent local flash, else your own situation, else the server's message
 	local text = match:GetAttribute("Message") or ""
-	if state == States.Playing and player:GetAttribute("Respawning") then
+	if state == States.Playing then
 		local by = player:GetAttribute("RespawnBy")
-		text = by and by > now and ("Respawning in %ds"):format(math.ceil(by - now)) or "Respawning…"
+		if by and player:GetAttribute("Respawning") then
+			text = by > now and ("Respawning in %ds"):format(math.ceil(by - now)) or "Respawning…"
+		elseif os.clock() < flashUntil then
+			text = flashText
+		end
 	end
-	if state == States.Playing and os.clock() < flashUntil then text = flashText end
 	announceLabel.Text = text
 	announceLabel.Visible = text ~= ""
 

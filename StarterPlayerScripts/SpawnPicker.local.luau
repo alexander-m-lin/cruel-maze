@@ -112,6 +112,7 @@ end
 
 local function update()
 	local show = match:GetAttribute("State") == States.Playing and player:GetAttribute("Respawning") == true
+		and player:GetAttribute("RespawnBy") ~= nil
 	if show and not screen.Enabled then
 		panel.Visible = true
 		rebuild()
@@ -119,6 +120,7 @@ local function update()
 	screen.Enabled = show
 end
 player:GetAttributeChangedSignal("Respawning"):Connect(update)
+player:GetAttributeChangedSignal("RespawnBy"):Connect(update)
 match:GetAttributeChangedSignal("State"):Connect(update)
 update()
 

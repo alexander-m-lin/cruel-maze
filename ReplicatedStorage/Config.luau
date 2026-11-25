@@ -43,7 +43,8 @@ Config.RELIC_VISION_RADIUS = 30   -- once a survivor has seen a relic, your team
 
 -- Team captures and respawning
 Config.CAPTURE_LIMIT = 9
-Config.RESPAWN_TIME = 5           -- seconds from capture to respawn, including the sanctuary choice
+Config.RESPAWN_TIME = 5           -- seconds to pick a sanctuary once the countdown opens
+Config.RESPAWN_POST_KILL_DELAY = 2 -- seconds to spectate after the kill animation, before showing respawn UI
 
 -- Sanctuaries: safe blocks of cells with 2-3 exits that monsters can never enter, and where the
 -- monster side can't see survivors at all (not by sight, wards or reveals). Your team

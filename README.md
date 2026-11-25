@@ -169,8 +169,8 @@ inner walls after feared survivors, faster). The cast animations are simple stan
   the area around it stays visible to your team until it's collected. Each maze has one relic
   near the starting side, two on each flank, and six on the opposite side.
 - An AI **monster** roams the maze, and chases you when it sees or hears you. If it catches you,
-  it adds one to the survivor team's capture counter. You respawn after **5 seconds** and can
-  pick a captured sanctuary during the countdown.
+  it adds one to the survivor team's capture counter. After the kill animation and a short
+  spectator pause, you have **5 seconds** to pick a captured sanctuary before respawning.
 - **Wards** (floating purple eyes) let the monster side see 50 studs around them, in line of sight. Once your team spots
   one it stays shown; stand next to one and left-click, then stay close for 2 seconds (a bar
   fills), to destroy it (the monster side sees where). Anything that reveals you (a false relic,
