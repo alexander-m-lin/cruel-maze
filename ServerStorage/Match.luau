@@ -386,6 +386,7 @@ local function onCaught(player, monster, kill)
 	local character = aliveCharacter(player)
 	if not character then return false end
 	player:SetAttribute("Seized", true)
+	character:SetAttribute("CaptureVision", true)
 	local captureKill = kill or (monster and monster.kill)
 	local animationTime = captureKill and math.max(captureKill.DONE, captureKill.RELEASE + 0.3) or Config.CRUSHED_LINGER
 	scheduleRespawn(player, character, animationTime)

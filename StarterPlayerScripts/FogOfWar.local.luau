@@ -709,8 +709,12 @@ function revealAround(p, visibleNow)
 end
 
 -- Where a character's eyes are and which way they face (flattened onto the ground)
-local function eyesOf(character, watchingOwnCapture)
-	if character and character:GetAttribute("Respawning") and not watchingOwnCapture then return nil end
+local function sharesSight(character)
+	return character ~= nil and (not character:GetAttribute("Respawning") or character:GetAttribute("CaptureVision"))
+end
+
+local function eyesOf(character, shared)
+	if not character or (character:GetAttribute("Respawning") and not (shared and sharesSight(character))) then return nil end
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not (root and humanoid and humanoid.Health > 0) then return nil end
@@ -747,7 +751,7 @@ local function botMonsters()
 		end
 	elseif side == "survivors" then
 		for _, model in CollectionService:GetTagged("SurvivorBot") do
-			if model:GetAttribute("Respawning") then continue end
+			if not sharesSight(model) then continue end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local humanoid = model:FindFirstChildOfClass("Humanoid")
 			if root and humanoid and humanoid.Health > 0 then table.insert(list, root) end
@@ -984,10 +988,8 @@ local function updateVisibility()
 	if not ready or not (maze and maze.Parent) then return end
 	showCapturedSanctuaries()
 	showWholeMap()
-	-- Keep the local view during the kill, then switch to team sight after the body is removed.
-	-- Teammates never use the captured survivor's eyes.
-	local watchingOwnCapture = player:GetAttribute("Seized") and not player:GetAttribute("RespawnBy")
-	local eye, facing = eyesOf(player.Character, watchingOwnCapture)
+	-- The animated victim still shares sight until their body is removed.
+	local eye, facing = eyesOf(player.Character, true)
 	local merged = eye and sightFrom(eye, facing) or {}
 	local eyes = { eye }
 
@@ -996,7 +998,7 @@ local function updateVisibility()
 	local current = {}
 	for _, mate in teammates() do
 		current[mate] = true
-		local mateEye, mateFacing = eyesOf(mate.Character)
+		local mateEye, mateFacing = eyesOf(mate.Character, true)
 		if mateEye then
 			local cached = teamSight[mate]
 			if not cached or cached.maze ~= maze or now - cached.at >= TEAM_UPDATE_EVERY then
