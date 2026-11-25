@@ -1,6 +1,8 @@
 -- Fixed isometric camera that follows the player.
 -- Runs on each player's own computer (LocalScript), because the camera is client-side.
 --
+-- AIMING ON TOUCH: while the look stick aims a far ability (the "CameraAimOffset" attribute), the
+-- view leans toward the spot (edgePan below).
 -- EDGE PANNING (aiming the Minotaur's Crush): while the player's "CameraPanRange" attribute is set
 -- (on this computer, by the aim preview: HeroVisuals.Minotaur), moving the mouse to an edge of the
 -- screen pans the view that way, up to that many studs from their character, so they can look
@@ -103,7 +105,23 @@ local EDGE_SPEED = 110     -- ...at up to this many studs a second (the deeper i
 local RETURN_EASE = 6      -- how quickly the view eases back when it's let go
 local panOffset = Vector3.zero
 
+local AIM_LEAN_FREE = 30   -- (touch) an aim this close needs no lean...
+local AIM_LEAN = 0.8       -- ...past that, the view leans this much of the rest of the way toward it
+
 local function edgePan(dt)
+	-- TOUCH: aiming with the look stick (AbilityControls' "CameraAimOffset", from your character):
+	-- the view leans toward a far aim; no edge panning (there's no mouse, and a thumb near the
+	-- edge isn't asking for it)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		local aim = player:GetAttribute("CameraAimOffset")
+		local want = Vector3.zero
+		if typeof(aim) == "Vector3" and aim.Magnitude > AIM_LEAN_FREE then
+			want = aim.Unit * (aim.Magnitude - AIM_LEAN_FREE) * AIM_LEAN
+		end
+		panOffset = panOffset:Lerp(want, math.min(1, dt * RETURN_EASE))
+		if want == Vector3.zero and panOffset.Magnitude < 0.05 then panOffset = Vector3.zero end
+		return panOffset
+	end
 	local range = player:GetAttribute("CameraPanRange")
 	if typeof(range) ~= "number" then
 		panOffset = panOffset:Lerp(Vector3.zero, math.min(1, dt * RETURN_EASE))

@@ -835,15 +835,18 @@ aimSpot.Parent = nil
 local UserInputService = game:GetService("UserInputService")
 Minotaur.aim = {
 	Ultimate = {
-		update = function(_, def)
+		update = function(_, def, point)
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if not root then return end
 			local y = floorY() + 0.1
 			local at = Vector3.new(root.Position.X, y, root.Position.Z)
-			-- where he'd land: the mouse on the floor, brought within range
+			-- where he'd land: the point given (the touch look stick: AbilityControls), else the mouse
+			-- on the floor, brought within range
 			local target = at + root.CFrame.LookVector * Vector3.new(1, 0, 1) * def.range
-			if UserInputService.MouseEnabled then
+			if point then
+				target = Vector3.new(point.X, y, point.Z)
+			elseif UserInputService.MouseEnabled then
 				local m = UserInputService:GetMouseLocation()
 				local ray = workspace.CurrentCamera:ViewportPointToRay(m.X, m.Y)
 				if math.abs(ray.Direction.Y) > 1e-4 then

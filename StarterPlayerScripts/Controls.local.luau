@@ -5,8 +5,8 @@
 --
 -- FACING: with a mouse, your character always faces the point on the floor under the cursor -
 -- and since the fog's vision cone follows the way you face, the mouse aims where you look.
--- With touch or a gamepad (no mouse to aim), you face the way you're moving, as normal.
--- (Proper touch/gamepad aiming comes later, with mobile controls.)
+-- On a touch screen, the LOOK STICK at the bottom right (TouchLook) does the same while it's pushed;
+-- otherwise (and with a gamepad) you face the way you're moving, as normal.
 --
 -- SPEED: moving a different way from where you face slows you down (cone sizes and speeds are in
 -- Config; the rules themselves are in the Movement module, shared with survivor bots). The server sets your base speed (the player's "BaseSpeed" attribute, e.g. 0 during the
@@ -32,6 +32,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))   -- the speed rules (shared with bots)
+local TouchLook = require(script.Parent:WaitForChild("TouchLook"))
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -129,7 +130,9 @@ RunService:BindToRenderStep("FaceMouse", Enum.RenderPriority.Camera.Value + 2, f
 	end
 
 	local relic = collectingAt()
-	humanoid.AutoRotate = not (aimWithMouse or relic)   -- Roblox turns you toward your movement only when not aiming
+	local stick = not aimWithMouse and TouchLook.direction() or nil
+	local aiming = aimWithMouse or stick ~= nil
+	humanoid.AutoRotate = not (aiming or relic)   -- Roblox turns you toward your movement only when not aiming
 
 	if relic then
 		local flat = (relic - root.Position) * Vector3.new(1, 0, 1)
@@ -142,10 +145,12 @@ RunService:BindToRenderStep("FaceMouse", Enum.RenderPriority.Camera.Value + 2, f
 		if flat and flat.Magnitude >= 0.5 then   -- cursor right on top of you: keep the current facing
 			root.CFrame = CFrame.lookAt(root.Position, root.Position + flat)
 		end
+	elseif stick then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + stick)
 	end
 
-	-- Speed: the shared rules (Movement), with your facing coming from the mouse
-	local speed, angle = Movement.walkSpeed(player, humanoid, root, { aiming = aimWithMouse, collecting = relic ~= nil })
+	-- Speed: the shared rules (Movement), with your facing coming from the mouse or the look stick
+	local speed, angle = Movement.walkSpeed(player, humanoid, root, { aiming = aiming, collecting = relic ~= nil })
 	humanoid.WalkSpeed = speed
 	Movement.setRunBackwards(humanoid, angle > Movement.BACKWARDS_FROM)
 end)

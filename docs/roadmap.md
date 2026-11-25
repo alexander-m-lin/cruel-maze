@@ -216,6 +216,14 @@ Lets a match start with one human player and fill up as people arrive.
 - Ability buttons in an arc around it: tap to quick-cast (auto-aimed), drag to aim and release to cast, drag to a cancel zone to cancel. While aiming, you face the aim.
 - Open: after you let go, does facing stay where you looked (like PC) or snap back to your movement direction?
 
+**Touch controls, first version (2026-11-25):** built differently from the plan above, at the user's request:
+- Left thumb: Roblox's own movement stick (unchanged).
+- Right thumb: a **look stick** at the bottom right (`TouchLook`). While it's pushed you face that way, with the same speed rule as the mouse. When you let go, you face the way you move again (the open question above, answered for now).
+- The ability buttons are round and fan out down and to the left of the stick (210°, 165° and 120° from its right; the minimap is in the top-right corner). A tap uses the ability the way you face.
+- **Aimed abilities** (Flash Grenade, Crush: `targeted` with an aim preview): a tap arms the ability (white edge, preview shown). The look stick places the target: its direction, and how far it's pushed for the distance. Letting go of the stick casts it; letting go in the middle calls it off; tapping the button again casts at the current aim. The camera leans toward an aim more than 30 studs away. Breach and Detonation aim the way you face.
+- **Auto-catch:** on a touch screen, a monster's auto-targeted Primary (Devour, Tear Asunder) goes off by itself once the target ring is up (`FearMarks`; one try per 0.5 s; the server checks as usual). PC still clicks. Note that Devour's feared lock-on (40 studs) also fires at once, so a feared survivor gets no "will he commit?" moment from a phone player.
+- Tested in the Device Simulator (Galaxy A06) with emulated touch, not yet on a real phone.
+
 #### Visual polish candidates from the November 24 Studio playtest
 
 The live review covered the lobby and all three match roles. The clearest cues at playing distance were the sanctuary’s teal floor, the relic’s pool of gold light and the Minotaur’s horns and shoulders. Build on those cues.

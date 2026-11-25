@@ -7,10 +7,17 @@
 -- the floor under the mouse (without a mouse: straight ahead at its full range). The server checks and carries it out (Abilities); the bar
 -- shows each one's key, name and cooldown (the "AbilityReady<Slot>" attributes it publishes).
 --
--- HOLD TO AIM: if the hero's HeroVisuals module has an `aim[slot]` (e.g. Fear Eater's Devour), the
--- key shows a preview while held (aim.update(player, def), every frame) and the ability goes off
--- when it's let go (aim.hide() then). Others go off as the key goes down. (The on-screen buttons
--- always go off at once.)
+-- HOLD TO AIM: if the hero's HeroVisuals module has an `aim[slot]` (e.g. the Minotaur's Crush), the
+-- key shows a preview while held (aim.update(player, def, point), every frame) and the ability goes
+-- off when it's let go (aim.hide() then). Others go off as the key goes down.
+--
+-- ON A TOUCH SCREEN the buttons sit in an arc round the look stick (TouchLook) at the bottom right:
+-- Primary to its lower left, Secondary to its left, Ultimate up-left. A tap uses the ability, aimed the way you
+-- face (the stick turns you). A targeted ability with an aim preview (Flash Grenade, Crush) is ARMED
+-- by a tap instead: its preview shows, the look stick places the target (its direction, and how far
+-- it's pushed for the distance), and letting go of the stick casts it there. Letting go in the
+-- stick's middle calls it off; tapping the armed button again casts it at the current aim.
+-- A monster's Primary (an auto-targeted catch) goes off by itself on a touch screen (FearMarks).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -21,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
+local TouchLook = require(script.Parent:WaitForChild("TouchLook"))
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -89,12 +97,16 @@ local function mouseOnFloor(surface)
 	return t > 0 and ray.Origin + ray.Direction * t or nil
 end
 
-local function use(slot, fromButton)
+local function use(slot, fromButton, aimedPoint, aimedDirection)
 	local hero = myHero()
 	if not (hero and hero.abilities[slot]) or hero.abilities[slot].soon then return end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	local def = hero.abilities[slot]
+	if aimedPoint then         -- (aimed with the look stick)
+		useEvent:FireServer(slot, aimedDirection or root.CFrame.LookVector, aimedPoint)
+		return
+	end
 	local point = nil
 	if def.targeted then
 		if def.surfaceTarget then
@@ -132,6 +144,17 @@ layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, 8)
 layout.Parent = slots
+
+-- On a touch screen the buttons move into an arc round the look stick (same screen space: neither
+-- gui ignores the top bar's inset)
+local arc = Instance.new("Frame")
+arc.Name = "TouchArc"
+arc.Size = UDim2.fromScale(1, 1)
+arc.BackgroundTransparency = 1
+arc.Parent = gui
+-- degrees round the stick, from its right, anticlockwise: a fan down and to its left, clear of the
+-- minimap in the top-right corner
+local ARC_ANGLES = { Primary = 210, Secondary = 165, Ultimate = 120 }
 
 local message = Instance.new("TextLabel")
 message.AnchorPoint = Vector2.new(0.5, 1)
@@ -188,6 +211,61 @@ local function clearAim(slot)
 	return held
 end
 
+local tapped
+-- TOUCH: an ability armed for aiming with the look stick (see the top): { slot, def, aimer, point, direction }
+local armed = nil
+local function disarm()
+	if armed then armed.aimer.hide() end
+	armed = nil
+	player:SetAttribute("CameraAimOffset", nil)
+end
+
+-- Where the look stick aims an armed ability: the way it's pushed, as far as it's pushed (or the
+-- last place it aimed, or straight ahead at full range)
+local function armedPoint(root)
+	local direction, strength = TouchLook.push()
+	if direction then
+		local range = armed.def.range or 0
+		armed.direction = direction
+		armed.point = root.Position + direction * range * math.max(0.12, strength)
+	end
+	if not armed.point then
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		armed.direction = look.Magnitude > 0.01 and look.Unit or Vector3.zAxis
+		armed.point = root.Position + armed.direction * (armed.def.range or 0)
+	end
+	return armed.point
+end
+
+local function castArmed()
+	local a = armed
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local point = a and root and armedPoint(root)
+	disarm()
+	if a and point then use(a.slot, true, point, a.direction) end
+end
+
+-- A button tapped (or clicked)
+tapped = function(slot)
+	local hero = myHero()
+	local def = hero and hero.abilities[slot]
+	local aimer = def and def.targeted and TouchLook.active() and aimerFor(hero, slot)
+	if not aimer then
+		disarm()
+		use(slot, true)
+	elseif armed and armed.slot == slot then
+		castArmed()
+	else
+		disarm()
+		armed = { slot = slot, def = def, aimer = aimer }
+	end
+end
+
+TouchLook.Released:Connect(function(direction)
+	if not armed then return end
+	if direction then castArmed() else disarm() end
+end)
+
 local buttons = {}
 for index, slot in Heroes.SLOTS do
 	local b = Instance.new("TextButton")
@@ -229,23 +307,15 @@ for index, slot in Heroes.SLOTS do
 	caption.TextWrapped = true
 	caption.ZIndex = 3
 	caption.Parent = b
-	b.Activated:Connect(function() use(slot, true) end)
-	b.InputBegan:Connect(function(input)
-		if input.UserInputType ~= Enum.UserInputType.Touch then return end
-		local hero = myHero()
-		local def = hero and hero.abilities[slot]
-		local aimer = def and def.facingOnButton and aimerFor(hero, slot)
-		if aimer then
-			clearAim(slot)
-			aiming[slot] = { aimer = aimer, def = def, touch = input }
-		end
-	end)
-	b.InputEnded:Connect(function(input)
-		local held = aiming[slot]
-		if held and held.touch == input then clearAim(slot) end
-	end)
+	b.Activated:Connect(function() tapped(slot) end)
+	local corner = b:FindFirstChildOfClass("UICorner")
+	local shadeCorner = shade:FindFirstChildOfClass("UICorner")
+	local textLimit = Instance.new("UITextSizeConstraint")
+	textLimit.MaxTextSize = 14
+	textLimit.MinTextSize = 7
+	textLimit.Parent = caption
 	buttons[slot] = { button = b, caption = caption, shade = shade, stroke = stroke, shortcut = shortcut(slot),
-		thickness = stroke.Thickness, readyAt = nil }
+		thickness = stroke.Thickness, readyAt = nil, corner = corner, shadeCorner = shadeCorner }
 end
 
 local function refreshShortcuts()
@@ -254,10 +324,46 @@ end
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshShortcuts)
 player:GetAttributeChangedSignal("Role"):Connect(refreshShortcuts)
 
+-- The bar along the bottom (mouse, gamepad) or the arc round the look stick (touch)
+local touchLayout = nil
+local function layOut(touch)
+	if touch == touchLayout then return end
+	touchLayout = touch
+	local L = TouchLook.LAYOUT
+	for slot, b in buttons do
+		local button = b.button
+		if touch then
+			local a = math.rad(ARC_ANGLES[slot])
+			button.AnchorPoint = Vector2.new(0.5, 0.5)
+			button.Position = UDim2.new(1, -(L.center.X - math.cos(a) * L.buttonRing), 1, -(L.center.Y + math.sin(a) * L.buttonRing))
+			button.Size = UDim2.fromOffset(L.buttonSize, L.buttonSize)
+			b.corner.CornerRadius, b.shadeCorner.CornerRadius = UDim.new(0.5, 0), UDim.new(0.5, 0)
+			b.caption.TextScaled = true
+			b.caption.Size = UDim2.new(1, -6, 1, -14)
+			b.caption.Position = UDim2.fromOffset(3, 7)
+			button.Parent = arc
+		else
+			button.AnchorPoint = Vector2.zero
+			button.Position = UDim2.new()
+			button.Size = UDim2.new(1 / 3, -16 / 3, 1, 0)
+			b.corner.CornerRadius, b.shadeCorner.CornerRadius = UDim.new(0, 8), UDim.new(0, 8)
+			b.caption.TextScaled = false
+			b.caption.Size = UDim2.new(1, -4, 1, 0)
+			b.caption.Position = UDim2.fromOffset(2, 0)
+			button.Parent = slots
+		end
+	end
+end
+
 RunService.RenderStepped:Connect(function()
 	local hero = myHero()
 	gui.Enabled = hero ~= nil
-	if not hero then return end
+	if not hero then
+		disarm()
+		return
+	end
+	layOut(TouchLook.active())
+	if armed and not TouchLook.active() then disarm() end
 	if os.clock() > messageUntil then message.Text = "" end
 	local now = workspace:GetServerTimeNow()
 	local nightmareLeft = (player:GetAttribute("NightmareUntil") or 0) - now
@@ -283,6 +389,14 @@ RunService.RenderStepped:Connect(function()
 		b.caption.Text = ("%s%s%s"):format(b.shortcut, label, detail)
 		b.shade.Size = UDim2.fromScale(1, math.clamp(left / def.cooldown, 0, 1))
 		-- the gold edge is dim while it recharges, and swells once as it comes back
+		if armed and armed.slot == slot and (left > 0 or armed.def ~= def) then disarm() end
+		if armed and armed.slot == slot then           -- armed: a bright white edge
+			b.stroke.Transparency, b.stroke.Thickness = 0, b.thickness + 2
+			b.stroke.Color = Color3.new(1, 1, 1)
+			b.caption.TextTransparency = 0
+			continue
+		end
+		b.stroke.Color = GOLD
 		if left > 0 then
 			b.readyAt = nil
 			b.stroke.Transparency, b.stroke.Thickness = 0.65, b.thickness
@@ -332,6 +446,15 @@ end)
 -- previews follow you while their keys are held (and go away if the match ends meanwhile)
 RunService.RenderStepped:Connect(function()
 	local hero = myHero()
+	if armed then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local point = armedPoint(root)
+			armed.aimer.update(player, armed.def, point)
+			-- the camera leans toward a far aim (IsometricCamera), so the spot stays on screen
+			player:SetAttribute("CameraAimOffset", (point - root.Position) * Vector3.new(1, 0, 1))
+		end
+	end
 	for slot, held in aiming do
 		if hero and hero.abilities[slot] == held.def then
 			local point

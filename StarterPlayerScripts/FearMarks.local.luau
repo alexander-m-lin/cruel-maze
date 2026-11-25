@@ -13,6 +13,10 @@
 --                  feared or safe (the server clears "DreadUntil"). Shown like the feared mark.
 --   CATCH TARGET - a floor ring and LMB icon on a visible survivor in reach of the monster's
 --                  primary attack. Red marks a feared survivor targeted by Devour.
+--   AUTO-CATCH   - on a touch screen, a monster's auto-targeted Primary (Devour, Tear Asunder) goes
+--                  off by itself as soon as it has a catch target (the same one the ring marks), so
+--                  the right thumb is free for the look stick and Q/E. The server still checks it
+--                  all (AutoCatch), and the target still gets the windup's warning.
 --   DEVOUR WARNING - the survivor Devour is coming for ("DevourTargetAt" on you, server time):
 --                  a red flash round the screen edges and a snarl for the windup, time to run.
 
@@ -29,6 +33,11 @@ local MouseIcon = require(script.Parent:WaitForChild("MouseIcon"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local CollectionService = game:GetService("CollectionService")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+local Net = require(ReplicatedStorage:WaitForChild("Net"))
+local useAbility = Net.event("UseAbility")
+local AUTO_CATCH_EVERY = 0.5   -- seconds at least between auto-catch tries (while the server answers)
+local autoCatchAt = 0
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -397,6 +406,15 @@ local function updateTarget()
 	if prompt.Enabled then
 		lit.BackgroundColor3 = color
 		prompt.Adornee = target.Parent:FindFirstChild("Head") or target
+	end
+	-- AUTO-CATCH (touch): go for them now, the way he faces (as a tap would)
+	local hero = Heroes.get(player:GetAttribute("Hero"))
+	local def = hero and hero.abilities.Primary
+	if prompt.Enabled and def and def.autoTarget and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		and os.clock() >= autoCatchAt then
+		autoCatchAt = os.clock() + AUTO_CATCH_EVERY
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then useAbility:FireServer("Primary", root.CFrame.LookVector) end
 	end
 end
 
