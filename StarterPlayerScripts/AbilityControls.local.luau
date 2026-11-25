@@ -56,6 +56,8 @@ local function myHero()
 	local role = player:GetAttribute("Role")
 	if role ~= Config.Roles.Survivor and role ~= Config.Roles.Monster then return nil end
 	if match:GetAttribute("State") ~= Config.States.Playing then return nil end
+	-- (caught: from the capture until you're back, there's nothing to cast, so the bar steps aside)
+	if player:GetAttribute("Seized") or player:GetAttribute("Respawning") then return nil end
 	return Heroes.get(player:GetAttribute("Hero"))
 end
 
@@ -242,7 +244,8 @@ for index, slot in Heroes.SLOTS do
 		local held = aiming[slot]
 		if held and held.touch == input then clearAim(slot) end
 	end)
-	buttons[slot] = { button = b, caption = caption, shade = shade, shortcut = shortcut(slot) }
+	buttons[slot] = { button = b, caption = caption, shade = shade, stroke = stroke, shortcut = shortcut(slot),
+		thickness = stroke.Thickness, readyAt = nil }
 end
 
 local function refreshShortcuts()
@@ -279,6 +282,17 @@ RunService.RenderStepped:Connect(function()
 			or left > 0 and ("\n%ds"):format(math.ceil(left)) or ""
 		b.caption.Text = ("%s%s%s"):format(b.shortcut, label, detail)
 		b.shade.Size = UDim2.fromScale(1, math.clamp(left / def.cooldown, 0, 1))
+		-- the gold edge is dim while it recharges, and swells once as it comes back
+		if left > 0 then
+			b.readyAt = nil
+			b.stroke.Transparency, b.stroke.Thickness = 0.65, b.thickness
+			b.caption.TextTransparency = 0.25
+		else
+			b.readyAt = b.readyAt or os.clock()
+			local pop = math.max(0, 1 - (os.clock() - b.readyAt) / 0.4)
+			b.stroke.Transparency, b.stroke.Thickness = 0, b.thickness + 2 * pop
+			b.caption.TextTransparency = 0
+		end
 	end
 end)
 

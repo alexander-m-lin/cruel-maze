@@ -385,6 +385,8 @@ local function floorRing(at, size, transparency)
 	return ring
 end
 
+local FLOURISH_EDGE_SEGMENTS = 48
+
 local function flourish(character)
 	if not visible(character) then return end
 	local who = Players:GetPlayerFromCharacter(character) or character   -- (a bot keeps its attributes on its body)
@@ -394,9 +396,17 @@ local function flourish(character)
 	local def = RAIDER.Ultimate
 	sound("WhipSpin", root.Position)
 	-- the hand circles over her head and the whip swings wide from it, a little behind (like a
-	-- lasso), faster and faster; a faint disc shows the reach until the stun goes out, as the spin ends
+	-- lasso), faster and faster; a faint disc with a bright edge shows the reach until the stun goes
+	-- out, as the spin ends (the same look as the other area warnings: Crush, EMP)
 	w.followTip = false
-	local warning = floorRing(root.Position, def.range * 2, 0.82)
+	local warning = floorRing(root.Position, def.range * 2, 0.9)
+	local edge = {}
+	for i = 1, FLOURISH_EDGE_SEGMENTS do
+		local seg = anchoredPart("FlourishEdge",
+			Vector3.new(2 * math.pi * def.range / FLOURISH_EDGE_SEGMENTS + 0.1, 0.12, 0.5))
+		seg.Color, seg.Material = GOLD, Enum.Material.Neon
+		edge[i] = seg
+	end
 	local t0 = os.clock()
 	local angle = 0
 	while root.Parent and w.tip.Parent do
@@ -424,10 +434,19 @@ local function flourish(character)
 		w.tip.Position = overhead + Vector3.new(math.cos(lag) * reach, 1.2 + math.sin(angle * 2) * 0.3, math.sin(lag) * reach)
 		w.setCurve(2.5, math.sin(angle * 3) * 0.8)        -- drooping, with a little wave
 		warning.Position = Vector3.new(root.Position.X, warning.Position.Y, root.Position.Z)
-		-- the disc brightens as the stun nears
-		warning.Transparency = 0.8 - 0.25 * k - 0.1 * math.abs(math.sin(os.clock() * (10 + 10 * k)))
+		-- the edge sharpens and the disc brightens a little as the stun nears
+		local pulse = math.abs(math.sin(os.clock() * (10 + 10 * k)))
+		warning.Transparency = 0.9 - 0.12 * k - 0.05 * pulse
+		local center = Vector3.new(root.Position.X, warning.Position.Y + 0.03, root.Position.Z)
+		for i, seg in edge do
+			local a = 2 * math.pi * (i - 0.5) / FLOURISH_EDGE_SEGMENTS
+			local point = center + Vector3.new(math.cos(a), 0, math.sin(a)) * def.range
+			seg.CFrame = CFrame.lookAt(point, center)
+			seg.Transparency = 0.45 - 0.35 * k - 0.1 * pulse
+		end
 	end
 	if warning.Parent then warning:Destroy() end
+	for _, seg in edge do seg:Destroy() end
 	w.cleanup()
 end
 

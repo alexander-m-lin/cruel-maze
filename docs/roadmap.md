@@ -230,6 +230,27 @@ The live review covered the lobby and all three match roles. The clearest cues a
 | Next | Hero silhouettes and animation | Fear Eater’s pale hands and the Minotaur’s horns read across a corridor. Test the Raider hat, Hacker visor and Demolitionist pack at the same distance on varied avatars, while turning and casting. Adjust accessory silhouette or pose where players have to read a nameplate to identify the kit. |
 | Next | Ability and hazard effects | Raider’s Flourish covers a large area with yellow fill. Trial a lighter interior and a stronger outer edge. Compare it beside the Hacker’s EMP, a crusher windup and the Minotaur’s landing warning. With sound muted and particles reduced, a spectator should still be able to point to the danger boundary and the moment to move. |
 
+#### Visual polish pass (2026-11-25)
+
+Reviewed the lobby, all three roles, the results screen, capture and the hero effects, on a PC viewport and the Device Simulator's Samsung Galaxy A06 (800 x 360, the smallest phone in its list).
+
+**Applied:**
+- **Match HUD:** on the phone, the timer and score panels sat over the middle third of the view, just above the character. They're now one compact row (timer | relics · captures). The message under it is a pill sized to its text. The whole HUD scales down on short screens (`viewport height / 640`, 0.72 to 1).
+- **Results:** the row says **Victory** (gold) or **Defeat** (red) for your side; the Maze Master counts as a monster. The result message is green or red to match. Relic and sanctuary notices are green for survivors and red for the monster side, and the respawn countdown is neutral. Before, every message was green, including "the monsters win" shown to survivors.
+- **Flourish:** now uses the same look as Crush and EMP, a bright segmented gold edge at the stun range over a fainter disc (transparency 0.9, down to about 0.75 at the end). Before, it was a solid disc that got as opaque as 0.45.
+- **Ability bar:** a recharging button's gold edge and caption dim. When the ability is ready again, the edge swells once.
+- **Ability bar while caught:** hidden from capture (`Seized`) until you respawn.
+- **Phones:** `StarterGui.ScreenOrientation` is `LandscapeSensor` (was `Sensor`, which allowed portrait). The HUD and the planned two-thumb controls are landscape-only.
+
+**For discussion:**
+- **Monster cards in the lobby** have no icons. Each survivor card has a drawn icon (hat, visor, dynamite); the monster cards show text with a subtitle. Fear Eater's pale claw and the Minotaur's horns would match the survivor style. Blind selection isn't affected, because the lobby only shows your own pick.
+- **Where the ability bar sits on touch:** it's centred at the bottom (2026-11-24). The touch plan above puts the abilities in an arc around the right thumb. On the A06 the centred bar takes the bottom quarter of the screen, between the thumbs.
+- **Ability bar styling by role:** survivors and monsters both get the brown and gold bar. The Maze Master's tool buttons are purple, with no edge and a different size. Options: one shared style with a role accent (gold, red, purple), or keep the role styles distinct.
+- **Ability icons:** the buttons are text only. On touch the key hints are hidden, so a button shows just a name, and long names wrap to three lines ("Devastating Charge"). Icons would scan faster, but they mean art work: 12 kits' worth.
+- **Living Nightmare pointers** are the loudest thing on screen: solid red wedges, 12 x 8 studs, above the walls (`FearMarks`, 0.1 transparency). They do their job. An outlined or half-transparent arrow would keep the direction and cover less of the maze.
+- **Fog parts:** a sandbox match had about 26,900 parts under FogOfWar again. This is still the biggest mobile risk (see the first row above).
+- **Lobby on a 360-point-tall phone:** the role rows scroll under the pinned Start button, but nothing shows there's more below. A fade or a scrollbar would hint at it.
+
 ### [ ] 7. Progression and monetization
 - Saved player profiles, unlocks and premium characters
 - Skins, game passes and Robux products
