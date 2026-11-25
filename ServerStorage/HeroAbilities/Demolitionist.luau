@@ -158,21 +158,21 @@ local function hold(user, duration)
 	user:SetAttribute("CastingUntil", workspace:GetServerTimeNow() + duration)
 end
 
-local function openWall(ctx, match, wall, user)
-	local opened, at, size = MazeBreach.open(match, wall)
+local function openWall(ctx, match, wall, user, allowDoor)
+	local opened, at, size = MazeBreach.open(match, wall, allowDoor)
 	if opened then ctx.fx:FireAllClients("BreachBurst", user.UserId, at, size) end
 	return opened
 end
 
 function handlers.Breach(ctx, cast)
 	local match, def = ctx.match, cast.def
-	local wall, at = MazeBreach.aim(ctx, cast, def.range)
-	if not wall then return false, "Aim at an adjacent interior wall" end
+	local wall, at = MazeBreach.aim(ctx, cast, def.range, true)
+	if not wall then return false, "Aim at an adjacent interior wall or shut door" end
 	hold(cast.user, def.windup)
 	ctx.fx:FireAllClients("DemolitionPlant", cast.user.UserId, at, def.windup)
 	task.delay(def.windup, function()
-		if canFinish(ctx, match, cast) and MazeBreach.aim(ctx, cast, def.range) == wall then
-			openWall(ctx, match, wall, cast.user)
+		if canFinish(ctx, match, cast) and MazeBreach.aim(ctx, cast, def.range, true) == wall then
+			openWall(ctx, match, wall, cast.user, true)
 		end
 	end)
 	return true

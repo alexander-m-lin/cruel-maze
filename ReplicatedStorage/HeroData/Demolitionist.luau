@@ -4,7 +4,7 @@ return {
 	role = "Survivor",
 	abilities = {
 		Primary = {
-			id = "FlashGrenade", name = "Flash Grenade", cooldown = 12,
+			id = "FlashGrenade", name = "Flash Grenade", cooldown = 6,
 			targeted = true, facingOnButton = true, range = 26,
 			fuse = 1.5, stunRadius = 18, stun = 0.5,
 			revealRadius = 45, revealDuration = 2,

@@ -144,6 +144,21 @@ local function setPassable(self, door, passable)
 	self:mazeChanged()
 end
 
+function Doors:closedDoor(part)
+	local door = self.list[part:GetAttribute("Id")]
+	if door and door.part == part and door.state == "closed" and part.CanCollide then return door end
+end
+
+function Doors:breach(part)
+	local door = self:closedDoor(part)
+	if not door then return false end
+	self.list[door.id] = nil
+	table.remove(self.maze.doors, table.find(self.maze.doors, door))
+	setPassable(self, door, true)
+	part:Destroy()
+	return true
+end
+
 -- Anyone standing in a door that's rising gets moved out to the nearer side.
 -- `across` measures distance from the door's centre line, along the way through it.
 local function nudge(self, door)

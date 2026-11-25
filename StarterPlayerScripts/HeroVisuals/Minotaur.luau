@@ -579,11 +579,10 @@ local function chargeEffects(model, mt)
 	local ended = chargeAt and chargeEnd and chargeEnd >= chargeAt
 	local running = chargeAt and go and go >= chargeAt and not ended
 	local winding = chargeAt and not ended and not running and now - chargeAt < (model:GetAttribute("ChargeWindup") or 1) + 0.5
-	local seen = model:GetAttribute("FogState") ~= "hidden" or onMonsterSide()
 
 	-- THE LANE (the windup): from him along his path to where it ends, a charge's width across
 	local dir, to = model:GetAttribute("ChargeDir"), model:GetAttribute("ChargeTo")
-	if winding and seen and typeof(dir) == "Vector3" and typeof(to) == "Vector3" then
+	if winding and typeof(dir) == "Vector3" and typeof(to) == "Vector3" then
 		if not mt.lane then
 			mt.lane = {
 				fill = part("ChargeLane", nil, RED, 0.75),
@@ -594,8 +593,9 @@ local function chargeEffects(model, mt)
 		end
 		local y = floorY() + 0.12
 		local from = model:GetPivot().Position
-		local a = Vector3.new(from.X, y, from.Z)
-		local b = Vector3.new(to.X, y, to.Z) + dir * CHARGE.bodyRadius
+		local lift = aboveFog(y)
+		local a = Vector3.new(from.X, y, from.Z) + lift
+		local b = Vector3.new(to.X, y, to.Z) + dir * CHARGE.bodyRadius + lift
 		if (b - a):Dot(dir) < 1 then b = a + dir end
 		local side = Vector3.new(-dir.Z, 0, dir.X) * CHARGE.halfWidth
 		local k = math.clamp((now - chargeAt) / (model:GetAttribute("ChargeWindup") or 1), 0, 1)

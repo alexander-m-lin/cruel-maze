@@ -352,6 +352,15 @@ local function buildFog(newMaze)
 		end
 	end
 	wallRemoved = maze.ChildRemoved:Connect(function(part)
+		local door = FogState.doors[part]
+		if door then
+			FogState.doors[part] = nil
+			doorVersion += 1
+			for _, tile in door.tiles do
+				table.remove(tile.doorRefs, table.find(tile.doorRefs, door))
+				refreshWallTile(tile)
+			end
+		end
 		local covered = wallTiles[part]
 		if not covered then return end
 		wallTiles[part] = nil
