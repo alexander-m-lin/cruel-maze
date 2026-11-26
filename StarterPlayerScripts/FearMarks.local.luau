@@ -4,15 +4,15 @@
 --                  decides: a survivor hidden from you shows no mark). Survivors see it on
 --                  themselves and their teammates too.
 --   NIGHTMARE POINTERS - for a Fear Eater player: while Living Nightmare is ready, nearly ready
---                  (ARROW_LEAD seconds or less), or running, a wide red triangle round him points
+--                  (ARROW_LEAD seconds or less), or running, a red claw arrow round him points
 --                  straight at each feared survivor, wherever they are (off screen too). They
 --                  float just above the walls, so walls and fog never hide them.
---   DREAD RING  - every survivor under dread ("DreadUntil", players and bots) has a ring at their
---                  feet that starts full and wears away clockwise round the circle, from its
+--   DREAD RING  - every survivor under dread ("DreadUntil", players and bots) has a ring of thorns at
+--                  their feet that starts full and wears away clockwise round the circle, from its
 --                  bottom point on the screen, as the dread runs out (Instill Fear's dreadTime). Gone the moment they're
 --                  feared or safe (the server clears "DreadUntil"). Shown like the feared mark.
---   CATCH TARGET - a floor ring and LMB icon on a visible survivor in reach of the monster's
---                  primary attack. Red marks a feared survivor targeted by Devour.
+--   CATCH TARGET - a turning target on the floor and LMB icon on a visible survivor in reach of the monster's
+--                  primary attack. Red, with claw marks, marks a feared survivor targeted by Devour.
 --   AUTO-CATCH   - on a touch screen (or with the ability bar's AUTO switch on: the "AutoCatch"
 --                  attribute), a monster's auto-targeted Primary (Devour, Tear Asunder) goes
 --                  off by itself as soon as it has a catch target (the same one the ring marks), so
@@ -31,6 +31,7 @@ local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local DevourAim = require(ReplicatedStorage:WaitForChild("DevourAim"))
 local Protection = require(ReplicatedStorage:WaitForChild("Protection"))
 local MouseIcon = require(script.Parent:WaitForChild("MouseIcon"))
+local FxKit = require(script.Parent:WaitForChild("FxKit"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local CollectionService = game:GetService("CollectionService")
 local SoundService = game:GetService("SoundService")
@@ -123,29 +124,54 @@ local function updateMarks(feared)
 end
 
 ---------------------------------------------------------------- dread ring
-local DREAD_SEGMENTS = 40
-local DREAD_RADIUS = 3            -- studs
+local DREAD_RADIUS = 3            -- studs (to the ring's band; its thorns reach a stud further)
 local DREAD_COLOR = Color3.fromRGB(230, 30, 40)    -- (the same red as the feared mark)
 local DREAD_TIME = Heroes.list.FearEater.abilities.Secondary.dreadTime
+local DREAD_BAND = 0.74           -- (the thorn ring picture's band sits at this fraction of its half-width)
 
-local dreadRings = {}   -- [character] = { model, segments = { part, ... } }
+local dreadRings = {}   -- [character] = { model, part, left, right }
 
+-- A ring of thorns on the floor that wears away round the circle: the picture on a SurfaceGui, in two
+-- halves, each clipped to its side and masked by a hard-edged gradient turned to show the part of
+-- that half still left. Turning the gradient sweeps the edge round. (The sweep starts from the
+-- GUI's top; turning the part puts that where it's wanted.)
 local function makeDreadRing()
 	local model = Instance.new("Model")
 	model.Name = "DreadRing"
-	local segments = {}
-	local length = 2 * math.pi * DREAD_RADIUS / DREAD_SEGMENTS + 0.05
-	for i = 1, DREAD_SEGMENTS do
-		local p = Instance.new("Part")
-		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		p.Material = Enum.Material.Neon
-		p.Color = DREAD_COLOR
-		p.Transparency = 0.15
-		p.Size = Vector3.new(length, 0.1, 0.35)
-		p.Parent = model
-		segments[i] = p
+	local part = FxKit.flat("DreadRing", "thorn_ring", model)
+	part:FindFirstChildOfClass("Decal"):Destroy()
+	local size = 2 * DREAD_RADIUS / DREAD_BAND
+	part.Size = Vector3.new(size, 0.05, size)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(256, 256)
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.Parent = part
+	local masks = {}
+	for i, side in { "left", "right" } do
+		local clip = Instance.new("Frame")
+		clip.BackgroundTransparency = 1
+		clip.ClipsDescendants = true
+		clip.Size = UDim2.fromScale(0.5, 1)
+		clip.Position = UDim2.fromScale((i - 1) * 0.5, 0)
+		clip.Parent = gui
+		local image = Instance.new("ImageLabel")
+		image.BackgroundTransparency = 1
+		image.Image = FxKit.IMAGES.thorn_ring
+		image.ImageColor3 = DREAD_COLOR
+		image.Size = UDim2.fromScale(2, 1)
+		image.Position = UDim2.fromScale(-(i - 1), 0)
+		image.Parent = clip
+		local mask = Instance.new("UIGradient")
+		mask.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(0.501, 1), NumberSequenceKeypoint.new(1, 1) })
+		mask.Parent = image
+		masks[side] = mask
 	end
-	return { model = model, segments = segments }
+	return { model = model, part = part, left = masks.left, right = masks.right }
 end
 
 -- survivors under dread right now: [character] = seconds left
@@ -183,23 +209,18 @@ local function updateDreadRings()
 			ring = makeDreadRing()
 			dreadRings[character] = ring
 		end
-		-- segment i sits (i - 0.5)/N of the way clockwise (on the screen) round the circle from its
-		-- bottom point; the ones nearest the start of that sweep go first
+		-- what's left runs clockwise (on the screen) from (1 - remaining) of the way round from the
+		-- circle's bottom point back to it: the start of that sweep wears away first. The sweep
+		-- starts at the GUI's top, which on a top face is the part's -X: the part is turned so that
+		-- points where it starts.
 		local remaining = math.clamp(left / DREAD_TIME, 0, 1)
 		local center = Vector3.new(root.Position.X, floorY + 0.12, root.Position.Z)
-		for i, part in ring.segments do
-			local t = (i - 0.5) / DREAD_SEGMENTS
-			if t < 1 - remaining then
-				part.Transparency = 1
-			else
-				local angle = t * 2 * math.pi
-				local dir = down * math.cos(angle) - right * math.sin(angle)
-				local at = center + dir * DREAD_RADIUS
-				local tangent = Vector3.new(-dir.Z, 0, dir.X)
-				part.CFrame = CFrame.lookAt(at, at + tangent) * CFrame.Angles(0, math.pi / 2, 0)
-				part.Transparency = 0.15
-			end
-		end
+		local angle = (1 - remaining) * 2 * math.pi
+		local start = down * math.cos(angle) - right * math.sin(angle)
+		ring.part.CFrame = CFrame.lookAt(center, center + start) * CFrame.Angles(0, -math.pi / 2, 0)
+		local sweep = remaining * 360
+		ring.right.Rotation = math.clamp(sweep, 0, 180)
+		ring.left.Rotation = math.clamp(sweep, 180, 360)
 		ring.model.Parent = workspace.CurrentCamera
 	end
 	for character, ring in dreadRings do
@@ -215,34 +236,18 @@ end
 -- just above the walls (and the fog, which reaches a stud above them), so nothing hides them.
 local ARROW_LEAD = 2          -- seconds before Living Nightmare is ready that the pointers appear
 local POINTER_START = 7       -- studs from his middle to a pointer's base (clear of his body)
-local POINTER_LENGTH = 8      -- base to tip
-local POINTER_HALF_WIDTH = 6  -- (the base is twice this wide)
+local POINTER_LENGTH = 10     -- base to tip
+local POINTER_WIDTH = 11      -- across the base
 local POINTER_ABOVE = 1.3     -- studs above the top of the walls
-local THICK = 0.2
 
+-- each pointer: three claw slashes sweeping to a point over a faint arrowhead (Fear Eater's mark)
 local arrows = Instance.new("Model")
 arrows.Name = "NightmarePointers"
-local function wedge()
-	local p = Instance.new("WedgePart")
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Material = Enum.Material.Neon
-	p.Color = RED
-	p.Transparency = 0.1
-	p.Parent = arrows
+local pointers = {}   -- reused
+local function pointerPart()
+	local p = FxKit.flat("NightmarePointer", "claw_arrow", arrows)
+	FxKit.tint(p, RED, 2, 0)
 	return p
-end
-local pointers = {}   -- reused: { left, right } wedges each
-
--- A flat right triangle: its right angle at `corner`, one leg `along` (unit) for `length` studs,
--- the other `side` (unit, flat, perpendicular) for `width` studs. A WedgePart's right angle is at
--- its bottom back edge: local +Y runs up the back to the top, local -Z along the bottom to the
--- front; local X is its thickness (here: up).
-local function placeHalf(part, corner, along, side, length, width)
-	part.Size = Vector3.new(THICK, length, width)
-	local center = corner + along * (length / 2) + side * (width / 2)
-	local localZ = -side
-	local localX = along:Cross(localZ)
-	part.CFrame = CFrame.fromMatrix(center, localX, along, localZ)
 end
 
 local function nightmareSoon()
@@ -271,32 +276,30 @@ local function updateArrow(feared)
 			used += 1
 			local pointer = pointers[used]
 			if not pointer then
-				pointer = { wedge(), wedge() }
+				pointer = pointerPart()
 				pointers[used] = pointer
 			end
 			local f = to.Unit
-			local s = f:Cross(Vector3.yAxis)
-			local corner = base + f * (POINTER_START + bob)
-			placeHalf(pointer[1], corner, f, s, POINTER_LENGTH, POINTER_HALF_WIDTH)
-			placeHalf(pointer[2], corner, f, -s, POINTER_LENGTH, POINTER_HALF_WIDTH)
-			pointer[1].Parent, pointer[2].Parent = arrows, arrows
+			-- (the picture's tip is at its right: the part's +X, turned to point along f)
+			FxKit.place(pointer, base + f * (POINTER_START + bob + POINTER_LENGTH / 2), nil,
+				Vector2.new(POINTER_LENGTH, POINTER_WIDTH), math.atan2(-f.Z, f.X))
+			pointer.Parent = arrows
 		end
 	end
 	for n = used + 1, #pointers do                  -- spare ones put away
-		pointers[n][1].Parent, pointers[n][2].Parent = nil, nil
+		pointers[n].Parent = nil
 	end
 	arrows.Parent = used > 0 and workspace.CurrentCamera or nil
 end
 
 ---------------------------------------------------------------- Devour target
 local TARGET_BLUE = Color3.fromRGB(70, 170, 255)
-local ring = Instance.new("Part")
-ring.Name = "DevourTarget"
-ring.Shape = Enum.PartType.Cylinder
-ring.Anchored, ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = true, false, false, false, false
-ring.Material = Enum.Material.Neon
-ring.Transparency = 0.25
-ring.Size = Vector3.new(0.12, 7, 7)
+-- a target turning slowly under them; for a feared survivor Devour has locked on to, red, with claw
+-- marks across it
+local TARGET_SIZE = 7.5       -- studs across
+local TARGET_TURN = 0.8       -- radians a second
+local ring = FxKit.flat("DevourTarget", "reticle", nil)
+local claws = FxKit.flat("DevourClaws", "claws", nil)
 
 local wallRays = RaycastParams.new()
 wallRays.FilterType = Enum.RaycastFilterType.Include
@@ -391,7 +394,7 @@ end
 local function updateTarget()
 	local target, lockedOn, holder = findTarget()
 	if not target then
-		ring.Parent = nil
+		ring.Parent, claws.Parent = nil, nil
 		prompt.Enabled = false
 		return
 	end
@@ -399,10 +402,17 @@ local function updateTarget()
 	local floor = (down and down.Position.Y or target.Position.Y - 3) + 0.08
 	local pulse = 0.5 + 0.5 * math.sin(os.clock() * 8)
 	local color = lockedOn and RED or TARGET_BLUE
-	ring.Color = color
-	ring.Size = Vector3.new(0.12, 6.5 + pulse, 6.5 + pulse)
-	ring.CFrame = CFrame.new(target.Position.X, floor, target.Position.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	local at = Vector3.new(target.Position.X, floor, target.Position.Z)
+	FxKit.place(ring, at, nil, Vector2.one * (TARGET_SIZE + 0.5 * pulse), os.clock() * TARGET_TURN)
+	FxKit.tint(ring, color, 1.8 + 0.4 * pulse, 0.05)
 	ring.Parent = workspace.CurrentCamera
+	if lockedOn then
+		FxKit.place(claws, at + Vector3.new(0, 0.02, 0), nil, Vector2.one * TARGET_SIZE * 0.6, math.pi / 5)
+		FxKit.tint(claws, RED, 1.6, 0.2 - 0.2 * pulse)
+		claws.Parent = workspace.CurrentCamera
+	else
+		claws.Parent = nil
+	end
 	prompt.Enabled = not Protection.deflecting(holder)
 	if prompt.Enabled then
 		lit.BackgroundColor3 = color

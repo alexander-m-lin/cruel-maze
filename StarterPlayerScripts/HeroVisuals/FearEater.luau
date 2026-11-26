@@ -33,6 +33,8 @@ local TweenService = game:GetService("TweenService")
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
 local Victims = require(script.Parent.Parent:WaitForChild("Victims"))
+local FxKit = require(script.Parent.Parent:WaitForChild("FxKit"))
+local FEAR_PURPLE = Color3.fromRGB(110, 35, 170)   -- Instill Fear's ring
 
 local HERO = Heroes.list.FearEater
 local K = HERO.kill
@@ -325,21 +327,8 @@ end
 -- Instill Fear: a dark ring sweeping out across the floor from him
 local function fearRing(model, fe)
 	local floorAt = model:GetPivot().Position + Vector3.new(0, fe.floor + 0.25, 0)
-	local ring = Instance.new("Part")
-	ring.Name = "FearRing"
-	ring.Shape = Enum.PartType.Cylinder
-	ring.Anchored, ring.CanCollide, ring.CanQuery, ring.CanTouch = true, false, false, false
-	ring.CastShadow = false
-	ring.Material = Enum.Material.Neon
-	ring.Color = Color3.fromRGB(70, 20, 110)
-	ring.Transparency = 0.25
-	ring.Size = Vector3.new(0.2, 4, 4)
-	ring.CFrame = CFrame.new(floorAt) * CFrame.Angles(0, 0, math.pi / 2)   -- (a cylinder's axis is X: stood on end)
-	ring.Parent = workspace
-	local tween = TweenService:Create(ring, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.2, 140, 140), Transparency = 1 })
-	tween:Play()
-	tween.Completed:Connect(function() ring:Destroy() end)
+	-- (an inky ring: a ragged, smoky leading edge with wisps trailing in behind it)
+	FxKit.pulse(workspace, floorAt, 2, 70, 1.2, FEAR_PURPLE, 1.6, "ink_ring", 0.05)
 end
 
 -- Living Nightmare: half see-through, trailing dark mist, while it lasts

@@ -10,6 +10,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local FxKit = require(script.Parent:WaitForChild("FxKit"))
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -21,7 +22,6 @@ local LOOK_SPEED = 6         -- how quickly it turns to look (higher = snappier)
 local PING_EVERY = 0.5       -- seconds between pulses while a ward is being destroyed
 local PING_LIFETIME = 1.2
 local PING_RADIUS = 14       -- studs the pulse spreads to
-local SEGMENTS = 40
 local PURPLE = Color3.fromRGB(190, 90, 255)
 
 ---------------------------------------------------------------- the eyes
@@ -61,44 +61,20 @@ screen.IgnoreGuiInset = true
 screen.ResetOnSpawn = false
 screen.Parent = player:WaitForChild("PlayerGui")
 
-local function toScreen(p)
-	local v = camera:WorldToViewportPoint(p)
-	return Vector2.new(v.X, v.Y)
-end
-
 local function pulse(center)
-	local segs = {}
-	for i = 1, SEGMENTS do
-		local f = Instance.new("Frame")
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.BorderSizePixel = 0
-		f.BackgroundColor3 = PURPLE
-		f.Parent = screen
-		segs[i] = f
-	end
+	local ring = FxKit.screenRing(screen, "pulse_ring", PURPLE)
 	local start = os.clock()
 	local conn
 	conn = RunService.RenderStepped:Connect(function()
 		local k = (os.clock() - start) / PING_LIFETIME
 		if k >= 1 then
 			conn:Disconnect()
-			for _, f in segs do f:Destroy() end
+			ring:Destroy()
 			return
 		end
 		local eased = 1 - (1 - k) ^ 2
-		local radius = 1 + (PING_RADIUS - 1) * eased
-		local pps = (toScreen(center + camera.CFrame.RightVector) - toScreen(center)).Magnitude
-		local prev = toScreen(center + Vector3.new(radius, 0, 0))
-		for i, seg in segs do
-			local a = i / SEGMENTS * 2 * math.pi
-			local nextPt = toScreen(center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius))
-			local d = nextPt - prev
-			seg.Position = UDim2.fromOffset((prev.X + nextPt.X) / 2, (prev.Y + nextPt.Y) / 2)
-			seg.Size = UDim2.fromOffset(d.Magnitude + 1.5, math.max(2, 0.6 * pps))
-			seg.Rotation = math.deg(math.atan2(d.Y, d.X))
-			seg.BackgroundTransparency = 0.1 + 0.9 * eased
-			prev = nextPt
-		end
+		FxKit.screenPlace(ring, camera, center, 1 + (PING_RADIUS - 1) * eased)
+		ring.ImageTransparency = 0.1 + 0.9 * eased
 	end)
 end
 

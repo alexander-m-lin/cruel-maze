@@ -12,13 +12,13 @@
 --                   free arm out for balance, or drags the monster it caught back in. A new whip
 --                   effect (another lash, or Flourish straight after) replaces the one under way.
 --   FLOURISH      - the hand circles over her head and the whip swings wide from it like a
---                   lasso, out to the stun's full range, faster and faster, over a faint disc showing its
---                   reach the whole time; a bright flash out to the edge as the spin ends and the stun goes out.
+--                   lasso, out to the stun's full range, faster and faster, over a coiled gold ring showing its
+--                   reach the whole time; a bright ring out to the edge as the spin ends and the stun goes out.
 --   DEFLECT       - a catch on her during Flourish ("Deflect"): a burst of gold sparks and a clang.
---   TREASURE HUNT - a hand to the brow, a gold pulse sweeping out from her, and a pillar of light
---                   over the relic it found (survivors only).
+--   TREASURE HUNT - a hand to the brow, a gold pulse sweeping out from her, and a soft shaft of light
+--                   (motes drifting up it) over the relic it found (survivors only).
 --   PULLED        - anyone being dragged (a whip) kicks up dust and scrapes along the floor.
---   STUNNED       - little stars circling over the head of anything stunned ("StunnedUntil"):
+--   STUNNED       - little spinning stars circling over the head of anything stunned ("StunnedUntil"):
 --                   monsters, and survivors (the Minotaur's Crush).
 -- Effects of someone you can't see (hidden by the fog) aren't drawn, so they give nothing away.
 
@@ -44,6 +44,7 @@ local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
 local FogState = require(script.Parent:WaitForChild("FogState"))
+local FxKit = require(script.Parent:WaitForChild("FxKit"))
 
 local fxEvent = Net.event("AbilityFx")
 local RAIDER = Heroes.list.Sara.abilities
@@ -56,6 +57,8 @@ local STAR = Color3.fromRGB(255, 230, 90)
 local LASH_HEIGHT = 3       -- studs above the floor the lash flies at
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local PILLAR_HEIGHT = 40    -- studs the Treasure Hunt pillar rises...
+local PILLAR_TIME = 3       -- ...and seconds it takes to fade
 
 local folder = Instance.new("Folder")
 folder.Name = "HeroEffects"
@@ -374,18 +377,7 @@ local function whip(character, tipFloor, kind)
 	w.cleanup()
 end
 
-local function floorRing(at, size, transparency)
-	local ring = anchoredPart("Ring")
-	ring.Shape = Enum.PartType.Cylinder
-	ring.Material = Enum.Material.Neon
-	ring.Color = GOLD
-	ring.Transparency = transparency
-	ring.Size = Vector3.new(0.2, size, size)
-	ring.CFrame = CFrame.new(Vector3.new(at.X, floorY() + 0.15, at.Z)) * CFrame.Angles(0, 0, math.rad(90))
-	return ring
-end
-
-local FLOURISH_EDGE_SEGMENTS = 48
+local FLOURISH_SPIN = 0.5      -- radians a second the coiled edge turns (the way the whip swings)
 
 local function flourish(character)
 	if not visible(character) then return end
@@ -396,17 +388,11 @@ local function flourish(character)
 	local def = RAIDER.Ultimate
 	sound("WhipSpin", root.Position)
 	-- the hand circles over her head and the whip swings wide from it, a little behind (like a
-	-- lasso), faster and faster; a faint disc with a bright edge shows the reach until the stun goes
-	-- out, as the spin ends (the same look as the other area warnings: Crush, EMP)
+	-- lasso), faster and faster; a faint hatched disc with a coiled gold edge (a whip's braid),
+	-- turning, shows the reach until the stun goes out, as the spin ends
 	w.followTip = false
-	local warning = floorRing(root.Position, def.range * 2, 0.9)
-	local edge = {}
-	for i = 1, FLOURISH_EDGE_SEGMENTS do
-		local seg = anchoredPart("FlourishEdge",
-			Vector3.new(2 * math.pi * def.range / FLOURISH_EDGE_SEGMENTS + 0.1, 0.12, 0.5))
-		seg.Color, seg.Material = GOLD, Enum.Material.Neon
-		edge[i] = seg
-	end
+	local warning = FxKit.flat("FlourishFill", "warn_fill", folder)
+	local edge = FxKit.flat("FlourishEdge", "coil_ring", folder)
 	local t0 = os.clock()
 	local angle = 0
 	while root.Parent and w.tip.Parent do
@@ -414,10 +400,8 @@ local function flourish(character)
 		local elapsed = (os.clock() - t0) / slow()
 		if elapsed >= def.castTime then
 			-- the spin ends: the stun goes out to the edge
-			local flash = floorRing(root.Position, 4, 0.3)
-			TweenService:Create(flash, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Size = Vector3.new(0.2, def.range * 2, def.range * 2), Transparency = 1 }):Play()
-			Debris:AddItem(flash, 0.45)
+			FxKit.pulse(folder, Vector3.new(root.Position.X, floorY() + 0.2, root.Position.Z), 2, def.range,
+				0.35 * slow(), GOLD, 2.2)
 			sound("WhipCrack", w.tip.Position)
 			burst("sparks", w.tip.Position, Vector3.yAxis)
 			break
@@ -433,20 +417,16 @@ local function flourish(character)
 		local reach = 4 + (def.range - 4) * math.min(1, elapsed / 0.3)
 		w.tip.Position = overhead + Vector3.new(math.cos(lag) * reach, 1.2 + math.sin(angle * 2) * 0.3, math.sin(lag) * reach)
 		w.setCurve(2.5, math.sin(angle * 3) * 0.8)        -- drooping, with a little wave
-		warning.Position = Vector3.new(root.Position.X, warning.Position.Y, root.Position.Z)
 		-- the edge sharpens and the disc brightens a little as the stun nears
 		local pulse = math.abs(math.sin(os.clock() * (10 + 10 * k)))
-		warning.Transparency = 0.9 - 0.12 * k - 0.05 * pulse
-		local center = Vector3.new(root.Position.X, warning.Position.Y + 0.03, root.Position.Z)
-		for i, seg in edge do
-			local a = 2 * math.pi * (i - 0.5) / FLOURISH_EDGE_SEGMENTS
-			local point = center + Vector3.new(math.cos(a), 0, math.sin(a)) * def.range
-			seg.CFrame = CFrame.lookAt(point, center)
-			seg.Transparency = 0.45 - 0.35 * k - 0.1 * pulse
-		end
+		local center = Vector3.new(root.Position.X, floorY() + 0.15, root.Position.Z)
+		FxKit.place(warning, center, def.range)
+		FxKit.tint(warning, GOLD, 1, 0.75 - 0.15 * k - 0.05 * pulse)
+		FxKit.place(edge, center + Vector3.new(0, 0.03, 0), def.range, nil, -elapsed * FLOURISH_SPIN)
+		FxKit.tint(edge, GOLD, 1.5 + 0.8 * k + 0.2 * pulse, 0.3 - 0.25 * k)
 	end
-	if warning.Parent then warning:Destroy() end
-	for _, seg in edge do seg:Destroy() end
+	warning:Destroy()
+	edge:Destroy()
 	w.cleanup()
 end
 
@@ -461,10 +441,7 @@ local function treasureHunt(character, center)
 			local humanoid = character:FindFirstChildOfClass("Humanoid")
 			local root = character:FindFirstChild("HumanoidRootPart")
 			if not (hand and head and upperArm and humanoid and root) then return end
-			local pulse = floorRing(root.Position, 2, 0.35)
-			TweenService:Create(pulse, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Size = Vector3.new(0.2, 60, 60), Transparency = 1 }):Play()
-			Debris:AddItem(pulse, 1)
+			FxKit.pulse(folder, Vector3.new(root.Position.X, floorY() + 0.15, root.Position.Z), 1, 30, 0.9, GOLD, 2, nil, 0.1)
 			local target = anchoredPart("BrowTarget")
 			local ik = Instance.new("IKControl")
 			ik.Type = Enum.IKControlType.Position
@@ -484,20 +461,43 @@ local function treasureHunt(character, center)
 			target:Destroy()
 		end)
 	end
+	-- the pillar: a soft-edged shaft of light (a Beam facing the camera) with motes drifting up it,
+	-- fading out over PILLAR_TIME
 	local pillar = anchoredPart("Pillar")
-	pillar.Shape = Enum.PartType.Cylinder
-	pillar.Material = Enum.Material.Neon
-	pillar.Color = GOLD
-	pillar.Transparency = 0.35
-	pillar.Size = Vector3.new(40, 3, 3)
-	pillar.CFrame = CFrame.new(center + Vector3.new(0, 20, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	pillar.Position = center
+	local bottom, top = Instance.new("Attachment"), Instance.new("Attachment")
+	top.Position = Vector3.new(0, PILLAR_HEIGHT, 0)
+	bottom.Parent, top.Parent = pillar, pillar
+	local shaft = Instance.new("Beam")
+	shaft.Attachment0, shaft.Attachment1 = bottom, top
+	shaft.Texture = FxKit.IMAGES.light_shaft
+	shaft.TextureMode = Enum.TextureMode.Static
+	shaft.TextureLength = 14
+	shaft.TextureSpeed = 0.35
+	shaft.Width0, shaft.Width1 = 4.5, 3
+	shaft.FaceCamera = true
+	shaft.LightEmission, shaft.LightInfluence = 1, 0
+	shaft.Color = ColorSequence.new(GOLD)
+	shaft.Parent = pillar
 	local light = Instance.new("PointLight")
 	light.Color = GOLD
 	light.Range = 16
 	light.Brightness = 3
 	light.Parent = pillar
-	TweenService:Create(pillar, TweenInfo.new(3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-	Debris:AddItem(pillar, 3.1)
+	task.spawn(function()
+		local t0 = os.clock()
+		while pillar.Parent do
+			local k = math.min(1, (os.clock() - t0) / PILLAR_TIME) ^ 2
+			-- (solid low down, fading toward the top; all of it fading out)
+			shaft.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.15 + 0.85 * k), NumberSequenceKeypoint.new(0.6, 0.45 + 0.55 * k),
+				NumberSequenceKeypoint.new(1, 1) })
+			light.Brightness = 3 * (1 - k)
+			if k >= 1 then break end
+			RunService.RenderStepped:Wait()
+		end
+		pillar:Destroy()
+	end)
 	burst("glint", center + Vector3.new(0, 3.5, 0), Vector3.yAxis)
 	sound("TreasureHunt", workspace.CurrentCamera.Focus.Position)
 end
@@ -547,19 +547,34 @@ local function demolitionPose(character, at, duration, throwing)
 	target:Destroy()
 end
 
-local function demolitionRing(name, at, radius, color, duration)
+-- The detonation's warning, for as long as it lasts: a hazard ring (chevrons pointing out) turning
+-- slowly over a faint fill, brightening and turning faster as the blast comes
+local function detonationWarning(at, radius, color, duration)
 	local center = Vector3.new(at.X, floorY() + 0.18, at.Z)
-	local segments = 40
-	for i = 1, segments do
-		local a = 2 * math.pi * i / segments
-		local offset = Vector3.new(math.cos(a), 0, math.sin(a)) * radius
-		local part = anchoredPart(name, Vector3.new(2 * math.pi * radius / segments + 0.08, 0.12, 0.45))
-		local point = center + offset
-		part.CFrame = CFrame.lookAt(point, point + offset)
-		part.Color, part.Material, part.Transparency = color, Enum.Material.Neon, 0.12
-		TweenService:Create(part, TweenInfo.new(duration), { Transparency = 1 }):Play()
-		Debris:AddItem(part, duration)
-	end
+	local fill = FxKit.flat("DetonationFill", "warn_fill", folder)
+	local edge = FxKit.flat("DetonationWarning", "chevron_ring", folder)
+	FxKit.place(fill, center, radius)
+	task.spawn(function()
+		local t0 = os.clock()
+		local turn = 0
+		while edge.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			local k = math.min(1, (os.clock() - t0) / math.max(duration, 0.05))
+			if k >= 1 then break end
+			turn += dt * (0.4 + 1.6 * k)
+			local pulse = 0.5 + 0.5 * math.sin(os.clock() * (6 + 14 * k))
+			FxKit.place(edge, center + Vector3.new(0, 0.03, 0), radius, nil, turn)
+			FxKit.tint(edge, color, 1.5 + 0.8 * k + 0.3 * pulse, 0.1)
+			FxKit.tint(fill, color, 1, 0.7 - 0.2 * k)
+		end
+		fill:Destroy()
+		edge:Destroy()
+	end)
+end
+
+-- A blast's reach as it goes off: a ring running out to the radius
+local function blastRing(at, radius, color, duration)
+	FxKit.pulse(folder, Vector3.new(at.X, floorY() + 0.18, at.Z), radius * 0.3, radius, duration, color, 2)
 end
 
 local function demolitionDebris(at, size)
@@ -598,11 +613,11 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b, c)
 		sound("Deflect", a)
 	elseif kind == "DetonationWarning" and blastVisible(userId, a, b) then
 		sound("EMPCharge", a)
-		demolitionRing("DetonationWarning", a, b, Color3.fromRGB(255, 67, 47), c)
+		detonationWarning(a, b, Color3.fromRGB(255, 67, 47), c)
 	elseif kind == "FlashBurst" and (Players.LocalPlayer:GetAttribute("Role") == Config.Roles.Survivor or demolitionVisible(a)) then
 		sound("Deflect", a)
 		burst("sparks", a, Vector3.xAxis)
-		demolitionRing("FlashStunRadius", a, b, Color3.fromRGB(208, 247, 255), 0.5)
+		blastRing(a, b, Color3.fromRGB(208, 247, 255), 0.5)
 	elseif (kind == "DetonationBurst" and blastVisible(userId, a, b))
 		or (kind == "BreachBurst" and (userId == Players.LocalPlayer.UserId or demolitionVisible(a))) then
 		sound("CrushSlam", a)
@@ -611,7 +626,7 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b, c)
 		else
 			burst("sparks", a, Vector3.xAxis)
 			burst("dust", a, -Vector3.xAxis)
-			demolitionRing("DetonationRadius", a, b, Color3.fromRGB(255, 153, 62), 0.55)
+			blastRing(a, b, Color3.fromRGB(255, 153, 62), 0.55)
 		end
 	elseif kind == "Deflect" and character and visible(character) then
 		local root = character:FindFirstChild("HumanoidRootPart")
@@ -809,20 +824,19 @@ RunService.RenderStepped:Connect(function()
 		if not parts then
 			parts = {}
 			for i = 1, 3 do
-				local p = anchoredPart("Star", Vector3.one * 0.6)
-				p.Shape = Enum.PartType.Ball
-				p.Material = Enum.Material.Neon
-				p.Color = STAR
-				p.Transparency = 0
+				local p = anchoredPart("Star", Vector3.one * 0.2)
+				local _, image = FxKit.sprite(p, "star", 1.5, Color3.new(STAR.R * 1.3, STAR.G * 1.3, STAR.B * 1.3))
 				parts[i] = p
+				parts[i .. "image"] = image
 			end
 			stars[model] = parts
 		end
 		local cf, size = model:GetBoundingBox()
 		local top = cf.Position + Vector3.new(0, size.Y / 2 + 0.8, 0)
-		for i, p in parts do
+		for i = 1, 3 do
 			local a = t * 5 + i * (2 * math.pi / 3)
-			p.Position = top + Vector3.new(math.cos(a) * 1.6, math.sin(t * 7 + i) * 0.2, math.sin(a) * 1.6)
+			parts[i].Position = top + Vector3.new(math.cos(a) * 1.6, math.sin(t * 7 + i) * 0.2, math.sin(a) * 1.6)
+			parts[i .. "image"].Rotation = (t * 240 + i * 40) % 360      -- (each spinning as it goes round)
 		end
 	end
 end)

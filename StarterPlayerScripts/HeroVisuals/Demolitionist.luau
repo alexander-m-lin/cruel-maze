@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local FlashTrajectory = require(ReplicatedStorage:WaitForChild("FlashTrajectory"))
+local FxKit = require(script.Parent.Parent:WaitForChild("FxKit"))
 
 local Demolitionist = {}
 
@@ -70,21 +71,14 @@ end
 
 local preview = Instance.new("Model")
 preview.Name = "FlashGrenadeAim"
-local segments = 40
-local rangeParts = {}
-local function previewPart()
-	local part = Instance.new("Part")
-	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
-	part.CastShadow = false
-	part.Material = Enum.Material.Neon
-	part.Color = Color3.fromRGB(173, 237, 255)
-	part.Parent = preview
-	return part
-end
-for i = 1, segments do rangeParts[i] = previewPart() end
-local spot = previewPart()
-spot.Shape = Enum.PartType.Cylinder
-spot.Size = Vector3.new(0.12, 3.5, 3.5)
+-- the throw's range: a dashed ring; where it lands: a small target, turning
+local AIM_COLOR = Color3.fromRGB(173, 237, 255)
+local SPOT_SIZE = 4.5          -- studs across
+local SPOT_TURN = 1            -- radians a second
+local rangeRing = FxKit.flat("FlashRange", "ring_dashed", preview)
+local spot = FxKit.flat("FlashSpot", "reticle", preview)
+FxKit.tint(rangeRing, AIM_COLOR, 1.3, 0.2)
+FxKit.tint(spot, AIM_COLOR, 1.6, 0)
 
 Demolitionist.aim = {
 	Primary = {
@@ -99,17 +93,9 @@ Demolitionist.aim = {
 			local rise = maze:GetAttribute("WallHeight") + 1.3
 			local projected = Config.CAMERA_DIRECTION * (rise / Config.CAMERA_DIRECTION.Y)
 			local center = Vector3.new(root.Position.X, floor, root.Position.Z) + projected
-			for i, part in rangeParts do
-				local angle = 2 * math.pi * i / segments
-				local radial = Vector3.new(math.cos(angle), 0, math.sin(angle))
-				local at = center + radial * def.range
-				part.Size = Vector3.new(2 * def.range * math.sin(math.pi / segments) + 0.06, 0.08, 0.24)
-				part.CFrame = CFrame.lookAt(at, at + radial)
-				part.Transparency = 0.36
-			end
+			FxKit.place(rangeRing, center, def.range)
 			local landing = Vector3.new(target.X, floor + 0.05, target.Z) + projected
-			spot.CFrame = CFrame.new(landing) * CFrame.Angles(0, 0, math.pi / 2)
-			spot.Transparency = 0.2
+			FxKit.place(spot, landing, nil, Vector2.one * SPOT_SIZE, os.clock() * SPOT_TURN)
 			preview.Parent = workspace.CurrentCamera
 		end,
 		hide = function() preview.Parent = nil end,

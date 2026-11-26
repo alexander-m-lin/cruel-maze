@@ -31,6 +31,7 @@ local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
+local FxKit = require(script.Parent:WaitForChild("FxKit"))
 
 local player = Players.LocalPlayer
 local fxEvent = Net.event("AbilityFx")
@@ -40,7 +41,8 @@ local BRIGHT = Color3.fromRGB(170, 230, 255)
 local EDGE = Color3.fromRGB(20, 110, 255)      -- (neon brightens: a deep blue reads as bright blue)
 local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
 local EDGE_ABOVE = 1.3       -- studs above the walls the EMP's edge floats (as the nightmare pointers)
-local EDGE_SEGMENTS = 64
+local CIRCUIT_EDGE = 0.86    -- (the circuit ring picture's trace sits at this fraction of its half-width)
+local ARC_CHANCE = 0.12      -- chance a frame that a lightning arc jumps along the EMP's edge
 local SCAN_CAST = math.max(0.05, Heroes.list.Kai.abilities.Primary.castTime)
 
 local folder = Instance.new("Folder")
@@ -107,36 +109,6 @@ local function sparks(at, count, speed)
 	Debris:AddItem(p, 0.6)
 end
 
--- A flat right triangle (two of these make any triangle): right angle at `corner`, one leg `along`
--- (unit) `length` long, the other `side` (unit, perpendicular) `width` long. (As FearMarks' pointers.)
-local function placeHalf(p, corner, along, side, length, width)
-	p.Size = Vector3.new(0.05, math.max(length, 0.05), math.max(width, 0.05))
-	local localZ = -side
-	p.CFrame = CFrame.fromMatrix(corner + along * (length / 2) + side * (width / 2), along:Cross(localZ), along, localZ)
-end
-
--- A flat triangle from the apex `a` to the chord b..c (isosceles: a is as far from b as from c)
-local function triangle(list, a, b, c, color, transparency)
-	local m = (b + c) / 2
-	local up = a - m
-	local length = up.Magnitude
-	for _, endPoint in { b, c } do
-		local side = endPoint - m
-		local w = part("ScanFill", nil, color, transparency, "WedgePart")
-		placeHalf(w, m, up.Unit, side.Unit, length, side.Magnitude)
-		table.insert(list, w)
-	end
-end
-
--- A thin glowing bar from a to b (flat)
-local function bar(a, b, thickness, color, transparency)
-	local p = part("Bar", nil, color, transparency)
-	local span = b - a
-	p.Size = Vector3.new(thickness, 0.06, math.max(span.Magnitude, 0.05))
-	p.CFrame = CFrame.lookAt((a + b) / 2, b)
-	return p
-end
-
 ---------------------------------------------------------------- Scanner
 local function scanner(holder)
 	if not onSurvivorSide() then return end
@@ -148,19 +120,14 @@ local function scanner(holder)
 	local y = floorY() + 0.12
 	local apex = Vector3.new(from.X, y, from.Z)
 	local heading = math.atan2(dir.Z, dir.X)
-	local function arcPoint(a) return apex + Vector3.new(math.cos(a), 0, math.sin(a)) * range end
-	local pieces, fill, arc = {}, {}, {}
-	local STEPS = 8
-	for i = 0, STEPS - 1 do
-		local a1 = heading - half + 2 * half * i / STEPS
-		local a2 = heading - half + 2 * half * (i + 1) / STEPS
-		triangle(fill, apex, arcPoint(a1), arcPoint(a2), BLUE, 0.9)
-		table.insert(arc, bar(arcPoint(a1), arcPoint(a2), 0.5, EDGE, 0.2))
-	end
-	local edges = { bar(apex, arcPoint(heading - half), 0.35, EDGE, 0.3), bar(apex, arcPoint(heading + half), 0.35, EDGE, 0.3) }
-	for _, list in { fill, arc, edges } do for _, p in list do table.insert(pieces, p) end end
+	-- the cone: one picture (a 90-degree fan with bright sides and arc and faint scanlines, its
+	-- point at the left middle, opening right), as long as the range and twice as wide
+	local fan = FxKit.flat("ScanFan", "fan_scan", folder)
+	local across = 2 * range * math.tan(half)            -- (the picture is drawn for 90 degrees: wider or
+	FxKit.place(fan, apex + dir * (range / 2), nil,     -- narrower cones stretch it)
+		Vector2.new(range, across), -heading)
 	local sweep = part("ScanSweep", nil, BRIGHT, 0.1)
-	table.insert(pieces, sweep)
+	local pieces = { fan, sweep }
 	sound("ScanSweep", apex)
 	while true do
 		local now = workspace:GetServerTimeNow()
@@ -172,16 +139,13 @@ local function scanner(holder)
 			local w = 2 * r * math.tan(half)
 			sweep.Size = Vector3.new(math.max(w, 0.1), 0.06, 0.6)
 			sweep.CFrame = CFrame.lookAt(apex + dir * r, apex + dir * (r + 1))
-			for _, p in fill do p.Transparency = 0.93 end
-			for _, p in arc do p.Transparency = 0.6 end
+			FxKit.tint(fan, BLUE, 1.3, 0.65)
 		else
 			-- seeing: the cone glows, its arc pulsing
 			sweep.Transparency = 1
 			local pulse = 0.5 + 0.5 * math.sin(os.clock() * 9)
 			local fade = math.clamp((endsAt - now) / 0.4, 0, 1)
-			for _, p in fill do p.Transparency = 1 - (0.16 + 0.06 * pulse) * fade end
-			for _, p in arc do p.Transparency = 1 - (0.95 - 0.35 * pulse) * fade end
-			for _, p in edges do p.Transparency = 1 - 0.7 * fade end
+			FxKit.tint(fan, BLUE, 1.6 + 0.6 * pulse, 1 - (0.85 + 0.15 * pulse) * fade)
 		end
 		RunService.RenderStepped:Wait()
 	end
@@ -189,18 +153,39 @@ local function scanner(holder)
 end
 
 ---------------------------------------------------------------- EMP
+-- A lightning arc jumping between two points on the edge (a jagged bolt on a Beam facing the camera),
+-- gone in a moment
+local function arc(ringAt, radius)
+	local a = math.random() * math.pi * 2
+	local b = a + (0.25 + math.random() * 0.35) * (math.random() < 0.5 and -1 or 1)
+	local holder = part("EMPArc", nil, BLUE, 1)
+	holder.Position = ringAt
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position = Vector3.new(math.cos(a), 0, math.sin(a)) * radius
+	a1.Position = Vector3.new(math.cos(b), 0, math.sin(b)) * radius
+	a0.Parent, a1.Parent = holder, holder
+	local bolt = Instance.new("Beam")
+	bolt.Attachment0, bolt.Attachment1 = a0, a1
+	bolt.Texture = FxKit.IMAGES.lightning
+	bolt.TextureMode = Enum.TextureMode.Stretch
+	bolt.TextureLength = 1
+	bolt.Width0, bolt.Width1 = 2.2, 2.2
+	bolt.FaceCamera = true
+	bolt.CurveSize0, bolt.CurveSize1 = radius * 0.15, -radius * 0.15   -- (bowing out along the edge)
+	bolt.LightEmission, bolt.LightInfluence = 1, 0
+	bolt.Color = ColorSequence.new(BRIGHT)
+	bolt.Parent = holder
+	Debris:AddItem(holder, 0.08 + math.random() * 0.08)
+end
+
 local function emp(center, radius, pulseAt, endsAt)
 	local floor = floorY()
 	local top = wallTop() + EDGE_ABOVE
-	local disc = part("EMPDisc", Vector3.new(0.1, 1, 1), EDGE, 0.93)
-	disc.Shape = Enum.PartType.Cylinder
-	local edge = {}
-	for i = 1, EDGE_SEGMENTS do
-		local a1, a2 = (i - 1) / EDGE_SEGMENTS * math.pi * 2, i / EDGE_SEGMENTS * math.pi * 2
-		local p1 = Vector3.new(center.X + math.cos(a1) * radius, top, center.Z + math.sin(a1) * radius)
-		local p2 = Vector3.new(center.X + math.cos(a2) * radius, top, center.Z + math.sin(a2) * radius)
-		edge[i] = bar(p1, p2, 0.9, EDGE, 0.4)
-	end
+	-- the disc on the floor (a faint hatched fill) and the edge above the walls (a circuit trace)
+	local disc = FxKit.flat("EMPDisc", "warn_fill", folder)
+	local edge = FxKit.flat("EMPEdge", "circuit_ring", folder)
+	local ringAt = Vector3.new(center.X, top, center.Z)
+	FxKit.place(edge, ringAt, radius * FxKit.EDGE / CIRCUIT_EDGE, nil, math.random() * math.pi * 2)
 	local base = Vector3.new(center.X, floor + 0.1, center.Z)
 	sound("EMPCharge", base)
 	local pulsed = false
@@ -211,18 +196,13 @@ local function emp(center, radius, pulseAt, endsAt)
 		if now < pulseAt then
 			-- charging: the disc fills out from the middle, the edge flickering on
 			local k = 1 - math.clamp((pulseAt - now) / 0.5, 0, 1)
-			size = radius * 2 * k
-			for _, p in edge do p.Transparency = 0.75 - 0.35 * k + (math.random() < 0.3 and 0.2 or 0) end
+			size = radius * k
+			FxKit.tint(edge, BLUE, 1.5 + k, 0.75 - 0.45 * k + (math.random() < 0.3 and 0.2 or 0))
 		else
 			if not pulsed then
 				pulsed = true
 				sound("EMPPulse", base)
-				local flash = part("EMPFlash", Vector3.new(0.2, 4, 4), BRIGHT, 0.1)
-				flash.Shape = Enum.PartType.Cylinder
-				flash.CFrame = CFrame.new(Vector3.new(center.X, top, center.Z)) * CFrame.Angles(0, 0, math.pi / 2)
-				TweenService:Create(flash, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-					{ Size = Vector3.new(0.2, radius * 2, radius * 2), Transparency = 1 }):Play()
-				Debris:AddItem(flash, 0.5)
+				FxKit.pulse(folder, ringAt + Vector3.new(0, 0.05, 0), 2, radius, 0.4, BRIGHT, 2)
 				for _ = 1, 10 do
 					local a = math.random() * math.pi * 2
 					sparks(Vector3.new(center.X + math.cos(a) * radius, top, center.Z + math.sin(a) * radius), 10, 10)
@@ -230,20 +210,20 @@ local function emp(center, radius, pulseAt, endsAt)
 			end
 			-- crackling for the whole disruption, then fading
 			local fade = math.clamp((endsAt + 0.5 - now) / 0.5, 0, 1)
-			size = radius * 2
-			for _, p in edge do p.Transparency = 1 - (0.75 + 0.25 * math.random()) * fade end
-			disc.Transparency = 1 - 0.07 * fade
+			size = radius
+			FxKit.tint(edge, BLUE, 1.6 + 0.8 * math.random(), 1 - (0.8 + 0.2 * math.random()) * fade)
 			if math.random() < 0.15 then
 				local a = math.random() * math.pi * 2
 				sparks(Vector3.new(center.X + math.cos(a) * radius, top, center.Z + math.sin(a) * radius), 6, 6)
 			end
+			if fade > 0.5 and math.random() < ARC_CHANCE then arc(ringAt, radius) end
 		end
-		disc.Size = Vector3.new(0.1, math.max(size, 0.5), math.max(size, 0.5))
-		disc.CFrame = CFrame.new(base) * CFrame.Angles(0, 0, math.pi / 2)
+		FxKit.place(disc, base, math.max(size, 0.25))
+		FxKit.tint(disc, BLUE, 1, now < pulseAt and 0.75 or 1 - 0.3 * math.clamp((endsAt + 0.5 - now) / 0.5, 0, 1))
 		RunService.RenderStepped:Wait()
 	end
 	disc:Destroy()
-	for _, p in edge do p:Destroy() end
+	edge:Destroy()
 end
 
 -- jammed doors and crushing walls, disabled wards: sparks
@@ -283,12 +263,7 @@ end)
 local function dissolveBurst(at)
 	sparks(at, 24, 10)
 	sound("EncryptIn", at)
-	local ring = part("EncryptRing", Vector3.new(0.1, 2, 2), BLUE, 0.2)
-	ring.Shape = Enum.PartType.Cylinder
-	ring.CFrame = CFrame.new(Vector3.new(at.X, floorY() + 0.12, at.Z)) * CFrame.Angles(0, 0, math.pi / 2)
-	TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.1, 14, 14), Transparency = 1 }):Play()
-	Debris:AddItem(ring, 0.6)
+	FxKit.pulse(folder, Vector3.new(at.X, floorY() + 0.12, at.Z), 1, 7, 0.5, BLUE, 2, nil, 0.1)
 end
 
 -- One circuit drawing: a small square of bright blue tiles in the middle of its cell, every tile
