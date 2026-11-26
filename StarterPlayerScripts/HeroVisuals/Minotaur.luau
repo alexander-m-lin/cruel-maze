@@ -51,6 +51,7 @@ local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Victims = require(script.Parent.Parent:WaitForChild("Victims"))
+local FxKit = require(script.Parent.Parent:WaitForChild("FxKit"))
 
 local HERO = Heroes.list.Minotaur
 local K = HERO.kill
@@ -93,6 +94,8 @@ local SHAKE_RANGE = 40      -- studs from Crush's landing within which screens s
 local SHAKE_MAX   = 1.6     -- studs the camera jolts at the landing itself
 local PAN_MARGIN  = 25      -- studs past his range the camera can pan while aiming (to see the ring's edge)
 local ABOVE_FOG = 1.3       -- studs above the wall tops the Crush ring floats (fog and walls never hide it)
+local CRACK_COLOR = Color3.fromRGB(25, 18, 14)   -- the cracks Crush leaves in the floor...
+local CRACK_TIME  = 4       -- ...fading over this many seconds
 -- THE GRIP: the victim is held in his fists, the middle of their body this many studs above the grip
 -- point on each fist (the fist reaches about 1.1 above it): their body runs through the top half of
 -- each fist, so the knuckles close round their back
@@ -708,7 +711,9 @@ local function threatened(at)
 	return root ~= nil and ((root.Position - at) * Vector3.new(1, 0, 1)).Magnitude <= CRUSH.threatRange
 end
 
-local RING_SEGMENTS = 48
+-- The warning: his landing glyph (a heavy edge, ticks, cracks out from the middle) over a faint
+-- hatched fill, and a ring closing in from outside onto its edge - the slam comes as they meet.
+local CLOSE_FROM = 1.7      -- the closing ring starts this many times the radius out
 local function crushEffects(model, mt)
 	local leapAt, to = model:GetAttribute("LeapAt"), model:GetAttribute("LeapTo")
 	local windup = model:GetAttribute("LeapWindup") or CRUSH.windup
@@ -720,33 +725,30 @@ local function crushEffects(model, mt)
 	local show = typeof(to) == "Vector3" and left > 0 and left <= CRUSH.telegraph and threatened(to)
 	if not show then
 		if mt.ring then
-			for _, p in mt.ring.edge do p:Destroy() end
-			mt.ring.fill:Destroy()
+			for _, p in mt.ring do if typeof(p) == "Instance" then p:Destroy() end end
 			mt.ring = nil
 		end
 		return
 	end
 	if not mt.ring then
-		local edge = {}
-		for i = 1, RING_SEGMENTS do edge[i] = part("CrushEdge", nil, RED, 0.15) end
-		local fill = part("CrushFill", nil, RED, 0.6)
-		fill.Shape = Enum.PartType.Cylinder
-		mt.ring = { edge = edge, fill = fill }
+		mt.ring = {
+			fill = FxKit.flat("CrushFill", "warn_fill", folder),
+			glyph = FxKit.flat("CrushEdge", "crush_glyph", folder),
+			closer = FxKit.flat("CrushCloser", "ring_edge", folder),
+			yaw = math.random() * math.pi * 2,      -- (the cracks lie differently each time)
+		}
 	end
 	local y = floorY() + 0.1
 	local lift = aboveFog(y)
 	local center = Vector3.new(to.X, y, to.Z) + lift
 	local r = CRUSH.radius
-	for i, p in mt.ring.edge do
-		local a1, a2 = (i - 1) / RING_SEGMENTS * math.pi * 2, i / RING_SEGMENTS * math.pi * 2
-		bar(p, center + Vector3.new(math.cos(a1) * r, 0, math.sin(a1) * r), center + Vector3.new(math.cos(a2) * r, 0, math.sin(a2) * r), 0.5)
-	end
-	-- the fill grows to the edge as the impact comes
-	local k = 1 - left / CRUSH.telegraph
-	local fill = math.max(0.2, r * 2 * k)
-	mt.ring.fill.Size = Vector3.new(0.1, fill, fill)
-	mt.ring.fill.CFrame = CFrame.new(center) * CFrame.Angles(0, 0, math.pi / 2)
-	mt.ring.fill.Transparency = 0.75 - 0.2 * k
+	local k = 1 - left / CRUSH.telegraph            -- 0 when it shows, 1 at the slam
+	FxKit.place(mt.ring.fill, center, r)
+	FxKit.tint(mt.ring.fill, RED, 1, 0.55 - 0.25 * k)
+	FxKit.place(mt.ring.glyph, center + Vector3.new(0, 0.02, 0), r, nil, mt.ring.yaw)
+	FxKit.tint(mt.ring.glyph, RED, 1.6 + 0.8 * k, 0.1)
+	FxKit.place(mt.ring.closer, center + Vector3.new(0, 0.04, 0), r * (1 + (CLOSE_FROM - 1) * (1 - k)))
+	FxKit.tint(mt.ring.closer, RED, 2, 0.6 - 0.5 * k)
 end
 
 function animate.victim(model, s)
@@ -781,12 +783,22 @@ local function crushImpact(at, radius, casterId)
 	playAt("CrushRubble", Vector3.new(at.X, y + 1, at.Z))
 	if not threatened(at) then return end
 	local lift = aboveFog(y)
-	local wave = part("CrushWave", Vector3.new(0.2, 2, 2), RED, 0.1)
-	wave.Shape = Enum.PartType.Cylinder
-	wave.CFrame = CFrame.new(Vector3.new(at.X, y, at.Z) + lift) * CFrame.Angles(0, 0, math.pi / 2)
-	TweenService:Create(wave, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.2, radius * 2.4, radius * 2.4), Transparency = 1 }):Play()
+	-- the shockwave: a hollow ring (bright leading edge, fading wake) running out past the edge
+	local wave = FxKit.flat("CrushWave", "pulse_ring", folder)
+	FxKit.place(wave, Vector3.new(at.X, y, at.Z) + lift, radius * 0.3)
+	FxKit.tint(wave, RED, 2.2, 0)
+	local out = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local across = 2 * radius * 1.25 / FxKit.EDGE
+	TweenService:Create(wave, out, { Size = Vector3.new(across, 0.05, across) }):Play()
+	TweenService:Create(FxKit.decal(wave), out, { Transparency = 1 }):Play()
 	Debris:AddItem(wave, 0.6)
+	-- and cracks left in the floor, fading
+	local cracks = FxKit.flat("CrushCracks", "floor_cracks", folder)
+	FxKit.place(cracks, Vector3.new(at.X, floorY() + 0.06, at.Z), nil, Vector2.one * radius * 1.9, math.random() * math.pi * 2)
+	FxKit.tint(cracks, CRACK_COLOR, 1, 0.1)
+	TweenService:Create(FxKit.decal(cracks), TweenInfo.new(CRACK_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Transparency = 1 }):Play()
+	Debris:AddItem(cracks, CRACK_TIME + 0.1)
 	dustBurst(Vector3.new(at.X, y + 1, at.Z), 50, 25)
 end
 
@@ -822,15 +834,16 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b)
 end)
 
 ---------------------------------------------------------------- aiming Crush (hold E)
-local AIM_SEGMENTS = 72
-local aimRange = {}            -- his range: an outline (a filled circle that size, above the fog, would tint the whole screen)
-for i = 1, AIM_SEGMENTS do
-	aimRange[i] = part("CrushRange", nil, RED, 0.45)
-	aimRange[i].Parent = nil
-end
-local aimSpot = part("CrushAim", nil, RED, 1)
-aimSpot.Shape = Enum.PartType.Cylinder
-aimSpot.Parent = nil
+-- his range: a dashed outline (a filled circle that size, above the fog, would tint the whole
+-- screen); where he'd land: a target turning slowly, over a faint fill
+local aimRange = FxKit.flat("CrushRange", "ring_dashed", nil)
+local aimFill = FxKit.flat("CrushAimFill", "warn_fill", nil)
+local aimSpot = FxKit.flat("CrushAim", "reticle", nil)
+FxKit.tint(aimRange, RED, 1.8, 0.2)
+FxKit.tint(aimFill, RED, 1, 0.7)
+FxKit.tint(aimSpot, RED, 2, 0.05)
+local RETICLE_EDGE = 0.86      -- (the target's arcs sit at this fraction of its half-width)
+local RETICLE_TURN = 0.6       -- radians a second it turns
 
 local UserInputService = game:GetService("UserInputService")
 Minotaur.aim = {
@@ -859,22 +872,17 @@ Minotaur.aim = {
 			-- (both drawn above the fog and the walls, lined up with the floor on screen)
 			local lift = aboveFog(y)
 			local center = at + lift
-			for i, p in aimRange do
-				local a1, a2 = (i - 1) / AIM_SEGMENTS * math.pi * 2, i / AIM_SEGMENTS * math.pi * 2
-				bar(p, center + Vector3.new(math.cos(a1), 0, math.sin(a1)) * def.range,
-					center + Vector3.new(math.cos(a2), 0, math.sin(a2)) * def.range, 0.35)
-				p.Parent = folder
-			end
-			aimSpot.Size = Vector3.new(0.12, def.radius * 2, def.radius * 2)
-			aimSpot.CFrame = CFrame.new(at + offset + lift + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-			aimSpot.Transparency = 0.6
-			aimSpot.Parent = folder
+			FxKit.place(aimRange, center, def.range)
+			local spot = at + offset + lift
+			FxKit.place(aimFill, spot + Vector3.new(0, 0.02, 0), def.radius)
+			FxKit.place(aimSpot, spot + Vector3.new(0, 0.04, 0), nil,
+				Vector2.one * (2 * def.radius / RETICLE_EDGE), os.clock() * RETICLE_TURN)
+			aimRange.Parent, aimFill.Parent, aimSpot.Parent = folder, folder, folder
 			player:SetAttribute("CameraPanRange", def.range + PAN_MARGIN)   -- (the camera comes loose: edge panning)
 		end,
 		hide = function()
 			player:SetAttribute("CameraPanRange", nil)
-			for _, p in aimRange do p.Parent = nil end
-			aimSpot.Parent = nil
+			aimRange.Parent, aimFill.Parent, aimSpot.Parent = nil, nil, nil
 		end,
 	},
 }
