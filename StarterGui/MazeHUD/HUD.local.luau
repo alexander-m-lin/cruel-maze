@@ -21,37 +21,46 @@ local BAR_KINDS = {
 	{ folder = "WardEyes", prefix = "Ward", time = Config.WARD_DESTROY_TIME },
 }
 
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
+local TweenService = game:GetService("TweenService")
+local C = UIKit.COLOR
+
 local gui = script.Parent
 local timerLabel = gui:WaitForChild("TimerLabel")
 local announceLabel = gui:WaitForChild("AnnounceLabel")
 local match = ReplicatedStorage:WaitForChild("Match")
 
 -- Colours for messages, from your side's point of view
-local GOOD = Color3.fromRGB(120, 255, 150)
-local BAD = Color3.fromRGB(255, 110, 95)
-local NEUTRAL = Color3.fromRGB(235, 232, 225)
-local GOLD = Color3.fromRGB(255, 214, 110)
+local GOOD = C.good
+local BAD = C.bad
+local NEUTRAL = C.text
+local GOLD = C.gold
+local HURRY = 30           -- seconds left from which the timer burns ember and pulses
 
--- The top row: one pill holding the timer, a divider and the objectives (the place's TimerLabel
--- keeps its look; the row takes over its background)
+-- The top bar: a small stone panel holding the timer, then the objectives as labelled counters
+-- (the place's TimerLabel is restyled and moved into it)
+local barOuter, bar = UIKit.panel(gui, {
+	name = "TopBar", anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 8),
+	size = UDim2.fromOffset(0, 58), sliceScale = 0.38,
+})
+barOuter.AutomaticSize = Enum.AutomaticSize.X
+bar.AutomaticSize = Enum.AutomaticSize.X
+bar.Size = UDim2.fromScale(0, 1)
 local topRow = Instance.new("Frame")
 topRow.Name = "TopRow"
-topRow.AnchorPoint = Vector2.new(0.5, 0)
-topRow.Position = UDim2.new(0.5, 0, 0, 10)
-topRow.Size = UDim2.fromOffset(0, 42)
+topRow.BackgroundTransparency = 1
+topRow.Size = UDim2.fromScale(0, 1)
 topRow.AutomaticSize = Enum.AutomaticSize.X
-topRow.BackgroundColor3 = timerLabel.BackgroundColor3
-topRow.BackgroundTransparency = timerLabel.BackgroundTransparency
-topRow.Parent = gui
-Instance.new("UICorner", topRow).CornerRadius = UDim.new(0, 10)
+topRow.ZIndex = 2
+topRow.Parent = bar
 local rowPadding = Instance.new("UIPadding")
-rowPadding.PaddingLeft, rowPadding.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
+rowPadding.PaddingLeft, rowPadding.PaddingRight = UDim.new(0, 20), UDim.new(0, 20)
 rowPadding.Parent = topRow
 local rowLayout = Instance.new("UIListLayout")
 rowLayout.FillDirection = Enum.FillDirection.Horizontal
 rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-rowLayout.Padding = UDim.new(0, 12)
+rowLayout.Padding = UDim.new(0, 16)
 rowLayout.Parent = topRow
 
 timerLabel.AnchorPoint = Vector2.zero
@@ -59,44 +68,126 @@ timerLabel.Position = UDim2.new()
 timerLabel.Size = UDim2.fromScale(0, 1)
 timerLabel.AutomaticSize = Enum.AutomaticSize.X
 timerLabel.BackgroundTransparency = 1
-timerLabel.TextSize = 26
+timerLabel.FontFace = UIKit.FONT.number
+timerLabel.TextSize = 30
 timerLabel.LayoutOrder = 1
+timerLabel.ZIndex = 3
+for _, child in timerLabel:GetChildren() do
+	if child:IsA("UIStroke") or child:IsA("UICorner") then child:Destroy() end
+end
+local timerStroke = Instance.new("UIStroke")
+timerStroke.Color = C.outline
+timerStroke.Thickness = 1.5
+timerStroke.Transparency = 0.2
+timerStroke.Parent = timerLabel
+local timerScale = Instance.new("UIScale")
+timerScale.Parent = timerLabel
 timerLabel.Parent = topRow
 
-local divider = Instance.new("Frame")
-divider.Name = "Divider"
-divider.Size = UDim2.new(0, 2, 0.55, 0)
-divider.BackgroundColor3 = Color3.new(1, 1, 1)
-divider.BackgroundTransparency = 0.75
-divider.BorderSizePixel = 0
-divider.LayoutOrder = 2
-divider.Parent = topRow
+local function rule(order)
+	local r = Instance.new("Frame")
+	r.Name = "Rule"
+	r.Size = UDim2.new(0, 1, 0, 30)
+	r.BackgroundColor3 = C.bronze
+	r.BackgroundTransparency = 0.35
+	r.BorderSizePixel = 0
+	r.LayoutOrder = order
+	r.ZIndex = 3
+	r.Parent = topRow
+	return r
+end
 
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Name = "StatusLabel"
-statusLabel.Size = UDim2.fromScale(0, 1)
-statusLabel.AutomaticSize = Enum.AutomaticSize.X
-statusLabel.BackgroundTransparency = 1
-statusLabel.Font = timerLabel.Font
-statusLabel.TextSize = 18
-statusLabel.TextColor3 = Color3.fromRGB(215, 215, 225)
-statusLabel.LayoutOrder = 3
-statusLabel.Parent = topRow
+-- a counter: a small caption over a number
+local function counter(order, caption)
+	local box = Instance.new("Frame")
+	box.Name = caption
+	box.BackgroundTransparency = 1
+	box.Size = UDim2.fromOffset(0, 46)
+	box.AutomaticSize = Enum.AutomaticSize.X
+	box.LayoutOrder = order
+	box.ZIndex = 3
+	box.Parent = topRow
+	local cap = UIKit.label(box, caption:upper(), "small", {
+		Name = "Caption", Size = UDim2.new(1, 0, 0, 14), AutomaticSize = Enum.AutomaticSize.X, TextSize = 11, ZIndex = 3,
+		FontFace = UIKit.FONT.bold,
+	})
+	local value = UIKit.label(box, "", "number", {
+		Name = "Value", Position = UDim2.fromOffset(0, 14), Size = UDim2.new(0, 0, 0, 30),
+		AutomaticSize = Enum.AutomaticSize.X, TextSize = 24, ZIndex = 3,
+	})
+	cap.Size = UDim2.new(1, 0, 0, 14)
+	return box, value
+end
 
--- The message under it: a one-line pill sized to its text (messages are short; AutomaticSize with
--- wrapping on picks a narrow width and wraps short lines)
-announceLabel.Position = UDim2.new(0.5, 0, 0, 60)
+local divider = rule(2)
+local relicBox, relicValue = counter(3, "Relics")
+local captureRule = rule(4)
+local captureBox, captureValue = counter(5, "Captures")
+relicValue.TextColor3 = GOLD
+captureValue.TextColor3 = C.bad
+
+-- The message under it: a dark banner sized to its text, framed in a bronze hairline
+announceLabel.Position = UDim2.new(0.5, 0, 0, 76)
 announceLabel.Size = UDim2.fromOffset(0, 0)
 announceLabel.AutomaticSize = Enum.AutomaticSize.XY
 announceLabel.TextWrapped = false
-announceLabel.TextSize = 22
+announceLabel.FontFace = UIKit.FONT.heading
+announceLabel.TextSize = 19
+announceLabel.BackgroundColor3 = C.stoneDeep
+announceLabel.BackgroundTransparency = 0.12
+for _, child in announceLabel:GetChildren() do
+	if child:IsA("UIStroke") or child:IsA("UIGradient") then child:Destroy() end
+end
+if not announceLabel:FindFirstChildOfClass("UICorner") then
+	Instance.new("UICorner", announceLabel).CornerRadius = UDim.new(0, 8)
+end
+local announceBorder = Instance.new("UIStroke")
+announceBorder.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+announceBorder.Color = C.bronze
+announceBorder.Transparency = 0.35
+announceBorder.Thickness = 1
+announceBorder.Parent = announceLabel
+local announceText = Instance.new("UIStroke")
+announceText.Color = C.outline
+announceText.Thickness = 1
+announceText.Transparency = 0.3
+announceText.Parent = announceLabel
 local announcePadding = Instance.new("UIPadding")
-announcePadding.PaddingLeft, announcePadding.PaddingRight = UDim.new(0, 18), UDim.new(0, 18)
+announcePadding.PaddingLeft, announcePadding.PaddingRight = UDim.new(0, 20), UDim.new(0, 20)
 announcePadding.PaddingTop, announcePadding.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
 announcePadding.Parent = announceLabel
 local announceLimit = Instance.new("UISizeConstraint")
 announceLimit.MaxSize = Vector2.new(560, math.huge)
 announceLimit.Parent = announceLabel
+
+-- The results: a big Victory / Defeat in the middle of the screen, a rule, and what happened
+local results = Instance.new("Frame")
+results.Name = "Results"
+results.AnchorPoint = Vector2.new(0.5, 0.5)
+results.Position = UDim2.fromScale(0.5, 0.42)
+results.Size = UDim2.fromOffset(560, 150)
+results.BackgroundTransparency = 1
+results.Visible = false
+results.Parent = gui
+local pool = Instance.new("ImageLabel")        -- a soft dark pool behind it, so it reads over the maze
+pool.Name = "Pool"
+pool.BackgroundTransparency = 1
+pool.Image = UIKit.IMAGE.shadow
+pool.ImageColor3 = Color3.new(0, 0, 0)
+pool.ImageTransparency = 0.25
+pool.ScaleType = Enum.ScaleType.Slice
+pool.SliceCenter = Rect.new(32, 32, 96, 96)
+pool.SliceScale = 1.6
+pool.AnchorPoint = Vector2.new(0.5, 0.5)
+pool.Position = UDim2.new(0.5, 0, 0, 92)
+pool.Size = UDim2.new(1, 140, 0, 260)
+pool.ZIndex = 0
+pool.Parent = results
+local resultsTitle = UIKit.label(results, "Victory", "display", { Size = UDim2.new(1, 0, 0, 90), TextSize = 88 })
+UIKit.divider(results, { Size = UDim2.new(0.6, 0, 0, 16), Position = UDim2.new(0.2, 0, 0, 92), ImageTransparency = 0 })
+local resultsScale = Instance.new("UIScale")
+resultsScale.Parent = results
+local resultsShown = false
 
 -- Smaller on short screens: a phone in landscape is ~340 points tall, and the character stands in
 -- the middle of it
@@ -155,23 +246,46 @@ RunService.RenderStepped:Connect(function()
 			timerLabel.Text = "Match over"
 		end
 	end
+	local left = endsAt and endsAt - now
+	local hurry = state == States.Playing and left and left <= HURRY
 	timerLabel.TextColor3 = state == States.Results and timerLabel.Text == "Victory" and GOLD
 		or state == States.Results and timerLabel.Text == "Defeat" and BAD
-		or Color3.new(1, 1, 1)
+		or hurry and C.ember
+		or C.text
+	timerScale.Scale = hurry and 1 + 0.06 * math.max(0, math.sin((left % 1) * math.pi)) or 1
+
+	-- The results, big in the middle
+	local showResults = state == States.Results and (timerLabel.Text == "Victory" or timerLabel.Text == "Defeat")
+	if showResults and not resultsShown then
+		resultsTitle.Text = timerLabel.Text
+		local gradient = resultsTitle:FindFirstChildOfClass("UIGradient")
+		if gradient then gradient.Enabled = timerLabel.Text == "Victory" end
+		resultsTitle.TextColor3 = timerLabel.Text == "Victory" and GOLD or BAD
+		resultsScale.Scale = 0.6
+		TweenService:Create(resultsScale, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+	resultsShown = showResults
+	results.Visible = showResults
 
 	-- Second line: team objectives, including their final counts on the results screen
 	local inMatch = state == States.Countdown or state == States.Playing or state == States.Results
-	statusLabel.Visible = inMatch
-	divider.Visible = inMatch
+	for _, thing in { divider, relicBox, captureRule, captureBox } do thing.Visible = inMatch end
 	if inMatch then
 		local sandbox = match:GetAttribute("Sandbox")
-		local relics = ("Relics %d/%d"):format(
+		local relics = ("%d/%d"):format(
 			match:GetAttribute("RelicsCollected") or 0,
 			sandbox and match:GetAttribute("RelicsTotal") or match:GetAttribute("RelicsNeeded") or Config.RELICS_NEEDED)
 		local captures = match:GetAttribute("TeamCaptures") or 0
 		local limit = match:GetAttribute("CaptureLimit") or Config.CAPTURE_LIMIT
-		local captureText = sandbox and ("Captures %d"):format(captures) or ("Captures %d/%d"):format(captures, limit)
-		statusLabel.Text = ("%s  ·  %s"):format(relics, captureText)
+		local captureText = sandbox and tostring(captures) or ("%d/%d"):format(captures, limit)
+		if relicValue.Text ~= relics then
+			if relicValue.Text ~= "" then UIKit.pop(relicValue, 0.3) end
+			relicValue.Text = relics
+		end
+		if captureValue.Text ~= captureText then
+			if captureValue.Text ~= "" then UIKit.pop(captureValue, 0.3) end
+			captureValue.Text = captureText
+		end
 	end
 
 	-- Messages: a recent local flash, else your own situation, else the server's message
@@ -192,6 +306,7 @@ RunService.RenderStepped:Connect(function()
 	announceLabel.Text = text
 	announceLabel.TextColor3 = color
 	announceLabel.Visible = text ~= ""
+	announceLabel.Position = showResults and UDim2.new(0.5, 0, 0.42, 92) or UDim2.new(0.5, 0, 0, 76)
 
 	-- Progress bars, for collecting a relic or destroying a ward: the server says when it started
 	-- (CollectSince); the bar is filled here every frame so it moves smoothly

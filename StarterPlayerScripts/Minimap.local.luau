@@ -25,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local FogState = require(script.Parent:WaitForChild("FogState"))
 local falseRelicIds = require(script.Parent:WaitForChild("FalseRelicIds"))
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -75,10 +76,47 @@ outline.BackgroundTransparency = 1
 outline.ZIndex = 2
 outline.Parent = frame
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(150, 150, 140)
-stroke.Thickness = 1.5
-stroke.Transparency = 0.2
+stroke.Color = UIKit.COLOR.bronze
+stroke.Thickness = 2
+stroke.Transparency = 0
 stroke.Parent = outline
+
+-- set in stone: a dark backing a little bigger than the map, a fine second rim round it, and a gold
+-- stud at each of the diamond's four points
+local DIAMOND = 1 / math.sqrt(2) / 1.04
+local backing = Instance.new("Frame")
+backing.Name = "Backing"
+backing.AnchorPoint = Vector2.new(0.5, 0.5)
+backing.Position = UDim2.fromScale(0.5, 0.5)
+backing.Size = UDim2.fromScale(DIAMOND * 1.06, DIAMOND * 1.06)
+backing.Rotation = 45
+backing.BackgroundColor3 = UIKit.COLOR.stoneDeep
+backing.BackgroundTransparency = 0.15
+backing.BorderSizePixel = 0
+backing.ZIndex = 0
+backing.Parent = frame
+local backingRim = Instance.new("UIStroke")
+backingRim.Color = UIKit.COLOR.bronze
+backingRim.Thickness = 1
+backingRim.Transparency = 0.45
+backingRim.Parent = backing
+for _, at in { Vector2.new(0.5, 0.5 - DIAMOND * 1.06 / math.sqrt(2)), Vector2.new(0.5 + DIAMOND * 1.06 / math.sqrt(2), 0.5),
+	Vector2.new(0.5, 0.5 + DIAMOND * 1.06 / math.sqrt(2)), Vector2.new(0.5 - DIAMOND * 1.06 / math.sqrt(2), 0.5) } do
+	local stud = Instance.new("Frame")
+	stud.Name = "Stud"
+	stud.AnchorPoint = Vector2.new(0.5, 0.5)
+	stud.Position = UDim2.fromScale(at.X, at.Y)
+	stud.Size = UDim2.fromOffset(6, 6)
+	stud.Rotation = 45
+	stud.BackgroundColor3 = UIKit.COLOR.bronze
+	stud.BorderSizePixel = 0
+	stud.ZIndex = 3
+	stud.Parent = frame
+	local studRim = Instance.new("UIStroke")
+	studRim.Color = UIKit.COLOR.outline
+	studRim.Thickness = 1
+	studRim.Parent = stud
+end
 
 local picture = Instance.new("ImageLabel")
 picture.Name = "Fog"

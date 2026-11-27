@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local player = Players.LocalPlayer
@@ -49,8 +50,10 @@ label.AnchorPoint = Vector2.new(0.5, 0)
 label.Position = UDim2.new(0.5, 0, 0, 230)
 label.Size = UDim2.fromOffset(520, 60)
 label.BackgroundTransparency = 1
-label.Font = Enum.Font.GothamBlack
-label.TextSize = 26
+label.FontFace = UIKit.FONT.display
+label.TextSize = 40
+label.RichText = true
+label.Size = UDim2.fromOffset(520, 76)
 label.TextColor3 = Color3.fromRGB(235, 225, 255)
 label.TextStrokeTransparency = 0.3
 label.TextWrapped = true
@@ -85,10 +88,10 @@ RunService.RenderStepped:Connect(function(dt)
 		f.BackgroundTransparency = 1 - strength * level
 	end
 	if state == "dread" then
-		label.Text = ("DREAD  %.1f\nReach a sanctuary or a teammate"):format(dreadLeft)
+		label.Text = ("Dread  %.1f\n%s"):format(dreadLeft, ("<font face=\"BuilderSans\" weight=\"bold\" size=\"18\">%s</font>"):format("Reach a sanctuary or a teammate"))
 		label.TextColor3 = Color3.fromRGB(235, 225, 255)
 	elseif state == "feared" then
-		label.Text = "FEARED\nThe monsters can see you"
+		label.Text = "Feared\n<font face=\"BuilderSans\" weight=\"bold\" size=\"18\">The monsters can see you</font>"
 		label.TextColor3 = Color3.fromRGB(255, 120, 120)
 	elseif os.clock() < safeUntil then
 		label.Text = "Safe"

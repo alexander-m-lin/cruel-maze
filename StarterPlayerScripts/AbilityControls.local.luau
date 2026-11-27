@@ -45,7 +45,8 @@ local INPUTS = {
 	Secondary = { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 },
 	Ultimate = { Enum.KeyCode.E, Enum.KeyCode.ButtonY },
 }
-local GOLD = Color3.fromRGB(235, 190, 90)
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
+local GOLD = UIKit.COLOR.gold
 
 -- Monsters use their Primary (e.g. Fear Eater's Devour) with the left mouse button
 local function isMonster() return player:GetAttribute("Role") == Config.Roles.Monster end
@@ -62,7 +63,7 @@ local function shortcut(slot)
 	elseif slot == "Primary" and isMonster() then
 		key = "LMB"
 	end
-	return ("[%s]\n"):format(key)
+	return key
 end
 
 local function myHero()
@@ -169,10 +170,10 @@ message.Size = UDim2.new(1, 0, 0, 36)
 message.TextWrapped = true
 message.TextYAlignment = Enum.TextYAlignment.Bottom
 message.BackgroundTransparency = 1
-message.Font = Enum.Font.GothamMedium
-message.TextSize = 14
-message.TextColor3 = Color3.fromRGB(240, 230, 210)
-message.TextStrokeTransparency = 0.4
+message.FontFace = UIKit.FONT.bold
+message.TextSize = 15
+message.TextColor3 = UIKit.COLOR.text
+message.TextStrokeTransparency = 0.3
 message.Text = ""
 message.Parent = bar
 local messageUntil = 0
@@ -186,16 +187,25 @@ nightmare.Name = "NightmareDuration"
 nightmare.AnchorPoint = Vector2.new(0.5, 1)
 nightmare.Position = UDim2.new(0.5, 0, 1, -136)
 nightmare.Size = UDim2.fromOffset(280, 24)
-nightmare.BackgroundColor3 = Color3.fromRGB(35, 25, 45)
+nightmare.BackgroundColor3 = UIKit.COLOR.stoneDeep
 nightmare.ClipsDescendants = true
 nightmare.Visible = false
 nightmare.Parent = gui
 Instance.new("UICorner", nightmare).CornerRadius = UDim.new(0, 6)
+local nightmareRim = Instance.new("UIStroke")
+nightmareRim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+nightmareRim.Color = UIKit.COLOR.monster
+nightmareRim.Transparency = 0.3
+nightmareRim.Parent = nightmare
 
 local nightmareFill = Instance.new("Frame")
 nightmareFill.Name = "Fill"
 nightmareFill.Size = UDim2.fromScale(1, 1)
 nightmareFill.BackgroundColor3 = Color3.fromRGB(116, 57, 174)
+local fillShade = Instance.new("UIGradient")
+fillShade.Rotation = 90
+fillShade.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
+fillShade.Parent = nightmareFill
 nightmareFill.BorderSizePixel = 0
 nightmareFill.Parent = nightmare
 
@@ -203,7 +213,7 @@ local nightmareLabel = Instance.new("TextLabel")
 nightmareLabel.Name = "Time"
 nightmareLabel.Size = UDim2.fromScale(1, 1)
 nightmareLabel.BackgroundTransparency = 1
-nightmareLabel.Font = Enum.Font.GothamBold
+nightmareLabel.FontFace = UIKit.FONT.heading
 nightmareLabel.TextSize = 14
 nightmareLabel.TextColor3 = Color3.new(1, 1, 1)
 nightmareLabel.ZIndex = 2
@@ -277,17 +287,18 @@ for index, slot in Heroes.SLOTS do
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.new(1 / 3, -16 / 3, 1, 0)
 	b.LayoutOrder = index
-	b.BackgroundColor3 = Color3.fromRGB(36, 30, 24)
-	b.BackgroundTransparency = 0.1
+	b.BackgroundColor3 = UIKit.COLOR.stone
+	b.BackgroundTransparency = 0
 	b.BorderSizePixel = 0
 	b.AutoButtonColor = true
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.TextWrapped = true
 	b.Text = ""
 	b.Parent = slots
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+	-- stone, lit from above
+	local light = Instance.new("UIGradient")
+	light.Rotation = 90
+	light.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 140, 150))
+	light.Parent = b
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = GOLD
@@ -307,12 +318,40 @@ for index, slot in Heroes.SLOTS do
 	caption.Size = UDim2.new(1, -4, 1, 0)
 	caption.Position = UDim2.fromOffset(2, 0)
 	caption.BackgroundTransparency = 1
-	caption.Font = b.Font
-	caption.TextSize = b.TextSize
-	caption.TextColor3 = b.TextColor3
+	caption.FontFace = UIKit.FONT.heading
+	caption.TextSize = 14
+	caption.TextColor3 = UIKit.COLOR.text
 	caption.TextWrapped = true
+	caption.RichText = true
 	caption.ZIndex = 3
 	caption.Parent = b
+	local captionStroke = Instance.new("UIStroke")
+	captionStroke.Color = UIKit.COLOR.outline
+	captionStroke.Thickness = 1
+	captionStroke.Transparency = 0.3
+	captionStroke.Parent = caption
+	-- its key, on a small gold-rimmed badge on the top-left corner
+	local badge = Instance.new("TextLabel")
+	badge.Name = "Key"
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.fromOffset(6, 6)
+	badge.Size = UDim2.fromOffset(0, 20)
+	badge.AutomaticSize = Enum.AutomaticSize.X
+	badge.BackgroundColor3 = UIKit.COLOR.stoneDeep
+	badge.FontFace = UIKit.FONT.number
+	badge.TextSize = 12
+	badge.TextColor3 = GOLD
+	badge.ZIndex = 5
+	badge.Parent = b
+	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 5)
+	local badgePad = Instance.new("UIPadding")
+	badgePad.PaddingLeft, badgePad.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
+	badgePad.Parent = badge
+	local badgeRim = Instance.new("UIStroke")
+	badgeRim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	badgeRim.Color = GOLD
+	badgeRim.Transparency = 0.3
+	badgeRim.Parent = badge
 	b.Activated:Connect(function() tapped(slot) end)
 	local corner = b:FindFirstChildOfClass("UICorner")
 	local shadeCorner = shade:FindFirstChildOfClass("UICorner")
@@ -320,7 +359,7 @@ for index, slot in Heroes.SLOTS do
 	textLimit.MaxTextSize = 14
 	textLimit.MinTextSize = 7
 	textLimit.Parent = caption
-	buttons[slot] = { button = b, caption = caption, shade = shade, stroke = stroke, shortcut = shortcut(slot),
+	buttons[slot] = { button = b, caption = caption, shade = shade, stroke = stroke, shortcut = shortcut(slot), badge = badge,
 		thickness = stroke.Thickness, readyAt = nil, corner = corner, shadeCorner = shadeCorner }
 end
 
@@ -338,7 +377,7 @@ autoCatch.Position = UDim2.new(0, -6, 1, 0)
 autoCatch.Size = UDim2.fromOffset(46, 20)
 autoCatch.BorderSizePixel = 0
 autoCatch.AutoButtonColor = true
-autoCatch.Font = Enum.Font.GothamBold
+autoCatch.FontFace = UIKit.FONT.number
 autoCatch.TextSize = 11
 autoCatch.Text = "AUTO"
 autoCatch.ZIndex = 4
@@ -351,7 +390,7 @@ autoStroke.Color = GOLD
 autoStroke.Parent = autoCatch
 local function showAutoCatch()
 	local on = player:GetAttribute("AutoCatch") == true
-	autoCatch.BackgroundColor3 = on and GOLD or Color3.fromRGB(36, 30, 24)
+	autoCatch.BackgroundColor3 = on and GOLD or UIKit.COLOR.stoneDeep
 	autoCatch.BackgroundTransparency = on and 0 or 0.1
 	autoCatch.TextColor3 = on and Color3.fromRGB(30, 22, 12) or Color3.fromRGB(200, 190, 170)
 	autoStroke.Transparency = on and 0 or 0.55
@@ -425,16 +464,23 @@ RunService.RenderStepped:Connect(function()
 		b.button.Visible = def ~= nil
 		if not def then continue end
 		if def.soon then                           -- not built yet
-			b.caption.Text = ("%s%s\n(soon)"):format(b.shortcut, def.name)
+			b.caption.Text = ("%s\n<font size=\"11\">(soon)</font>"):format(def.name)
 			b.shade.Size = UDim2.fromScale(1, 1)
 			continue
 		end
 		local left = math.max(0, (player:GetAttribute("AbilityReady" .. slot) or 0) - now)
 		local state = def.id == "Detonation" and player:GetAttribute("DetonationState")
 		local label = state == "Armed" and "Detonate" or def.name
-		local detail = state and state ~= "Armed" and ("\n%s"):format(state)
-			or left > 0 and ("\n%ds"):format(math.ceil(left)) or ""
-		b.caption.Text = ("%s%s%s"):format(b.shortcut, label, detail)
+		-- recharging: the seconds left, big, over its name
+		if state and state ~= "Armed" then
+			b.caption.Text = ("%s\n<font size=\"11\">%s</font>"):format(label, state)
+		elseif left > 0 then
+			b.caption.Text = ("<font face=\"BuilderSans\" weight=\"heavy\" size=\"24\">%d</font>\n<font size=\"11\">%s</font>"):format(math.ceil(left), label)
+		else
+			b.caption.Text = label
+		end
+		b.badge.Text = b.shortcut
+		b.badge.Visible = b.shortcut ~= ""
 		b.shade.Size = UDim2.fromScale(1, math.clamp(left / def.cooldown, 0, 1))
 		-- the gold edge is dim while it recharges, and swells once as it comes back
 		if armed and armed.slot == slot and (left > 0 or armed.def ~= def) then disarm() end

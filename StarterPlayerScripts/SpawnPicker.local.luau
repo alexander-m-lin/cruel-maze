@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local States = require(ReplicatedStorage:WaitForChild("Config")).States
@@ -28,32 +29,24 @@ screen.DisplayOrder = 10
 screen.Enabled = false
 screen.Parent = player:WaitForChild("PlayerGui")
 
-local panel = Instance.new("Frame")
-panel.AnchorPoint = Vector2.new(0.5, 0.5)
-panel.Position = UDim2.fromScale(0.5, 0.55)
-panel.Size = UDim2.new(1, -16, 0.9, -16)
-panel.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
-panel.BackgroundTransparency = 0.25
-panel.Parent = screen
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+local panelOuter, panel = UIKit.panel(screen, {
+	name = "Picker", anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.55),
+	size = UDim2.new(1, -16, 0.9, -16),
+})
 local limit = Instance.new("UISizeConstraint")
 limit.MaxSize = Vector2.new(MAP_SIZE + 60, MAP_SIZE + 90)
-limit.Parent = panel
+limit.Parent = panelOuter
 
-local title = Instance.new("TextLabel")
-title.BackgroundTransparency = 1
-title.Size = UDim2.new(1, 0, 0, 40)
-title.Position = UDim2.fromOffset(0, 8)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 20
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Text = "Choose where to respawn"
-title.Parent = panel
+local title = UIKit.label(panel, "Choose where to respawn", "title", {
+	Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 8), TextSize = 30, ZIndex = 2,
+})
+UIKit.divider(panel, { Size = UDim2.new(0.6, 0, 0, 12), Position = UDim2.new(0.2, 0, 0, 46), ZIndex = 2 })
 
 local map = Instance.new("Frame")             -- the area the diamond sits in
 map.BackgroundTransparency = 1
 map.AnchorPoint = Vector2.new(0.5, 0)
 map.Position = UDim2.new(0.5, 0, 0, 56)
+map.ZIndex = 2
 map.Parent = panel
 local function fitMap()
 	local side = math.max(1, math.min(panel.AbsoluteSize.X - 60, panel.AbsoluteSize.Y - 90))
@@ -67,11 +60,12 @@ outline.AnchorPoint = Vector2.new(0.5, 0.5)
 outline.Position = UDim2.fromScale(0.5, 0.5)
 outline.Size = UDim2.fromScale(1 / math.sqrt(2), 1 / math.sqrt(2))
 outline.Rotation = 45
-outline.BackgroundColor3 = Color3.fromRGB(60, 62, 70)
-outline.BackgroundTransparency = 0.3
+outline.BackgroundColor3 = UIKit.COLOR.stoneDeep
+outline.BackgroundTransparency = 0.1
+outline.ZIndex = 2
 outline.Parent = map
 local stroke = Instance.new("UIStroke", outline)
-stroke.Color = Color3.fromRGB(140, 150, 130)
+stroke.Color = UIKit.COLOR.bronze
 stroke.Thickness = 2
 
 -- Relative to the map so sanctuary buttons follow it through a resize.

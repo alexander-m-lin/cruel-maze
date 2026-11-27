@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
@@ -62,7 +63,7 @@ message.AnchorPoint = Vector2.new(0.5, 1)
 message.Position = UDim2.new(0.5, 0, 0, -6)
 message.Size = UDim2.new(1, 0, 0, 22)
 message.BackgroundTransparency = 1
-message.Font = Enum.Font.GothamMedium
+message.FontFace = UIKit.FONT.bold
 message.TextSize = 15
 message.TextColor3 = Color3.fromRGB(235, 225, 245)
 message.TextStrokeTransparency = 0.4
@@ -71,21 +72,34 @@ message.Parent = panel
 
 local barBack = Instance.new("Frame")
 barBack.Size = UDim2.new(1, 0, 0, 22)
-barBack.BackgroundColor3 = Color3.fromRGB(22, 16, 30)
+barBack.BackgroundColor3 = UIKit.COLOR.stoneDeep
 barBack.BackgroundTransparency = 0.1
 barBack.BorderSizePixel = 0
 barBack.Parent = panel
 Instance.new("UICorner", barBack).CornerRadius = UDim.new(0, 6)
+do
+	local rim = Instance.new("UIStroke")
+	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	rim.Color = UIKit.COLOR.bronze
+	rim.Transparency = 0.35
+	rim.Parent = barBack
+end
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.fromScale(1, 1)
 barFill.BackgroundColor3 = PURPLE
 barFill.BorderSizePixel = 0
 barFill.Parent = barBack
 Instance.new("UICorner", barFill).CornerRadius = UDim.new(0, 6)
+do
+	local lit = Instance.new("UIGradient")
+	lit.Rotation = 90
+	lit.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
+	lit.Parent = barFill
+end
 local barText = Instance.new("TextLabel")
 barText.Size = UDim2.fromScale(1, 1)
 barText.BackgroundTransparency = 1
-barText.Font = Enum.Font.GothamBold
+barText.FontFace = UIKit.FONT.heading
 barText.TextSize = 14
 barText.TextColor3 = Color3.new(1, 1, 1)
 barText.ZIndex = 2
@@ -96,16 +110,51 @@ for i, tool in TOOLS do
 	local b = Instance.new("TextButton")
 	b.Position = UDim2.new((i - 1) / #TOOLS, i == 1 and 0 or 4, 0, 30)
 	b.Size = UDim2.new(1 / #TOOLS, -6, 0, 74)
-	b.BackgroundColor3 = Color3.fromRGB(34, 26, 44)
-	b.BackgroundTransparency = 0.1
+	b.BackgroundColor3 = UIKit.COLOR.stone
+	b.BackgroundTransparency = 0
 	b.BorderSizePixel = 0
 	b.AutoButtonColor = true
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
-	b.TextColor3 = Color3.new(1, 1, 1)
+	b.FontFace = UIKit.FONT.heading
+	b.TextSize = 15
+	b.TextColor3 = UIKit.COLOR.text
 	b.TextWrapped = true
+	b.RichText = true
 	b.Parent = panel
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+	do
+		local light = Instance.new("UIGradient")
+		light.Rotation = 90
+		light.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 140, 150))
+		light.Parent = b
+		local edge = Instance.new("UIStroke")         -- a faint purple rim always; bright while placing
+		edge.Name = "Edge"
+		edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		edge.Color = UIKit.COLOR.monster
+		edge.Transparency = 0.6
+		edge.Parent = b
+		local badge = Instance.new("TextLabel")       -- its key on a small badge on the corner
+		badge.Name = "Key"
+		badge.AnchorPoint = Vector2.new(0.5, 0.5)
+		badge.Position = UDim2.fromOffset(6, 6)
+		badge.Size = UDim2.fromOffset(20, 20)
+		badge.BackgroundColor3 = UIKit.COLOR.stoneDeep
+		badge.FontFace = UIKit.FONT.number
+		badge.TextSize = 12
+		badge.TextColor3 = UIKit.COLOR.gold
+		badge.Text = tostring(i)
+		badge.ZIndex = 5
+		badge.Parent = b
+		Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 5)
+		local badgeRim = Instance.new("UIStroke")
+		badgeRim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		badgeRim.Color = UIKit.COLOR.gold
+		badgeRim.Transparency = 0.3
+		badgeRim.Parent = badge
+		local outline = Instance.new("UIStroke")
+		outline.Color = UIKit.COLOR.outline
+		outline.Transparency = 0.3
+		outline.Parent = b
+	end
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
 	stroke.Color = PURPLE_BRIGHT
@@ -138,10 +187,10 @@ tip.Parent = gui
 local nameBox = Instance.new("TextLabel")
 nameBox.AutomaticSize = Enum.AutomaticSize.XY
 nameBox.Size = UDim2.fromOffset(0, 0)
-nameBox.BackgroundColor3 = Color3.fromRGB(22, 16, 30)
+nameBox.BackgroundColor3 = UIKit.COLOR.stoneDeep
 nameBox.BackgroundTransparency = 0.1
 nameBox.BorderSizePixel = 0
-nameBox.Font = Enum.Font.GothamBold
+nameBox.FontFace = UIKit.FONT.heading
 nameBox.TextSize = 15
 nameBox.TextColor3 = Color3.new(1, 1, 1)
 nameBox.Parent = tip
@@ -160,7 +209,7 @@ end
 local CLOCK_SIZE = 46
 local clock = Instance.new("Frame")
 clock.Size = UDim2.fromOffset(CLOCK_SIZE, CLOCK_SIZE)
-clock.BackgroundColor3 = Color3.fromRGB(22, 16, 30)
+clock.BackgroundColor3 = UIKit.COLOR.stoneDeep
 clock.BackgroundTransparency = 0.15
 clock.BorderSizePixel = 0
 clock.Parent = tip
@@ -199,7 +248,7 @@ end
 local clockText = Instance.new("TextLabel")
 clockText.Size = UDim2.fromScale(1, 1)
 clockText.BackgroundTransparency = 1
-clockText.Font = Enum.Font.GothamBold
+clockText.FontFace = UIKit.FONT.number
 clockText.TextSize = 16
 clockText.TextColor3 = Color3.new(1, 1, 1)
 clockText.TextStrokeTransparency = 0.3
@@ -500,10 +549,13 @@ RunService.RenderStepped:Connect(function()
 		local readyAt = player:GetAttribute("ToolReady" .. id) or 0
 		local left = math.max(0, readyAt - now)
 		local extra = ""
-		if id == "FalseRelic" then extra = ("\n%d left"):format(player:GetAttribute("FalseRelicsLeft") or 0) end
-		b.button.Text = ("[%d] %s%s%s%s"):format(table.find(TOOLS, b.tool), b.tool.name,
-			manaOn and ("\n%d mana"):format(def.cost) or "", extra,
-			left > 0 and ("  ·  %ds"):format(math.ceil(left)) or "")
+		if id == "FalseRelic" then extra = ("%d left"):format(player:GetAttribute("FalseRelicsLeft") or 0) end
+		local details = {}
+		if manaOn then table.insert(details, ("%d mana"):format(def.cost)) end
+		if extra ~= "" then table.insert(details, extra) end
+		if left > 0 then table.insert(details, ("%ds"):format(math.ceil(left))) end
+		b.button.Text = #details > 0 and ("%s\n<font face=\"BuilderSans\" weight=\"bold\" size=\"12\" color=\"#%s\">%s</font>"):format(
+			b.tool.name, UIKit.COLOR.dim:ToHex(), table.concat(details, "  ·  ")) or b.tool.name
 		b.shade.Size = UDim2.fromScale(1, def.cooldown > 0 and math.clamp(left / def.cooldown, 0, 1) or 0)
 		b.stroke.Transparency = placing == id and 0 or 1
 		b.button.TextTransparency = mana < def.cost and 0.45 or 0

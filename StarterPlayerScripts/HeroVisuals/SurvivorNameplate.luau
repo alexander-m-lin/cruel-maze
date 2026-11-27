@@ -51,7 +51,7 @@ function Nameplate.new(character, head, humanoid, displayName, presentation)
 	name.Size = UDim2.fromOffset(0, 25)
 	name.AutomaticSize = Enum.AutomaticSize.X
 	name.BackgroundTransparency = 1
-	name.Font = Enum.Font.GothamBold
+	name.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)   -- (UIKit's body face)
 	name.TextSize = 15
 	name.Text = displayName
 	name.TextColor3 = Color3.new(1, 1, 1)

@@ -239,17 +239,30 @@ function MazeBuilder.buildProgressBar(parent, adornee, color, height)
 	bar.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
 	bar.Enabled = false
 	bar.Adornee = adornee
+	bar.Size = UDim2.fromOffset(74, 12)
 	local back = Instance.new("Frame")
 	back.Size = UDim2.fromScale(1, 1)
-	back.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+	back.BackgroundColor3 = Color3.fromRGB(24, 21, 28)    -- (the UI kit's look: dark stone, a bronze rim)
 	back.BorderSizePixel = 0
+	back.ClipsDescendants = true
 	back.Parent = bar
+	Instance.new("UICorner", back).CornerRadius = UDim.new(0.5, 0)
+	local rim = Instance.new("UIStroke")
+	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	rim.Color = Color3.fromRGB(176, 136, 78)
+	rim.Thickness = 1.5
+	rim.Parent = back
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(0, 1)
 	fill.BackgroundColor3 = color
 	fill.BorderSizePixel = 0
 	fill.Parent = back
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(0.5, 0)
+	local lit = Instance.new("UIGradient")
+	lit.Rotation = 90
+	lit.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
+	lit.Parent = fill
 	bar.Parent = parent
 	return bar
 end
