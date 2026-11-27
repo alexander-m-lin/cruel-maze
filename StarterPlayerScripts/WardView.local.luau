@@ -1,15 +1,16 @@
 -- WARDS on this computer (the Maze Master's floating eyes; see WardEyes on the server):
 --   - each eye frantically scans the floor: it jerks round to look down at a new spot every half
---     second or so (always on the camera's side, within LOOK_RANGE of facing it, so its iris stays
---     in view), while its iris and pupil dart about the ball on their own (quick snaps, mostly
---     downward, a constant tremor), the pupil keeps dilating and shrinking, and the lids blink now
---     and then (sometimes twice)
+--     second or so (always on the camera's side, within LOOK_RANGE of facing it, so its pupil stays
+--     in view), while the fiery ball darts its slit pupil about on top of that (quick snaps, mostly
+--     downward, a constant tremor), the slit snaps wider and narrower (swapping the ball's picture
+--     between its Narrow/Mid/Wide ones), and the lids (if it has them) blink now and then
 --   - for the monster side: while a survivor is destroying one, a purple ring pulses out from it
 --     every half second, drawn over the fog and walls (like MonsterPing), so you know where
 -- Whether you can see a ward at all is FogOfWar's job.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local ContentProvider = game:GetService("ContentProvider")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -23,16 +24,16 @@ local BOB_HEIGHT = 0.3       -- studs up and down
 local BOB_TIME = 1.6         -- seconds per bob
 local LOOK_EVERY = 0.55      -- seconds (roughly) between the whole eye jerking to a new direction
 local LOOK_SPEED = 16        -- how quickly it turns to look (higher = snappier)
-local LOOK_RANGE = 35        -- degrees: the furthest it turns away from facing the camera, sideways
-local LOOK_DOWN_MIN = 3      -- degrees it looks down at the floor: the least
-local LOOK_DOWN_MAX = 15     -- and the most (much more and the camera, above, loses sight of the iris)
+local LOOK_RANGE = 25        -- degrees: the furthest it turns away from facing the camera, sideways
+local LOOK_DOWN_MIN = -14    -- degrees it looks down at the floor: the least (below 0: up, toward the camera)
+local LOOK_DOWN_MAX = 4      -- and the most (much more and the camera, above, sees the pupil slide off the front)
 local GLANCE_EVERY = 0.16    -- seconds (roughly) between the iris darting to a new spot on the ball
 local GLANCE_SPEED = 40      -- how quickly the iris snaps there
-local GLANCE_YAW = 24        -- degrees: how far round the ball the iris darts, sideways
-local GLANCE_UP = 4          -- and up (the slit between the lids is narrow)
-local GLANCE_DOWN = 14       -- and down
+local GLANCE_YAW = 16        -- degrees: how far round the ball the iris darts, sideways
+local GLANCE_UP = 5          -- and up
+local GLANCE_DOWN = 10       -- and down
 local TREMOR = 2.5           -- degrees of shaking, all the time
-local DILATE = 0.45          -- the slit pupil widens and narrows by this much (x its width)
+local DILATE_EVERY = 0.35   -- seconds (roughly) between the slit snapping wider or narrower
 local BLINK_EVERY = 3        -- seconds (roughly) between blinks
 local BLINK_TIME = 0.16      -- seconds a blink takes, shut and open again
 local BLINK_UPPER = 50       -- degrees the upper lid swings down to shut
@@ -49,7 +50,8 @@ local PURPLE = Color3.fromRGB(190, 90, 255)
 ---------------------------------------------------------------- the eyes
 local eyes = {}   -- [model] = { base, parts = { {part, offset, gazes} }, yaw, wantYaw, nextLook, phase, gaze..., pupil }
 
-local GAZING = { Eye = true, Pupil = true }   -- the gaze: the fiery ball turns with its pupil, so the white-hot core stays round it
+local GAZING = { Ball = true }   -- the gaze: the fiery ball turns on top of the eye's look (its pupil is painted on)
+local WIDTHS = { "Narrow", "Mid", "Wide" }
 local LIDS = { LidUpper = -1, LidLower = 1 }   -- swing about the ball's centre to blink (which way: shut)
 local BLINK_ANGLE = { LidUpper = math.rad(BLINK_UPPER), LidLower = math.rad(BLINK_LOWER) }
 
@@ -73,8 +75,14 @@ RunService.RenderStepped:Connect(function(dt)
 					table.insert(e.parts, { part, eye.CFrame:Inverse() * part.CFrame, GAZING[part.Name], LIDS[part.Name] and part.Name })
 				end
 			end
-			local pupil = model:FindFirstChild("Pupil")
-			if pupil then e.pupil, e.pupilSize = pupil, pupil.Size end
+			local ball = model:FindFirstChild("Ball")
+			local mesh = ball and ball:FindFirstChildOfClass("SpecialMesh")
+			if mesh and mesh:GetAttribute("Mid") then
+				e.slit, e.width, e.nextDilate = mesh, "Mid", t
+				local ids = {}
+				for _, w in WIDTHS do table.insert(ids, mesh:GetAttribute(w)) end
+				task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)   -- so swapping doesn't flicker
+			end
 			eyes[model] = e
 			model.Destroying:Once(function() eyes[model] = nil end)
 		end
@@ -133,9 +141,16 @@ RunService.RenderStepped:Connect(function(dt)
 				part.CFrame = cf * offset
 			end
 		end
-		if e.pupil then
-			local swell = dead and 1.8 or 1 + DILATE * (math.sin(t * 7.3 + e.phase) * 0.6 + math.sin(t * 17.9 + e.phase * 3) * 0.4)
-			e.pupil.Size = Vector3.new(e.pupilSize.X, e.pupilSize.Y, e.pupilSize.Z * swell)   -- the slit widens and narrows
+		if e.slit and (t >= e.nextDilate or dead) then
+			local want = "Wide"
+			if not dead then
+				repeat want = WIDTHS[math.random(#WIDTHS)] until want ~= e.width
+			end
+			if want ~= e.width then
+				e.width = want
+				e.slit.TextureId = e.slit:GetAttribute(want)
+			end
+			e.nextDilate = t + DILATE_EVERY * (0.4 + 1.2 * math.random())
 		end
 	end
 end)

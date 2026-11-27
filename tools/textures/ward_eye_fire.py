@@ -190,3 +190,30 @@ for y in range(H):
         glow = 0.8 + 0.4 * n
         ball.append(tuple(ch * glow for ch in c))
 write_png("fire_ball.png", W, H, ball, False)
+
+# ---------------------------------------------------------------- the fiery eyeball with its pupil
+# The slit pupil painted onto the ball (so it curves with it), one picture per width: the game swaps
+# between them to widen and narrow it. The slit runs along the picture's across (longitude): on the
+# classic sphere mesh that comes out near upright (WardEyes rolls the ball the rest of the way).
+SLIT_LENGTH = 2.1                      # picture-radians from the front to each tip (the mesh squeezes
+                                       # the picture's across about 2.5 times, so this is ~45 degrees on the ball)
+SLITS = {"narrow": 0.09, "mid": 0.15, "wide": 0.23}   # radians: half its width at the middle (up and down isn't squeezed)
+EDGE = 0.012
+for name, half_w in SLITS.items():
+    out = list(ball)
+    for y in range(H):
+        lat = (0.5 - y / H) * math.pi
+        if abs(lat) > half_w + 0.1:
+            continue
+        for x in range(W):
+            lon = (x / W - 0.5) * 2 * math.pi
+            if abs(lon) > SLIT_LENGTH + 0.05:
+                continue
+            half = half_w * clamp(1 - abs(lon) / SLIT_LENGTH) ** 1.1
+            d = half - abs(lat)                       # radians inside the edge
+            rim = clamp(1 - abs(d) / 0.04) * 0.55 * clamp(1 - abs(lon) / SLIT_LENGTH) # dark-red rim
+            c = out[y * W + x]
+            c = mix(c, (90, 8, 2), rim)
+            c = mix(c, (6, 0, 0), clamp(d / EDGE + 0.5))
+            out[y * W + x] = c
+    write_png("fire_ball_" + name + ".png", W, H, out, False)

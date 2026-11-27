@@ -254,8 +254,8 @@ RunService.RenderStepped:Connect(function()
 	local now = workspace:GetServerTimeNow()
 	for _, ward in CollectionService:GetTagged("WardEye") do
 		local off = (ward:GetAttribute("DisabledUntil") or 0) > now
-		local eye = ward:FindFirstChild("Eye")
-		local mesh = eye and eye:FindFirstChildOfClass("SpecialMesh")
+		local ball = ward:FindFirstChild("Ball")
+		local mesh = ball and ball:FindFirstChildOfClass("SpecialMesh")
 		if mesh then mesh.VertexColor = off and Vector3.new(0.22, 0.2, 0.2) or Vector3.one end
 	end
 end)
