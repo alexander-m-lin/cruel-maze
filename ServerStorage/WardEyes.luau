@@ -89,15 +89,14 @@ local SCLERA_TEX = "rbxassetid://89500774510725"   -- veined white, red veins fr
 local IRIS_TEX = "rbxassetid://126304403347285"    -- radial fibres, grey on transparency (tinted)
 local PUPIL_TEX = "rbxassetid://117849194939445"   -- a soft-edged black disc
 local EYE_SIZE = 2.2
-local LID = Color3.fromRGB(105, 50, 60)
+local LID = Color3.fromRGB(88, 46, 52)
 
--- The eye: a bloodshot ball with a glowing purple iris and a black pupil, wrapped in fleshy lids
--- that leave an almond slit at the front, with a few tendrils dangling below, which (on players'
--- computers, WardView) bobs, blinks and darts its gaze around frantically. Parts: Eye (the ball,
--- the model's PrimaryPart), Iris and Pupil (the gaze: WardView turns them over the ball on their
--- own), Fibres (the iris pattern, on the Iris), Socket (the flesh round the back), LidUpper and
--- LidLower (WardView swings them about the ball's centre to blink), Tendril*. Nothing about it is
--- solid or blocks sight.
+-- The eye: a bloodshot ball with a glowing purple iris and a black pupil, in thin fleshy lids that
+-- leave an almond slit at the front, which (on players' computers, WardView) bobs, blinks and
+-- frantically scans the floor. Parts: Eye (the ball, the model's PrimaryPart), Iris and Pupil (the
+-- gaze: WardView turns them over the ball on their own), Fibres (the iris pattern, on the Iris),
+-- LidUpper and LidLower (WardView swings them about the ball's centre to blink). Nothing about it
+-- is solid or blocks sight.
 local function buildEye(parent, id, at)
 	local model = Instance.new("Model")
 	model.Name = "Ward" .. id
@@ -133,16 +132,16 @@ local function buildEye(parent, id, at)
 	mesh.TextureId = SCLERA_TEX
 	mesh.Scale = Vector3.one * (EYE_SIZE / SPHERE_NATIVE)
 	mesh.Parent = eye
-	local iris = part("Iris", Enum.PartType.Cylinder, Vector3.new(0.2, 1.05, 1.05), IRIS, Enum.Material.Neon)
-	iris.CFrame = eye.CFrame * CFrame.new(0, 0, -1.0) * FACE_OUT
+	local iris = part("Iris", Enum.PartType.Cylinder, Vector3.new(0.14, 1.05, 1.05), IRIS, Enum.Material.Neon)
+	iris.CFrame = eye.CFrame * CFrame.new(0, 0, -1.05) * FACE_OUT   -- just clear of the ball's front, its rim sunk in
 	decal(iris, IRIS_TEX, Color3.fromRGB(60, 10, 90), 0.15).Name = "Fibres"
-	local pupil = part("Pupil", Enum.PartType.Cylinder, Vector3.new(0.22, 0.5, 0.5), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+	local pupil = part("Pupil", Enum.PartType.Cylinder, Vector3.new(0.14, 0.5, 0.5), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
 	pupil.Transparency = 1
-	pupil.CFrame = eye.CFrame * CFrame.new(0, 0, -1.02) * FACE_OUT
+	pupil.CFrame = eye.CFrame * CFrame.new(0, 0, -1.065) * FACE_OUT
 	decal(pupil, PUPIL_TEX, Color3.new(0, 0, 0))
 
-	-- the lids: three squashed balls round the eye (one behind, one hooding the top, one cupping
-	-- the bottom), overlapping everywhere but an almond slit across the front
+	-- the lids: two balls a little bigger than the eye, one nudged up and back, one down and back,
+	-- wrapping it all round but for an almond slit across the front
 	local function flesh(name, size, offset)
 		local p = part(name, Enum.PartType.Ball, size, LID, Enum.Material.SmoothPlastic)
 		local m = Instance.new("SpecialMesh")
@@ -153,27 +152,9 @@ local function buildEye(parent, id, at)
 		p.CFrame = eye.CFrame * offset
 		return p
 	end
-	flesh("Socket", Vector3.new(2.5, 2.5, 2.5), CFrame.new(0, 0, 0.5))
-	flesh("LidUpper", Vector3.new(2.45, 1.85, 2.4), CFrame.new(0, 0.6, 0.22))
-	flesh("LidLower", Vector3.new(2.45, 1.7, 2.4), CFrame.new(0, -0.64, 0.26))
+	flesh("LidUpper", Vector3.new(2.34, 2.32, 2.34), CFrame.new(0, 0.34, 0.22))
+	flesh("LidLower", Vector3.new(2.34, 2.25, 2.34), CFrame.new(0, -0.36, 0.22))
 
-	-- tendrils dangling from under the lids
-	local function strand(name, from, to, width, color)
-		local p = part(name, Enum.PartType.Cylinder, Vector3.new((to - from).Magnitude, width, width), color, Enum.Material.SmoothPlastic)
-		p.CFrame = CFrame.lookAt((from + to) / 2, to) * FACE_OUT
-		return p
-	end
-	local back = eye.CFrame
-	local tendrils = {
-		{ Vector3.new(0.45, -0.75, 0.55), Vector3.new(0.6, -1.5, 0.75), Vector3.new(0.5, -2.1, 0.7) },
-		{ Vector3.new(-0.5, -0.7, 0.6), Vector3.new(-0.7, -1.35, 0.9), Vector3.new(-0.6, -1.9, 1.1) },
-		{ Vector3.new(0.05, -0.95, 0.4), Vector3.new(0.0, -1.6, 0.35), Vector3.new(0.15, -2.4, 0.5) },
-	}
-	for t, path in tendrils do
-		for i = 1, #path - 1 do
-			strand("Tendril" .. t .. "_" .. i, back * path[i], back * path[i + 1], 0.14 - i * 0.03, Color3.fromRGB(170, 85, 95))
-		end
-	end
 	local light = Instance.new("PointLight")
 	light.Color = IRIS
 	light.Range = 10
