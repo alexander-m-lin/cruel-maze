@@ -106,12 +106,20 @@ local LID_TEX = {
 }
 local EYE_SIZE = 2.2
 local LID_SIZE = 2.32
+-- the outline: a soft fiery ring just round the lid's edge (the black lid melts into the dark floor
+-- otherwise), a flat picture facing the camera through the eye's middle, so the lid hides its
+-- inner half (the effect kit's ring_edge: its line sits at 0.9 of its half-width)
+local HALO_TEX = "rbxassetid://84039569149325"
+local HALO_RADIUS = 1.18                           -- studs: the line, hugging the lid (1.16)
+local HALO_COLOR = Color3.new(1.4, 0.38, 0.06)    -- ember red; brighter than 1 reads like a glow
+local HALO_TRANSPARENCY = 0.5                      -- subtle
 
 -- The eye: a ball of fire with a big diamond slit of a pupil, in a black lid with an almond
 -- opening, which (on players' computers, WardView) bobs, blinks, searches and follows survivors.
 -- Parts: Eye (an invisible ball where the eye is: the model's PrimaryPart, carrying its light), Ball
 -- (the fiery eyeball: WardView turns it about inside the lid to look, and swaps its picture to widen
--- and narrow the slit), Lid (one ball just round it: still; WardView swaps its picture to blink).
+-- and narrow the slit), Lid (one ball just round it: still; WardView swaps its picture to blink),
+-- Halo (the fiery outline; WardView keeps it with the eye and dims it while disabled).
 -- Each one's pictures are attributes on it (Narrow/Mid/Wide/Dead, Open/Half/Shut). Nothing about
 -- it is solid or blocks sight.
 local function buildEye(parent, id, at)
@@ -151,6 +159,18 @@ local function buildEye(parent, id, at)
 	sphere("Ball", EYE_SIZE, EYE_TEX, "Wide", Enum.Material.Neon)   -- (lit from within, no shine)
 	local lid = sphere("Lid", LID_SIZE, LID_TEX, "Open", Enum.Material.Fabric)   -- (matte)
 	lid.Transparency = 0.02   -- (a touch: so the picture's see-through opening shows through)
+
+	local halo = part("Halo", Enum.PartType.Block, Vector3.new(2 * HALO_RADIUS / 0.9, 0.05, 2 * HALO_RADIUS / 0.9), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+	halo.Transparency = 1
+	local toCamera = Config.CAMERA_DIRECTION.Unit
+	local across = Vector3.new(-toCamera.Z, 0, toCamera.X).Unit
+	halo.CFrame = CFrame.fromMatrix(at, across, toCamera)   -- its top (the picture) faces the camera
+	local ring = Instance.new("Decal")
+	ring.Face = Enum.NormalId.Top
+	ring.Texture = HALO_TEX
+	ring.Color3 = HALO_COLOR
+	ring.Transparency = HALO_TRANSPARENCY
+	ring.Parent = halo
 
 	local light = Instance.new("PointLight")
 	light.Color = IRIS

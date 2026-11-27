@@ -133,6 +133,10 @@ RunService.RenderStepped:Connect(function(dt)
 			e.lid = model:FindFirstChild("Lid")
 			if e.ball then preload(e.ball, { "Narrow", "Wide", "Dead" }) end
 			if e.lid then preload(e.lid, { "Open", "Half", "Shut" }) end
+			e.halo = model:FindFirstChild("Halo")
+			e.haloTurn = e.halo and e.halo.CFrame.Rotation
+			e.haloRing = e.halo and e.halo:FindFirstChildOfClass("Decal")
+			e.haloSeen = e.haloRing and e.haloRing.Transparency
 			eyes[model] = e
 			model.Destroying:Once(function() eyes[model] = nil end)
 		end
@@ -189,6 +193,10 @@ RunService.RenderStepped:Connect(function(dt)
 		if e.ball then e.ball.CFrame = look * FLIP end
 		if e.lid then e.lid.CFrame = CFrame.new(center) * CFrame.Angles(0, CAM_YAW, 0) * FLIP end   -- the lid: still
 		eye.CFrame = CFrame.new(center)
+		if e.halo then
+			e.halo.CFrame = CFrame.new(center) * e.haloTurn
+			e.haloRing.Transparency = dead and 0.8 or e.haloSeen   -- dimmed while disabled
+		end
 
 		-- the slit: narrow while following someone, wide otherwise (burnt down while disabled)
 		setPicture(e.ball, dead and "Dead" or root and "Narrow" or "Wide")
