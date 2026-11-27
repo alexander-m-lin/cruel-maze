@@ -20,7 +20,6 @@
     ],
     "ask": [
       "mcp__Roblox_Studio__generate_scene",
-      "mcp__Roblox_Studio__upload_image",
       "mcp__Roblox_Studio__open_cloud_invoke"
     ]
   }
