@@ -82,29 +82,33 @@ function WardEyes:CanPlace(x, z)
 	return true
 end
 
--- The eye's pictures (assets/textures/WardEye, made by tools/textures/ward_eye_fire.py)
-local SPHERE_MESH = "rbxassetid://1185246"       -- Roblox's classic sphere: the picture's middle faces -Z
+-- The eye's pictures (assets/textures/WardEye, painted for this exact mesh by tools/textures/ward_eye_mesh.py)
+local SPHERE_MESH = "rbxassetid://1185246"       -- Roblox's classic sphere (front -Z)
 local SPHERE_NATIVE = 0.69                         -- its diameter at Scale 1, studs
-local SPHERE_ROLL = CFrame.Angles(0, 0, math.rad(-17))   -- turns the picture's across upright on that mesh
--- the whole ball an iris of flame, white-hot at the front, with a diamond slit of a pupil painted on
--- (so it curves with the ball), one picture per width: WardView swaps them to widen and narrow it
-local SLIT_TEX = {
-	Narrow = "rbxassetid://102243850189282",   -- fire_ball_narrow.png
-	Mid = "rbxassetid://125174177626476",      -- fire_ball_mid.png
-	Wide = "rbxassetid://76720697026387",      -- fire_ball_wide.png
+-- the eyeball: an iris of flame all over, white-hot at the front, with a tall diamond slit painted
+-- down it, one picture per width (WardView swaps them to widen and narrow it)
+local EYE_TEX = {
+	Narrow = "rbxassetid://99960923524996",    -- eye_narrow.png
+	Mid = "rbxassetid://124935564053457",      -- eye_mid.png
+	Wide = "rbxassetid://71332384212601",      -- eye_wide.png
 }
-local LID_TEX = "rbxassetid://74840407917904"      -- black leathery skin with creases, an ember tinge at the slit (lid.png)
+-- the lids: one ball round the eye, black leathery skin, see-through where they part (an almond
+-- across the front); WardView swaps these to blink
+local LID_TEX = {
+	Open = "rbxassetid://138222725482485",     -- lid_open.png
+	Half = "rbxassetid://70538021551670",      -- lid_half.png
+	Shut = "rbxassetid://128895372728420",     -- lid_shut.png (the whole ball)
+}
 local EYE_SIZE = 2.2
-local LIDS = false                                 -- (trying it without: the lids below are kept for now)
-local LID = Color3.fromRGB(24, 20, 22)
+local LID_SIZE = 2.32
 
--- The eye: a ball of fire with a big diamond slit of a pupil (in black lids, if LIDS), which (on
--- players' computers, WardView) bobs, blinks and frantically scans the floor. Parts: Eye (an
--- invisible ball where the eye is: the model's PrimaryPart, carrying its light), Ball (the fiery
--- eyeball: WardView turns it about to look, and swaps its picture to widen and narrow the slit;
--- the pictures' ids are attributes Narrow/Mid/Wide on its SpecialMesh), LidUpper and LidLower
--- (if LIDS; WardView swings them about the ball's centre to blink). Nothing about it is solid or
--- blocks sight.
+-- The eye: a ball of fire with a big diamond slit of a pupil, in a black lid with an almond
+-- opening, which (on players' computers, WardView) bobs, blinks and frantically scans the floor.
+-- Parts: Eye (an invisible ball where the eye is: the model's PrimaryPart, carrying its light), Ball
+-- (the fiery eyeball: WardView turns it about inside the lid to look, and swaps its picture to widen
+-- and narrow the slit), Lid (one ball just round it: WardView swaps its picture to blink). Each
+-- one's pictures are attributes on its SpecialMesh (Narrow/Mid/Wide, Open/Half/Shut). Nothing about
+-- it is solid or blocks sight.
 local function buildEye(parent, id, at)
 	local model = Instance.new("Model")
 	model.Name = "Ward" .. id
@@ -136,15 +140,11 @@ local function buildEye(parent, id, at)
 	local eye = part("Eye", Enum.PartType.Ball, Vector3.one * EYE_SIZE, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
 	eye.Transparency = 1
 	eye.CFrame = CFrame.new(at)
-	local _, mesh = sphere("Ball", Vector3.one * EYE_SIZE, SLIT_TEX.Mid, SPHERE_ROLL, Enum.Material.Neon)   -- (lit from within, no shine)
-	for width, texture in SLIT_TEX do mesh:SetAttribute(width, texture) end
-
-	-- the lids: two balls a little bigger than the eye, one nudged up and back, one down and back,
-	-- wrapping it all round but for an almond slit across the front
-	if LIDS then
-		sphere("LidUpper", Vector3.new(2.34, 2.32, 2.34), LID_TEX, CFrame.new(0, 0.46, 0.24), Enum.Material.Fabric, LID)
-		sphere("LidLower", Vector3.new(2.34, 2.25, 2.34), LID_TEX, CFrame.new(0, -0.42, 0.22), Enum.Material.Fabric, LID)
-	end
+	local _, ballMesh = sphere("Ball", Vector3.one * EYE_SIZE, EYE_TEX.Mid, CFrame.identity, Enum.Material.Neon)   -- (lit from within, no shine)
+	for name, texture in EYE_TEX do ballMesh:SetAttribute(name, texture) end
+	local lid, lidMesh = sphere("Lid", Vector3.one * LID_SIZE, LID_TEX.Open, CFrame.identity, Enum.Material.Fabric)   -- (matte)
+	lid.Transparency = 0.02   -- (a touch: so the picture's see-through opening shows through)
+	for name, texture in LID_TEX do lidMesh:SetAttribute(name, texture) end
 
 	local light = Instance.new("PointLight")
 	light.Color = IRIS

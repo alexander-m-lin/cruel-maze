@@ -3,7 +3,8 @@
 --     second or so (always on the camera's side, within LOOK_RANGE of facing it, so its pupil stays
 --     in view), while the fiery ball darts its slit pupil about on top of that (quick snaps, mostly
 --     downward, a constant tremor), the slit snaps wider and narrower (swapping the ball's picture
---     between its Narrow/Mid/Wide ones), and the lids (if it has them) blink now and then
+--     between its Narrow/Mid/Wide ones), and its lid blinks now and then, sometimes twice (swapping
+--     the lid's picture Open -> Half -> Shut and back)
 --   - for the monster side: while a survivor is destroying one, a purple ring pulses out from it
 --     every half second, drawn over the fog and walls (like MonsterPing), so you know where
 -- Whether you can see a ward at all is FogOfWar's job.
@@ -36,9 +37,6 @@ local TREMOR = 2.5           -- degrees of shaking, all the time
 local DILATE_EVERY = 0.35   -- seconds (roughly) between the slit snapping wider or narrower
 local BLINK_EVERY = 3        -- seconds (roughly) between blinks
 local BLINK_TIME = 0.16      -- seconds a blink takes, shut and open again
-local BLINK_UPPER = 50       -- degrees the upper lid swings down to shut
-local BLINK_LOWER = 14       -- and the lower lid up
-local DROOP = 0.45           -- a dead (EMP'd) ward's lids hang this far shut (x a blink)
 
 -- the camera's way (it's fixed): turning the eye by CAM_YAW faces it at the camera
 local CAM_YAW = math.atan2(-Config.CAMERA_DIRECTION.X, -Config.CAMERA_DIRECTION.Z)
@@ -52,8 +50,7 @@ local eyes = {}   -- [model] = { base, parts = { {part, offset, gazes} }, yaw, w
 
 local GAZING = { Ball = true }   -- the gaze: the fiery ball turns on top of the eye's look (its pupil is painted on)
 local WIDTHS = { "Narrow", "Mid", "Wide" }
-local LIDS = { LidUpper = -1, LidLower = 1 }   -- swing about the ball's centre to blink (which way: shut)
-local BLINK_ANGLE = { LidUpper = math.rad(BLINK_UPPER), LidLower = math.rad(BLINK_LOWER) }
+local LID_STATES = { "Open", "Half", "Shut" }
 
 local function wrap(a)   -- an angle to -pi..pi
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -72,7 +69,7 @@ RunService.RenderStepped:Connect(function(dt)
 			e.wantYaw = e.yaw
 			for _, part in model:GetChildren() do
 				if part:IsA("BasePart") then
-					table.insert(e.parts, { part, eye.CFrame:Inverse() * part.CFrame, GAZING[part.Name], LIDS[part.Name] and part.Name })
+					table.insert(e.parts, { part, eye.CFrame:Inverse() * part.CFrame, GAZING[part.Name] })
 				end
 			end
 			local ball = model:FindFirstChild("Ball")
@@ -82,6 +79,14 @@ RunService.RenderStepped:Connect(function(dt)
 				local ids = {}
 				for _, w in WIDTHS do table.insert(ids, mesh:GetAttribute(w)) end
 				task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)   -- so swapping doesn't flicker
+			end
+			local lid = model:FindFirstChild("Lid")
+			local lidMesh = lid and lid:FindFirstChildOfClass("SpecialMesh")
+			if lidMesh and lidMesh:GetAttribute("Open") then
+				e.lid, e.lidState = lidMesh, "Open"
+				local ids = {}
+				for _, k in LID_STATES do table.insert(ids, lidMesh:GetAttribute(k)) end
+				task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)
 			end
 			eyes[model] = e
 			model.Destroying:Once(function() eyes[model] = nil end)
@@ -130,16 +135,15 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		local shut = 0
 		if t >= e.blinkAt then shut = math.sin((t - e.blinkAt) / BLINK_TIME * math.pi) end
-		if dead then shut = math.max(shut, DROOP) end
+		local state = shut > 0.7 and "Shut" or shut > 0.25 and "Half" or "Open"
+		if dead and state == "Open" then state = "Half" end   -- a dead (EMP'd) ward's lid droops
+		if e.lid and state ~= e.lidState then
+			e.lidState = state
+			e.lid.TextureId = e.lid:GetAttribute(state)
+		end
 		for _, p in e.parts do
 			local part, offset = p[1], p[2]
-			if p[3] then
-				part.CFrame = cf * gaze * offset
-			elseif p[4] then
-				part.CFrame = cf * CFrame.Angles(LIDS[p[4]] * BLINK_ANGLE[p[4]] * shut, 0, 0) * offset
-			else
-				part.CFrame = cf * offset
-			end
+			part.CFrame = p[3] and cf * gaze * offset or cf * offset
 		end
 		if e.slit and (t >= e.nextDilate or dead) then
 			local want = "Wide"
