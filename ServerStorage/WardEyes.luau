@@ -36,7 +36,7 @@ local WardEyes = {}
 WardEyes.__index = WardEyes
 
 local EYE_HEIGHT = 3     -- sight lines run at this height (as in FogOfWar and Objectives)
-local IRIS = Color3.fromRGB(255, 90, 25)   -- fiery: the iris's glowing rim, its light, the destroy bar
+local IRIS = Color3.fromRGB(255, 90, 25)   -- fiery: the eye's light and its destroy bar
 
 function WardEyes.new(maze, objectives, callbacks)
 	local self = setmetatable({}, WardEyes)
@@ -85,17 +85,16 @@ end
 -- The eye's pictures (assets/textures/WardEye, made by tools/textures/ward_eye.py)
 local SPHERE_MESH = "rbxassetid://1185246"       -- Roblox's classic sphere: the picture's middle faces -Z
 local SPHERE_NATIVE = 0.69                         -- its diameter at Scale 1, studs
-local SCLERA_TEX = "rbxassetid://89500774510725"   -- veined white, red veins from the back
-local IRIS_TEX = "rbxassetid://71538032475251"     -- a disc of flame, yellow-white in the middle to dark red (iris_fire.png)
+local BALL_TEX = "rbxassetid://90400896290097"     -- the whole ball an iris of flame, white-hot at the front (fire_ball.png)
 local PUPIL_TEX = "rbxassetid://85674823761928"    -- a black diamond, squashed thin into a slit (pupil_slit.png)
 local LID_TEX = "rbxassetid://74840407917904"      -- black leathery skin with creases, an ember tinge at the slit (lid.png)
 local EYE_SIZE = 2.2
 local LID = Color3.fromRGB(24, 20, 22)
 
--- The eye: a bloodshot ball with a fiery iris and a thin diamond slit of a pupil, in black lids that
+-- The eye: a ball of fire with a thin diamond slit of a pupil, in black lids that
 -- leave an almond slit at the front, which (on players' computers, WardView) bobs, blinks and
--- frantically scans the floor. Parts: Eye (the ball, the model's PrimaryPart), Iris and Pupil (the
--- gaze: WardView turns them over the ball on their own), Fibres (the iris pattern, on the Iris),
+-- frantically scans the floor. Parts: Eye (the ball, the model's PrimaryPart), Pupil (the gaze:
+-- WardView turns it over the ball on its own, and widens and narrows it),
 -- LidUpper and LidLower (WardView swings them about the ball's centre to blink). Nothing about it
 -- is solid or blocks sight.
 local function buildEye(parent, id, at)
@@ -130,15 +129,12 @@ local function buildEye(parent, id, at)
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.FileMesh
 	mesh.MeshId = SPHERE_MESH
-	mesh.TextureId = SCLERA_TEX
+	mesh.TextureId = BALL_TEX
 	mesh.Scale = Vector3.one * (EYE_SIZE / SPHERE_NATIVE)
 	mesh.Parent = eye
-	local iris = part("Iris", Enum.PartType.Cylinder, Vector3.new(0.14, 1.05, 1.05), IRIS, Enum.Material.Neon)
-	iris.CFrame = eye.CFrame * CFrame.new(0, 0, -1.05) * FACE_OUT   -- just clear of the ball's front, its rim sunk in
-	decal(iris, IRIS_TEX, Color3.new(1, 1, 1)).Name = "Fibres"
 	-- (a tall, thin slit: its Size.Y is the height, Size.Z the width, which WardView widens and narrows)
 	-- (a block: a cylinder's Y and Z are kept equal)
-	local pupil = part("Pupil", Enum.PartType.Block, Vector3.new(0.14, 0.9, 0.2), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+	local pupil = part("Pupil", Enum.PartType.Block, Vector3.new(0.14, 0.82, 0.2), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
 	pupil.Transparency = 1
 	pupil.CFrame = eye.CFrame * CFrame.new(0, 0, -1.065) * FACE_OUT
 	decal(pupil, PUPIL_TEX, Color3.new(0, 0, 0))
@@ -156,8 +152,8 @@ local function buildEye(parent, id, at)
 		p.CFrame = eye.CFrame * offset
 		return p
 	end
-	flesh("LidUpper", Vector3.new(2.34, 2.32, 2.34), CFrame.new(0, 0.34, 0.22))
-	flesh("LidLower", Vector3.new(2.34, 2.25, 2.34), CFrame.new(0, -0.36, 0.22))
+	flesh("LidUpper", Vector3.new(2.34, 2.32, 2.34), CFrame.new(0, 0.46, 0.24))
+	flesh("LidLower", Vector3.new(2.34, 2.25, 2.34), CFrame.new(0, -0.42, 0.22))
 
 	local light = Instance.new("PointLight")
 	light.Color = IRIS

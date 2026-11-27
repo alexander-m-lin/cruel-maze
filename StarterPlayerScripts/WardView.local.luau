@@ -28,7 +28,7 @@ local LOOK_DOWN_MIN = 3      -- degrees it looks down at the floor: the least
 local LOOK_DOWN_MAX = 15     -- and the most (much more and the camera, above, loses sight of the iris)
 local GLANCE_EVERY = 0.16    -- seconds (roughly) between the iris darting to a new spot on the ball
 local GLANCE_SPEED = 40      -- how quickly the iris snaps there
-local GLANCE_YAW = 30        -- degrees: how far round the ball the iris darts, sideways
+local GLANCE_YAW = 24        -- degrees: how far round the ball the iris darts, sideways
 local GLANCE_UP = 4          -- and up (the slit between the lids is narrow)
 local GLANCE_DOWN = 14       -- and down
 local TREMOR = 2.5           -- degrees of shaking, all the time
@@ -49,7 +49,7 @@ local PURPLE = Color3.fromRGB(190, 90, 255)
 ---------------------------------------------------------------- the eyes
 local eyes = {}   -- [model] = { base, parts = { {part, offset, gazes} }, yaw, wantYaw, nextLook, phase, gaze..., pupil }
 
-local GAZING = { Iris = true, Pupil = true }   -- turn over the ball on their own
+local GAZING = { Eye = true, Pupil = true }   -- the gaze: the fiery ball turns with its pupil, so the white-hot core stays round it
 local LIDS = { LidUpper = -1, LidLower = 1 }   -- swing about the ball's centre to blink (which way: shut)
 local BLINK_ANGLE = { LidUpper = math.rad(BLINK_UPPER), LidLower = math.rad(BLINK_LOWER) }
 

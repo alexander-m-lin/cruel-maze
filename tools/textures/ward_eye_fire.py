@@ -162,3 +162,31 @@ for y in range(H):
         c = mix(c, (60, 12, 4), front ** 8 * 0.45)          # an ember tinge toward the slit
         lid.append(c)
 write_png("lid.png", W, H, lid, False)
+
+# ---------------------------------------------------------------- the fiery eyeball
+# The whole ball as an iris of flame: white-hot at the front (where the pupil looks out), through
+# yellow and orange, to deep red and near black round the back, in streaks radiating from the front
+# that flicker and bend. Wrapped like the sclera (the picture's middle faces the front).
+W, H = 1024, 512
+rays = Noise3(11)
+flicker = Noise3(12)
+churn = Noise3(13)
+BALL = [(0.0, (255, 245, 200)), (0.1, (255, 215, 90)), (0.28, (255, 140, 30)), (0.5, (230, 60, 12)),
+        (0.72, (140, 18, 6)), (0.9, (50, 4, 2)), (1.0, (20, 2, 2))]
+ball = []
+for y in range(H):
+    for x in range(W):
+        lon, lat = (x / W - 0.5) * 2 * math.pi, (0.5 - y / H) * math.pi
+        px, py, pz = math.cos(lat) * math.cos(lon), math.sin(lat), math.cos(lat) * math.sin(lon)
+        theta = math.acos(clamp(px, -1, 1))            # 0 at the front, pi at the back
+        phi = math.atan2(pz, py)                       # round the front-back axis
+        bend = (churn(px * 2.5, py * 2.5, pz * 2.5) - 0.5) * 1.2
+        a = phi + bend * theta                         # the rays twist a little as they go out
+        ray = rays(math.cos(a) * 14, math.sin(a) * 14, theta * 1.6)
+        fl = flicker(px * 7, py * 7, pz * 7)
+        n = ray * 0.65 + fl * 0.35
+        t = theta / math.pi * 1.25 + (n - 0.5) * 0.45
+        c = ramp(BALL, t)
+        glow = 0.8 + 0.4 * n
+        ball.append(tuple(ch * glow for ch in c))
+write_png("fire_ball.png", W, H, ball, False)
