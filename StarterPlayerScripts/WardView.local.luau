@@ -1,7 +1,8 @@
 -- WARDS on this computer (the Maze Master's floating eyes; see WardEyes on the server):
---   - each eye bobs and turns restlessly, jerking round to a new direction every half second or so,
---     while its iris and pupil dart frantically about the ball on their own (quick snaps, a constant
---     tremor) and the pupil keeps dilating and shrinking
+--   - each eye bobs and turns restlessly, jerking round to a new direction every half second or so
+--     (but always within LOOK_RANGE of the camera, so its iris stays in view), while its iris and
+--     pupil dart frantically about the ball on their own (quick snaps, a constant tremor), the pupil
+--     keeps dilating and shrinking, and the lids blink now and then (sometimes twice)
 --   - for the monster side: while a survivor is destroying one, a purple ring pulses out from it
 --     every half second, drawn over the fog and walls (like MonsterPing), so you know where
 -- Whether you can see a ward at all is FogOfWar's job.
@@ -21,12 +22,23 @@ local BOB_HEIGHT = 0.3       -- studs up and down
 local BOB_TIME = 1.6         -- seconds per bob
 local LOOK_EVERY = 0.55      -- seconds (roughly) between the whole eye jerking to a new direction
 local LOOK_SPEED = 16        -- how quickly it turns to look (higher = snappier)
+local LOOK_RANGE = 55        -- degrees: the furthest it turns away from facing the camera, sideways
+local LOOK_UP = 0.8          -- how much of the way up toward the camera it tips its gaze (the camera looks down)
 local GLANCE_EVERY = 0.16    -- seconds (roughly) between the iris darting to a new spot on the ball
 local GLANCE_SPEED = 40      -- how quickly the iris snaps there
 local GLANCE_YAW = 32        -- degrees: how far round the ball the iris darts, sideways
-local GLANCE_PITCH = 22      -- and up and down
+local GLANCE_PITCH = 12      -- and up and down (the slit between the lids is narrow)
 local TREMOR = 2.5           -- degrees of shaking, all the time
 local DILATE = 0.3           -- the pupil swells and shrinks by this much (x its size)
+local BLINK_EVERY = 3        -- seconds (roughly) between blinks
+local BLINK_TIME = 0.16      -- seconds a blink takes, shut and open again
+local BLINK_UPPER = 58       -- degrees the upper lid swings down to shut
+local BLINK_LOWER = 14       -- and the lower lid up
+local DROOP = 0.45           -- a dead (EMP'd) ward's lids hang this far shut (x a blink)
+
+-- the camera's way (it's fixed): turning the eye by CAM_YAW faces it at the camera; CAM_PITCH tips it up to it
+local CAM_YAW = math.atan2(-Config.CAMERA_DIRECTION.X, -Config.CAMERA_DIRECTION.Z)
+local CAM_PITCH = math.asin(Config.CAMERA_DIRECTION.Y)
 local PING_EVERY = 0.5       -- seconds between pulses while a ward is being destroyed
 local PING_LIFETIME = 1.2
 local PING_RADIUS = 14       -- studs the pulse spreads to
@@ -36,6 +48,12 @@ local PURPLE = Color3.fromRGB(190, 90, 255)
 local eyes = {}   -- [model] = { base, parts = { {part, offset, gazes} }, yaw, wantYaw, nextLook, phase, gaze..., pupil }
 
 local GAZING = { Iris = true, Pupil = true }   -- turn over the ball on their own
+local LIDS = { LidUpper = -1, LidLower = 1 }   -- swing about the ball's centre to blink (which way: shut)
+local BLINK_ANGLE = { LidUpper = math.rad(BLINK_UPPER), LidLower = math.rad(BLINK_LOWER) }
+
+local function wrap(a)   -- an angle to -pi..pi
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
 
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
@@ -44,11 +62,14 @@ RunService.RenderStepped:Connect(function(dt)
 		if not eye then continue end
 		local e = eyes[model]
 		if not e then
-			e = { base = eye.Position, parts = {}, yaw = math.random() * 2 * math.pi, nextLook = t, phase = math.random() * 10,
-				gx = 0, gy = 0, wantGx = 0, wantGy = 0, nextGlance = t }
+			e = { base = eye.Position, parts = {}, yaw = CAM_YAW, nextLook = t, phase = math.random() * 10,
+				gx = 0, gy = 0, wantGx = 0, wantGy = 0, nextGlance = t,
+				blinkAt = t + math.random() * BLINK_EVERY, blinkTwice = false }
 			e.wantYaw = e.yaw
 			for _, part in model:GetChildren() do
-				if part:IsA("BasePart") then table.insert(e.parts, { part, eye.CFrame:Inverse() * part.CFrame, GAZING[part.Name] }) end
+				if part:IsA("BasePart") then
+					table.insert(e.parts, { part, eye.CFrame:Inverse() * part.CFrame, GAZING[part.Name], LIDS[part.Name] and part.Name })
+				end
 			end
 			local pupil = model:FindFirstChild("Pupil")
 			if pupil then e.pupil, e.pupilSize = pupil, pupil.Size end
@@ -58,7 +79,13 @@ RunService.RenderStepped:Connect(function(dt)
 		-- a disabled ward (Kai's EMP) stares dead ahead, still
 		local dead = (model:GetAttribute("DisabledUntil") or 0) > workspace:GetServerTimeNow()
 		if t >= e.nextLook and not dead then
-			e.wantYaw = e.yaw + (math.random() - 0.5) * math.rad(260)
+			-- a new direction, well away from the last, but never far from the camera
+			local off = wrap(e.yaw - CAM_YAW)
+			local want
+			repeat
+				want = (math.random() * 2 - 1) * math.rad(LOOK_RANGE)
+			until math.abs(want - off) > math.rad(LOOK_RANGE) * 0.5
+			e.wantYaw = CAM_YAW + want
 			e.nextLook = t + LOOK_EVERY * (0.4 + 1.2 * math.random())
 		end
 		if t >= e.nextGlance then
@@ -70,17 +97,36 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			e.nextGlance = t + GLANCE_EVERY * (0.3 + 1.4 * math.random())
 		end
-		e.yaw += (e.wantYaw - e.yaw) * math.min(1, dt * LOOK_SPEED)
+		e.yaw += wrap(e.wantYaw - e.yaw) * math.min(1, dt * LOOK_SPEED)
 		local snap = math.min(1, dt * GLANCE_SPEED)
 		e.gx += (e.wantGx - e.gx) * snap
 		e.gy += (e.wantGy - e.gy) * snap
 		local shake = dead and 0 or math.rad(TREMOR)
 		local gaze = CFrame.Angles(e.gy + (math.random() - 0.5) * shake, e.gx + (math.random() - 0.5) * shake, 0)
 		local lift = math.sin((t / BOB_TIME) * 2 * math.pi + e.phase) * BOB_HEIGHT
-		local tilt = math.sin(t * 1.3 + e.phase) * math.rad(14)      -- looking a little up and down
+		local tilt = CAM_PITCH * LOOK_UP + math.sin(t * 1.3 + e.phase) * math.rad(10)   -- up toward the camera, bobbing a little
 		local cf = CFrame.new(e.base + Vector3.new(0, lift, 0)) * CFrame.Angles(0, e.yaw, 0) * CFrame.Angles(tilt, 0, 0)
+		-- blinking: shut = 0 (open) .. 1 (shut); quick down, quick up
+		if t >= e.blinkAt + BLINK_TIME then
+			if e.blinkTwice then
+				e.blinkAt, e.blinkTwice = t + 0.08, false
+			else
+				e.blinkAt = t + BLINK_EVERY * (0.4 + 1.2 * math.random())
+				e.blinkTwice = math.random() < 0.3
+			end
+		end
+		local shut = 0
+		if t >= e.blinkAt then shut = math.sin((t - e.blinkAt) / BLINK_TIME * math.pi) end
+		if dead then shut = math.max(shut, DROOP) end
 		for _, p in e.parts do
-			p[1].CFrame = p[3] and cf * gaze * p[2] or cf * p[2]
+			local part, offset = p[1], p[2]
+			if p[3] then
+				part.CFrame = cf * gaze * offset
+			elseif p[4] then
+				part.CFrame = cf * CFrame.Angles(LIDS[p[4]] * BLINK_ANGLE[p[4]] * shut, 0, 0) * offset
+			else
+				part.CFrame = cf * offset
+			end
 		end
 		if e.pupil then
 			local swell = dead and 1.25 or 1 + DILATE * (math.sin(t * 7.3 + e.phase) * 0.6 + math.sin(t * 17.9 + e.phase * 3) * 0.4)
