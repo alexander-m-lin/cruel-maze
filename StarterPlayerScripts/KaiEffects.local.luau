@@ -249,13 +249,17 @@ task.spawn(function()
 	end
 end)
 
--- disabled wards look dead: the iris dark, the light out (while it lasts)
+-- disabled wards look dead: the iris dark (its fire greyed), the light out (while it lasts)
 RunService.RenderStepped:Connect(function()
 	local now = workspace:GetServerTimeNow()
 	for _, ward in CollectionService:GetTagged("WardEye") do
 		local off = (ward:GetAttribute("DisabledUntil") or 0) > now
 		local iris = ward:FindFirstChild("Iris")
-		if iris then iris.Color = off and Color3.fromRGB(40, 50, 70) or Color3.fromRGB(170, 60, 235) end
+		if iris then
+			iris.Color = off and Color3.fromRGB(40, 40, 45) or Color3.fromRGB(255, 90, 25)
+			local fire = iris:FindFirstChild("Fibres")
+			if fire then fire.Color3 = off and Color3.fromRGB(70, 60, 60) or Color3.new(1, 1, 1) end
+		end
 	end
 end)
 

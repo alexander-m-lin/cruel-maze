@@ -32,7 +32,7 @@ local GLANCE_YAW = 30        -- degrees: how far round the ball the iris darts, 
 local GLANCE_UP = 4          -- and up (the slit between the lids is narrow)
 local GLANCE_DOWN = 14       -- and down
 local TREMOR = 2.5           -- degrees of shaking, all the time
-local DILATE = 0.3           -- the pupil swells and shrinks by this much (x its size)
+local DILATE = 0.45          -- the slit pupil widens and narrows by this much (x its width)
 local BLINK_EVERY = 3        -- seconds (roughly) between blinks
 local BLINK_TIME = 0.16      -- seconds a blink takes, shut and open again
 local BLINK_UPPER = 50       -- degrees the upper lid swings down to shut
@@ -134,8 +134,8 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 		if e.pupil then
-			local swell = dead and 1.25 or 1 + DILATE * (math.sin(t * 7.3 + e.phase) * 0.6 + math.sin(t * 17.9 + e.phase * 3) * 0.4)
-			e.pupil.Size = Vector3.new(e.pupilSize.X, e.pupilSize.Y * swell, e.pupilSize.Z * swell)
+			local swell = dead and 1.8 or 1 + DILATE * (math.sin(t * 7.3 + e.phase) * 0.6 + math.sin(t * 17.9 + e.phase * 3) * 0.4)
+			e.pupil.Size = Vector3.new(e.pupilSize.X, e.pupilSize.Y, e.pupilSize.Z * swell)   -- the slit widens and narrows
 		end
 	end
 end)
