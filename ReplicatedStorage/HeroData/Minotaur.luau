@@ -5,7 +5,8 @@
 --
 -- Tear Asunder (left click, auto-targeted, like Fear Eater's Devour) is his ordinary catch.
 -- Devastating Charge catches everyone in its path; Crush stuns everyone where he lands, which is
--- meant to set up a Charge.
+-- meant to set up a Charge. Thundering Steps (passive): the ground shakes round him as he walks,
+-- slowing survivors near him.
 
 return {
 	name = "Minotaur",
@@ -16,6 +17,22 @@ return {
 	lunge = false,             -- no stand-in lunge: Tear Asunder is the catch
 	speed = 0.7,               -- walks at this fraction of a monster's speed (Config.MONSTER_SPEED; AI
 	                           -- monsters' too): slow and heavy, so his Charge and Crush are how he closes in
+	chaseBoost = 0.15,         -- his chase speed-up at most, as a monster player (others: Config.CHASE_BOOST_MAX,
+	                           -- 0.2): a little less, for Thundering Steps
+	aiChaseMax = 1.1,          -- an AI Minotaur's chase tops out at this x the survivor's speed (others: 1.15)
+
+	-- THUNDERING STEPS (passive): while he's on the move (at least minSpeed studs a second), every
+	-- survivor within `radius` of him, in a clear line, outside sanctuaries and not encrypted, moves
+	-- at `slow` x their speed; it wears off `linger` seconds after they're out of it (or he stops).
+	-- (HeroAbilities.Minotaur; Movement applies it: "StompSlowUntil" + "StompSlow". Dust pulses out
+	-- from each step: HeroVisuals.Minotaur.)
+	passive = {
+		id = "ThunderingSteps", name = "Thundering Steps",
+		radius = 14,             -- studs (a corridor is 18 wide)
+		slow = 0.8,              -- x their speed
+		linger = 0.4,            -- seconds
+		minSpeed = 3,            -- studs per second
+	},
 
 	-- TEAR ASUNDER's kill, in seconds from the catch: he grabs them, lifts them overhead and tears
 	-- them in two. The server holds the victim (and him) this long; HeroVisuals.Minotaur draws it.

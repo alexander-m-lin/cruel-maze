@@ -24,7 +24,7 @@
 --
 -- CHASE SPEED: while they can see a survivor (in their cone, in a clear line, not in a sanctuary;
 -- or one of Kai's circuit indicators, ServerStorage.Encrypt),
--- a monster player speeds up, from nothing to Config.CHASE_BOOST_MAX over Config.CHASE_BOOST_RAMP
+-- a monster player speeds up, from nothing to Config.CHASE_BOOST_MAX (or their hero's own `chaseBoost`) over Config.CHASE_BOOST_RAMP
 -- seconds; losing sight for Config.CHASE_BOOST_GRACE seconds resets it. Published as the player's
 -- "ChaseBoost" attribute (Movement and SpeedCheck read it).
 --
@@ -63,6 +63,7 @@ function PlayerMonster.new(player, maze, options)
 	self.kill = MonsterAI.killFor(self.hero)
 	local heroDef = Heroes.get(self.hero)
 	self.canLunge = not (heroDef and heroDef.lunge == false)
+	self.chaseBoostMax = heroDef and heroDef.chaseBoost or Config.CHASE_BOOST_MAX   -- (the Minotaur's is smaller)
 	self.model.Name = "Monster_" .. player.Name
 	self.model:SetAttribute("OwnerUserId", player.UserId)   -- whose body this is (MonsterAnimate, fog)
 	local start = options.startCell or { math.ceil(maze.n / 2), math.ceil(maze.n / 2) }
@@ -391,7 +392,7 @@ function PlayerMonster:updateChaseBoost(now, root, targets)
 			self.chaseFrom = self.chaseFrom or now
 		end
 		if self.lastSaw and now - self.lastSaw <= Config.CHASE_BOOST_GRACE then
-			boost = Config.CHASE_BOOST_MAX * math.clamp((now - self.chaseFrom) / Config.CHASE_BOOST_RAMP, 0, 1)
+			boost = self.chaseBoostMax * math.clamp((now - self.chaseFrom) / Config.CHASE_BOOST_RAMP, 0, 1)
 		else
 			self.chaseFrom, self.lastSaw = nil, nil
 		end

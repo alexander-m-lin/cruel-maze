@@ -1081,6 +1081,7 @@ local function runPlaying()
 			if matchOutcome then return matchOutcome end
 			wards:Update(collectors)
 			objectives:UpdateMonsterSight(monsters, wards)
+			Abilities.update()
 		end
 		RunService.Heartbeat:Wait()
 	end

@@ -26,6 +26,12 @@
 --   - A shut door that finishes opening before he gets to it lets him through: the path grows again.
 --     (One still opening is in the way: it's solid until it's fully down.)
 --
+-- THUNDERING STEPS (passive; Abilities.update calls it ten times a second for each Minotaur, player
+-- or AI): his speed is worked out from how far monster.pos moved since the last call; at or above
+-- def.minSpeed (and not killing), every survivor within def.radius, in a clear line, outside
+-- sanctuaries, not encrypted or held, gets "StompSlowUntil" (server time, def.linger from now) and
+-- "StompSlow" (def.slow), which Movement applies.
+--
 -- CRUSH: the landing point is the aimed point (cast.point; or straight ahead at full range),
 -- brought within def.range, then pulled back toward him until it's somewhere he could stand:
 -- inside the maze, not a sanctuary, clear of walls by def.bodyRadius. He leaps (monster:LeapStart:
@@ -187,6 +193,28 @@ function handlers.Charge(ctx, cast)
 	end)
 	-- (a placeholder: the real cooldown is set when the charge ends)
 	return true, nil, def.windup + def.maxDistance / def.speed + def.recovery + def.cooldown
+end
+
+---------------------------------------------------------------- Thundering Steps
+function handlers.ThunderingSteps(ctx, monster, def, now)
+	local pos = monster.pos
+	if not pos then return end
+	local last = monster.stepsLast
+	monster.stepsLast = { pos = pos, at = now }
+	if not last or now <= last.at then return end
+	local speed = flat(pos - last.pos).Magnitude / (now - last.at)
+	if speed < def.minSpeed or speed > 200 or not monster.active then return end   -- (200: a teleport, not a step)
+	if monster.killUntil or (monster.Killing and monster:Killing()) then return end
+	local objectives = ctx.match.objectives
+	local until_ = workspace:GetServerTimeNow() + def.linger
+	for _, survivor in ctx.match.survivors() do
+		local root = ctx.rootOf(survivor)
+		if not root or survivor:GetAttribute("Seized") or Protection.encrypted(survivor) then continue end
+		if flat(root.Position - pos).Magnitude > def.radius or objectives:IsSafe(root.Position) then continue end
+		if ctx.wallBetween(pos, root.Position) then continue end
+		survivor:SetAttribute("StompSlowUntil", until_)
+		survivor:SetAttribute("StompSlow", def.slow)
+	end
 end
 
 ---------------------------------------------------------------- Crush

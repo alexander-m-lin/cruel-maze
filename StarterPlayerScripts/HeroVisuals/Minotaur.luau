@@ -23,6 +23,9 @@
 --              slams them down as he lands. For the last moments a red RING shows where, drawn
 --              above the fog and the walls, to his side and to survivors near it; at the impact a
 --              shockwave runs out over it ("CrushImpact").
+--   THUNDERING STEPS - (his passive: survivors near him as he walks are slowed) each hoof landing
+--              sends a ring of light brown dust out across the floor to the slow's radius, with a
+--              puff where he stands (only while you can see him).
 --   SOUNDS   - (ReplicatedStorage.Sounds) a thump as each hoof lands, walking or charging; the
 --              Charge's snort, bellow and crash into the wall; Crush's snort and its slam; a thump
 --              for each survivor trampled. Heard wherever they come from, fog or not (they fade
@@ -54,6 +57,7 @@ local Victims = require(script.Parent.Parent:WaitForChild("Victims"))
 local FxKit = require(script.Parent.Parent:WaitForChild("FxKit"))
 
 local HERO = Heroes.list.Minotaur
+local STEPS = HERO.passive
 local K = HERO.kill
 local CHARGE = HERO.abilities.Secondary
 local CRUSH = HERO.abilities.Ultimate
@@ -80,6 +84,8 @@ local REMAINS_TIME = 6      -- seconds the pieces lie about
 local FLING_SPEED = 45      -- how fast someone he tramples is flung (studs per second, his way)
 local RED = Color3.fromRGB(255, 45, 30)
 local DUST = Color3.fromRGB(150, 130, 105)
+local STEP_DUST = Color3.fromRGB(200, 168, 122)   -- Thundering Steps' clouds: light brown
+local STEP_PULSE_TIME = 0.75                      -- seconds a step's dust ring takes to spread
 -- The charge lane's HORNS: his own head seen from above - a broad skull and stout horns hooking
 -- forward - drawn flat on it again and again, horns pointing the way he'll charge, drifting that way
 -- through the windup. A smooth silhouette (assets/textures/Minotaur/charge_horns.png, made by
@@ -156,12 +162,12 @@ local function bar(p, a, b, width)
 end
 
 -- A puff of dust at `at`
-local function dustBurst(at, count, speed)
-	local p = part("Dust", Vector3.one * 0.2, DUST, 1)
+local function dustBurst(at, count, speed, color)
+	local p = part("Dust", Vector3.one * 0.2, color or DUST, 1)
 	p.Position = at
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	e.Color = ColorSequence.new(DUST)
+	e.Color = ColorSequence.new(color or DUST)
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 6) })
 	e.Lifetime = NumberRange.new(0.6, 1.2)
@@ -292,7 +298,15 @@ function animate.pose(model, s, dt)
 	-- a hoof lands as each leg's cycle starts again (0 for the left, 0.5 for the right): a thump
 	-- (not while charging, leaping or killing: those have their own)
 	local stepped = mt.phase ~= lastPhase and ((mt.phase < lastPhase) or (lastPhase < 0.5 and mt.phase >= 0.5))
-	if stepped and move > 0.6 and not s.killStart and not mt.busy then playAt("HoofStep", pivot.Position) end
+	if stepped and move > 0.6 and not s.killStart and not mt.busy then
+		playAt("HoofStep", pivot.Position)
+		-- Thundering Steps: a ring of dust out to the slow's reach (only if you can see him)
+		if STEPS and model:GetAttribute("FogState") ~= "hidden" then
+			local at = Vector3.new(pivot.Position.X, floorY() + 0.12, pivot.Position.Z)
+			FxKit.pulse(folder, at, 2, STEPS.radius, STEP_PULSE_TIME, STEP_DUST, 1.1, "ink_ring", 0.35)
+			dustBurst(at + Vector3.new(0, 0.5, 0), 5, 12, STEP_DUST)
+		end
+	end
 	mt.reach += ((s.mode == "chase" and 1 or 0) - mt.reach) * math.min(1, dt * REACH_EASE)
 	local reach = mt.reach
 

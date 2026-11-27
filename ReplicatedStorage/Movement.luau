@@ -6,7 +6,8 @@
 --   Movement.setRunBackwards(humanoid, angle > Movement.BACKWARDS_FROM)
 --
 -- who: the player or bot (its attributes: BaseSpeed, Seized, Killing, Lunging, SlowUntil,
---   StunnedUntil, PullAt/PullTime, FearedUntil + FearSlow, NightmareUntil + NightmareBoost, ChaseBoost)
+--   StunnedUntil, PullAt/PullTime, FearedUntil + FearSlow, StompSlowUntil + StompSlow,
+--   NightmareUntil + NightmareBoost, ChaseBoost)
 -- options.aiming: true when facing comes from aiming (the mouse) rather than from moving, so moving
 --   away from where you face is slower (Config.FACING_*). A bot faces the way it walks.
 -- options.collecting: true while collecting a relic (you face it, and move at the backwards speed)
@@ -104,6 +105,10 @@ function Movement.walkSpeed(who, humanoid, root, options)
 	-- feared (Fear Eater's Instill Fear): slowed while it lasts
 	if (who:GetAttribute("FearedUntil") or 0) > workspace:GetServerTimeNow() then
 		multiplier *= who:GetAttribute("FearSlow") or 1
+	end
+	-- near the Minotaur as he walks (his Thundering Steps): slowed
+	if (who:GetAttribute("StompSlowUntil") or 0) > workspace:GetServerTimeNow() then
+		multiplier *= who:GetAttribute("StompSlow") or 1
 	end
 	-- a monster player chasing a survivor they can see (PlayerMonster): faster the longer it lasts
 	multiplier *= 1 + (who:GetAttribute("ChaseBoost") or 0)

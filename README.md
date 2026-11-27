@@ -40,7 +40,7 @@ are (studs and maze cell) and how fast you're moving, next to the walk speed you
 now. "New match" goes back to a normal match.
 Everything in the sandbox is the real game's code; only the maze and who's in it differ.
 - **Monster:** move as usual; left-click is your hero's main ability (Fear Eater: Devour; the Minotaur: Tear Asunder). While
-  you can see a survivor you speed up, to +20% after 3 seconds; lose sight of them all for a
+  you can see a survivor you speed up, to +20% after 3 seconds (the Minotaur: +15%); lose sight of them all for a
   second and it starts again. You see what your
   team sees (other monsters and the Maze Master); survivors are hidden unless you see them.
   Your map shows the relics your side has seen (with your own eyes or a ward's).
@@ -129,7 +129,10 @@ sleeves; left click does nothing for him):
   survivor, wherever they are (floating just above the walls, so walls and fog never hide them).
 The Minotaur (a massive horned juggernaut in bronze armour, a head taller than Fear Eater; his
 attacks are devastating but telegraphed, and commit him). He walks at 70% of a monster's speed (a
-slow, heavy stomp; the chase boost still applies), so the Charge and Crush are how he closes in:
+slow, heavy stomp; his chase boost tops out at +15% instead of +20%), so the Charge and Crush are how he closes in:
+- **Passive: Thundering Steps.** While he's on the move, survivors within 14 studs of him (in a
+  clear line, outside sanctuaries) move at 80% speed, wearing off 0.4 seconds after they're out of
+  reach. Each step sends a ring of light brown dust out across the floor to that reach.
 - **Left click: Tear Asunder** (5 s). Like Devour without the fear: the nearest survivor he can see
   in front of him within 10 studs (ringed while it's ready), a 0.3-second windup (rearing back,
   arms spread; their screen flashes red), then a lunge that catches them if they're still within
@@ -228,10 +231,10 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ReplicatedStorage/HeroData/<Hero>.luau` | ReplicatedStorage › HeroData (ModuleScripts) | One per hero: who they are and their abilities' numbers (Sara, Kai, FearEater, Minotaur) |
 | `ReplicatedStorage/Protection.luau` | ReplicatedStorage (ModuleScript) | Who can't be caught right now: Flourish (deflecting) and Encrypt (encrypted) |
 | `ServerStorage/Abilities.luau` | ServerStorage (ModuleScript) | Hero abilities on the server, for survivors, monster players and AI monsters alike: checks, cooldowns, calling the hero's handlers |
-| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's Whip and the Hacker's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge and Crush) |
+| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's Whip and the Hacker's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge, Crush and Thundering Steps) |
 | `ServerStorage/AutoCatch.luau` | ServerStorage (ModuleScript) | An auto-targeted catch (Devour, Tear Asunder): pick the target, the windup, the lunge, the catch |
 | `ServerStorage/Encrypt.luau` | ServerStorage (ModuleScript) | The Hacker's Encrypt: the circuit indicator and its decoys, cell to cell |
-| `StarterPlayerScripts/HeroVisuals/<Hero>.luau` | StarterPlayerScripts › HeroVisuals (ModuleScripts) | One per hero: how they look on players' computers. FearEater: his floating, the Devour lunge and kill. Minotaur: his stomp, Tear Asunder and its kill, the Charge (lane, gallop, impact, trampled survivors) and Crush (leap, ring, shockwave), Crush's aiming preview |
+| `StarterPlayerScripts/HeroVisuals/<Hero>.luau` | StarterPlayerScripts › HeroVisuals (ModuleScripts) | One per hero: how they look on players' computers. FearEater: his floating, the Devour lunge and kill. Minotaur: his stomp and Thundering Steps' dust, Tear Asunder and its kill, the Charge (lane, gallop, impact, trampled survivors) and Crush (leap, ring, shockwave), Crush's aiming preview |
 | `StarterPlayerScripts/FxKit.luau` | StarterPlayerScripts (ModuleScript) | The effect kit: the effect textures' IDs (`assets/textures/Fx`), preloaded at the start, and helpers to draw them: tinted flat pictures on the floor, expanding pulses, sprites, and rings on the screen |
 | `StarterPlayerScripts/Victims.luau` | StarterPlayerScripts (ModuleScript) | Drawing a monster's victim: hiding, struggling, going limp, the body that drops, a body torn in two |
 | `ServerStorage/Pull.luau` | ServerStorage (ModuleScript) | Pulling a player, bot or monster along a line (the whip) |

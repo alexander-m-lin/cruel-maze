@@ -10,6 +10,9 @@
 --   Abilities.useMonster(monster, slot, aim)  -- an AI monster does
 --   Abilities.ready(who, slot)                -- off cooldown? (who: a player or an AI monster)
 --   Abilities.resetCooldowns(who)             -- everything ready now (the dev Sandbox)
+--   Abilities.update()                        -- ten times a second while playing: heroes' passives
+--                                             --   (HeroData `passive`: handler(ctx, monster, def, now),
+--                                             --   now = os.clock(); monsters only so far)
 --   (a player with the "AutoReady" attribute - the Sandbox's toggle - has every cooldown cut to 1 s)
 --   Abilities.refusesCatch(survivor)          -- a monster is about to catch them: protected?
 --                                             --   (Protection: Flourish deflects it, with sparks;
@@ -104,6 +107,17 @@ function Abilities.start(parts)
 	ctx.rayParams = RaycastParams.new()
 	ctx.rayParams.FilterType = Enum.RaycastFilterType.Include
 	ctx.rayParams.FilterDescendantsInstances = { parts.maze.model }
+end
+
+function Abilities.update()
+	if not ctx.match then return end
+	local now = os.clock()
+	for _, monster in ctx.match.monsters do
+		local hero = monster.model and Heroes.get(monster.model:GetAttribute("Hero"))
+		local def = hero and hero.passive
+		local handler = def and handlers[def.id]
+		if handler then handler(ctx, monster, def, now) end
+	end
 end
 
 function Abilities.stop()

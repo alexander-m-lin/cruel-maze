@@ -241,6 +241,7 @@ function MonsterAI.new(maze, options)
 	self.devourDef = primary and primary.autoTarget and primary or nil   -- (Devour, Tear Asunder: AutoCatch)
 	self.castsAbilities = options.castsAbilities == true
 	self.speedFactor = heroDef and heroDef.speed or 1
+	self.chaseMax = heroDef and heroDef.aiChaseMax or CHASE_MAX   -- (the Minotaur's is lower)
 
 	local start = options.startCell or { math.ceil(maze.n / 2), math.ceil(maze.n / 2) }
 	self.pos = self:centerOf(start[1], start[2])
@@ -895,7 +896,7 @@ function MonsterAI:Step(dt, targets)
 	if self.mode == "chase" then
 		local _, targetHumanoid = rootOf(self.chaseTarget)
 		local playerSpeed = targetHumanoid and targetHumanoid.WalkSpeed or 16
-		local ratio = math.min(CHASE_START + CHASE_RAMP * (now - self.chaseStartedAt), CHASE_MAX)
+		local ratio = math.min(CHASE_START + CHASE_RAMP * (now - self.chaseStartedAt), self.chaseMax)
 		speed = playerSpeed * ratio
 		-- Living Nightmare: much faster after a feared survivor
 		if self.nightmareUntil and (self.chaseTarget:GetAttribute("FearedUntil") or 0) > workspace:GetServerTimeNow() then
