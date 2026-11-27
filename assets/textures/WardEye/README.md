@@ -20,6 +20,7 @@ WardEyes and WardView turn the parts half round again. The pictures in use are p
 | `lid_open.png` | rbxassetid://71114138828030 | 1024 x 512 | `Lid` (Fabric, Transparency 0.02 so the see-through opening shows): black leathery skin, an almond opening across the front |
 | `lid_half.png` | rbxassetid://77357283551128 | 1024 x 512 | `Lid`, mid-blink and while disabled |
 | `lid_shut.png` | rbxassetid://94444152428881 | 1024 x 512 | `Lid`, shut: the whole ball |
+| `rim.png` | rbxassetid://80930412006020 | 1024 x 1024 | the `Halo`'s Decal: a thin white ring (made by `tools/textures/ward_rim.py`), tinted ember red, the ward's faint outline |
 | `uvcheck.png` | rbxassetid://114269972609990 | 1024 x 512 | not used: red at the front, green on top, blue on the right, for checking a mesh's picture lands the right way |
 
 Older ones, not used now (kept for the record):

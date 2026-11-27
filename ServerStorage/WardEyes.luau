@@ -108,11 +108,11 @@ local EYE_SIZE = 2.2
 local LID_SIZE = 2.32
 -- the outline: a soft fiery ring just round the lid's edge (the black lid melts into the dark floor
 -- otherwise), a flat picture facing the camera through the eye's middle, so the lid hides its
--- inner half (the effect kit's ring_edge: its line sits at 0.9 of its half-width)
-local HALO_TEX = "rbxassetid://84039569149325"
-local HALO_RADIUS = 1.18                           -- studs: the line, hugging the lid (1.16)
-local HALO_COLOR = Color3.new(1.4, 0.38, 0.06)    -- ember red; brighter than 1 reads like a glow
-local HALO_TRANSPARENCY = 0.5                      -- subtle
+-- inner half (rim.png from tools/textures/ward_rim.py: a thin line at 0.9 of its half-width)
+local HALO_TEX = "rbxassetid://80930412006020"
+local HALO_RADIUS = 1.175                          -- studs: the line, hugging the lid (1.16)
+local HALO_COLOR = Color3.new(0.95, 0.25, 0.04)   -- ember red, dim
+local HALO_TRANSPARENCY = 0.35
 
 -- The eye: a ball of fire with a big diamond slit of a pupil, in a black lid with an almond
 -- opening, which (on players' computers, WardView) bobs, blinks, searches and follows survivors.
