@@ -7,7 +7,7 @@
 --   - tracking: when a survivor you can see (not hidden by the fog) is within TRACK_RANGE, on the
 --     camera's side of it (below it on screen) and in its line of sight, the slit narrows and the
 --     ball follows them, and it stops blinking
---   - a disabled ward (Kai's EMP) stares dead ahead, slit wide, lid half shut
+--   - a disabled ward (Kai's EMP) stares dead ahead, burnt down to embers, lid half shut
 --   - for the monster side: while a survivor is destroying one, a purple ring pulses out from it
 --     every half second, drawn over the fog and walls (like MonsterPing), so you know where
 -- Whether you can see a ward at all is FogOfWar's job.
@@ -55,22 +55,24 @@ local PING_RADIUS = 14       -- studs the pulse spreads to
 local PURPLE = Color3.fromRGB(190, 90, 255)
 
 ---------------------------------------------------------------- the eyes
-local eyes = {}   -- [model] = { base, ball, ballMesh, lid, lidMesh, yaw/pitch (the ball's look), target, ... }
+local eyes = {}   -- [model] = { base, ball, lid, yaw/pitch (the ball's look), target, ... }
+local FLIP = CFrame.Angles(0, math.pi, 0)   -- the ball and lid meshes face their pictures' front at +Z (see WardEyes)
 
 local function wrap(a)   -- an angle to -pi..pi
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
 
-local function preload(mesh, names)
+-- each part's pictures are attributes on it (set by WardEyes)
+local function preload(part, names)
 	local ids = {}
-	for _, k in names do table.insert(ids, mesh:GetAttribute(k)) end
+	for _, k in names do table.insert(ids, part:GetAttribute(k)) end
 	task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)   -- so swapping pictures doesn't flicker
 end
 
-local function setPicture(mesh, name)
-	if mesh and mesh:GetAttribute("Showing") ~= name then
-		mesh:SetAttribute("Showing", name)
-		mesh.TextureId = mesh:GetAttribute(name)
+local function setPicture(part, name)
+	if part and part:GetAttribute("Showing") ~= name then
+		part:SetAttribute("Showing", name)
+		part.TextureID = part:GetAttribute(name)
 	end
 end
 
@@ -128,11 +130,9 @@ RunService.RenderStepped:Connect(function(dt)
 				phase = math.random() * 10, gx = 0, gy = 0, wantGx = 0, wantGy = 0, nextGlance = t,
 				blinkAt = t + math.random() * BLINK_EVERY, blinkTwice = false }
 			e.ball = model:FindFirstChild("Ball")
-			e.ballMesh = e.ball and e.ball:FindFirstChildOfClass("SpecialMesh")
 			e.lid = model:FindFirstChild("Lid")
-			e.lidMesh = e.lid and e.lid:FindFirstChildOfClass("SpecialMesh")
-			if e.ballMesh then preload(e.ballMesh, { "Narrow", "Mid", "Wide" }) end
-			if e.lidMesh then preload(e.lidMesh, { "Open", "Half", "Shut" }) end
+			if e.ball then preload(e.ball, { "Narrow", "Wide", "Dead" }) end
+			if e.lid then preload(e.lid, { "Open", "Half", "Shut" }) end
 			eyes[model] = e
 			model.Destroying:Once(function() eyes[model] = nil end)
 		end
@@ -186,12 +186,12 @@ RunService.RenderStepped:Connect(function(dt)
 		local shake = dead and 0 or math.rad(TREMOR) * (root and 0.5 or 1)
 		local look = CFrame.new(center) * CFrame.Angles(0, e.yaw + e.gx + (math.random() - 0.5) * shake, 0)
 			* CFrame.Angles(e.pitch + e.gy + (math.random() - 0.5) * shake, 0, 0)
-		if e.ball then e.ball.CFrame = look end
-		if e.lid then e.lid.CFrame = CFrame.new(center) * CFrame.Angles(0, CAM_YAW, 0) end   -- the lid: still
+		if e.ball then e.ball.CFrame = look * FLIP end
+		if e.lid then e.lid.CFrame = CFrame.new(center) * CFrame.Angles(0, CAM_YAW, 0) * FLIP end   -- the lid: still
 		eye.CFrame = CFrame.new(center)
 
-		-- the slit: narrow while following someone, wide otherwise
-		setPicture(e.ballMesh, root and "Narrow" or "Wide")
+		-- the slit: narrow while following someone, wide otherwise (burnt down while disabled)
+		setPicture(e.ball, dead and "Dead" or root and "Narrow" or "Wide")
 
 		-- blinking (not while following someone): shut = 0 (open) .. 1 (shut); quick down, quick up
 		if root then
@@ -208,7 +208,7 @@ RunService.RenderStepped:Connect(function(dt)
 		if not root and t >= e.blinkAt then shut = math.sin((t - e.blinkAt) / BLINK_TIME * math.pi) end
 		local state = shut > 0.7 and "Shut" or shut > 0.25 and "Half" or "Open"
 		if dead then state = "Half" end   -- a dead (EMP'd) ward's lid droops
-		setPicture(e.lidMesh, state)
+		setPicture(e.lid, state)
 	end
 end)
 

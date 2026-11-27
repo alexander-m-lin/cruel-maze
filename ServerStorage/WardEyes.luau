@@ -82,32 +82,37 @@ function WardEyes:CanPlace(x, z)
 	return true
 end
 
--- The eye's pictures (assets/textures/WardEye, painted for this exact mesh by tools/textures/ward_eye_mesh.py)
-local SPHERE_MESH = "rbxassetid://1185246"       -- Roblox's classic sphere (front -Z)
-local SPHERE_NATIVE = 0.69                         -- its diameter at Scale 1, studs
+-- The eye's shape and pictures: the ward's own UV sphere (Model 134105579835549, made by
+-- tools/textures/ward_sphere_glb.py; its MeshPart is kept as ServerStorage.WardSphereMesh, 2 studs
+-- across at Size 2), and pictures painted for it by tools/textures/ward_eye_mesh.py
+-- (assets/textures/WardEye). The importer turned the mesh half round, so the parts are turned half
+-- round again (FLIP) to face their pictures' front at -Z.
+local SPHERE = game:GetService("ServerStorage"):WaitForChild("WardSphereMesh")
+local FLIP = CFrame.Angles(0, math.pi, 0)
 -- the eyeball: an iris of flame all over, white-hot at the front, with a tall diamond slit painted
--- down it, one picture per width (WardView swaps them to widen and narrow it)
+-- down it, one picture per width (WardView swaps them), and a burnt-down one for a disabled ward
 local EYE_TEX = {
-	Narrow = "rbxassetid://99960923524996",    -- eye_narrow.png
-	Mid = "rbxassetid://124935564053457",      -- eye_mid.png
-	Wide = "rbxassetid://71332384212601",      -- eye_wide.png
+	Narrow = "rbxassetid://112941612239851",   -- eye_narrow.png
+	Mid = "rbxassetid://114022553874481",      -- eye_mid.png
+	Wide = "rbxassetid://135356892756217",     -- eye_wide.png
+	Dead = "rbxassetid://121195213975248",     -- eye_dead.png
 }
 -- the lids: one ball round the eye, black leathery skin, see-through where they part (an almond
 -- across the front); WardView swaps these to blink
 local LID_TEX = {
-	Open = "rbxassetid://138222725482485",     -- lid_open.png
-	Half = "rbxassetid://70538021551670",      -- lid_half.png
-	Shut = "rbxassetid://128895372728420",     -- lid_shut.png (the whole ball)
+	Open = "rbxassetid://71114138828030",      -- lid_open.png
+	Half = "rbxassetid://77357283551128",      -- lid_half.png
+	Shut = "rbxassetid://94444152428881",      -- lid_shut.png (the whole ball)
 }
 local EYE_SIZE = 2.2
 local LID_SIZE = 2.32
 
 -- The eye: a ball of fire with a big diamond slit of a pupil, in a black lid with an almond
--- opening, which (on players' computers, WardView) bobs, blinks and frantically scans the floor.
+-- opening, which (on players' computers, WardView) bobs, blinks, searches and follows survivors.
 -- Parts: Eye (an invisible ball where the eye is: the model's PrimaryPart, carrying its light), Ball
 -- (the fiery eyeball: WardView turns it about inside the lid to look, and swaps its picture to widen
--- and narrow the slit), Lid (one ball just round it: WardView swaps its picture to blink). Each
--- one's pictures are attributes on its SpecialMesh (Narrow/Mid/Wide, Open/Half/Shut). Nothing about
+-- and narrow the slit), Lid (one ball just round it: still; WardView swaps its picture to blink).
+-- Each one's pictures are attributes on it (Narrow/Mid/Wide/Dead, Open/Half/Shut). Nothing about
 -- it is solid or blocks sight.
 local function buildEye(parent, id, at)
 	local model = Instance.new("Model")
@@ -125,26 +130,27 @@ local function buildEye(parent, id, at)
 		p.Parent = model
 		return p
 	end
-	local function sphere(name, size, texture, offset, material, color)
-		local p = part(name, Enum.PartType.Ball, size, color or Color3.new(1, 1, 1), material or Enum.Material.SmoothPlastic)
-		local m = Instance.new("SpecialMesh")
-		m.MeshType = Enum.MeshType.FileMesh
-		m.MeshId = SPHERE_MESH
-		m.TextureId = texture
-		m.Scale = size / SPHERE_NATIVE
-		m.Parent = p
-		p.CFrame = CFrame.new(at) * offset
-		return p, m
+	local function sphere(name, size, pictures, first, material)
+		local p = SPHERE:Clone()
+		p.Name = name
+		p.Size = Vector3.one * size
+		p.Material = material
+		p.TextureID = pictures[first]
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.CastShadow = false
+		for k, texture in pictures do p:SetAttribute(k, texture) end
+		p.CFrame = CFrame.new(at) * FLIP
+		p.Parent = model
+		return p
 	end
 
 	local eye = part("Eye", Enum.PartType.Ball, Vector3.one * EYE_SIZE, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
 	eye.Transparency = 1
 	eye.CFrame = CFrame.new(at)
-	local _, ballMesh = sphere("Ball", Vector3.one * EYE_SIZE, EYE_TEX.Mid, CFrame.identity, Enum.Material.Neon)   -- (lit from within, no shine)
-	for name, texture in EYE_TEX do ballMesh:SetAttribute(name, texture) end
-	local lid, lidMesh = sphere("Lid", Vector3.one * LID_SIZE, LID_TEX.Open, CFrame.identity, Enum.Material.Fabric)   -- (matte)
+	sphere("Ball", EYE_SIZE, EYE_TEX, "Wide", Enum.Material.Neon)   -- (lit from within, no shine)
+	local lid = sphere("Lid", LID_SIZE, LID_TEX, "Open", Enum.Material.Fabric)   -- (matte)
 	lid.Transparency = 0.02   -- (a touch: so the picture's see-through opening shows through)
-	for name, texture in LID_TEX do lidMesh:SetAttribute(name, texture) end
 
 	local light = Instance.new("PointLight")
 	light.Color = IRIS

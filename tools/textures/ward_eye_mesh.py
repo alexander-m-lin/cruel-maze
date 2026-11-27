@@ -1,30 +1,32 @@
-"""The ward eye's textures, painted for the exact mesh they go on. Plain Python, no libraries.
+"""The ward eye's textures, for the ward's own UV sphere (tools/textures/ward_sphere_glb.py, uploaded
+as Model 134105579835549, its MeshPart kept as ServerStorage.WardSphereMesh). Plain Python, no libraries.
 
-Roblox's classic sphere mesh (rbxassetid://1185246, a copy in assets/textures/WardEye/sphere_1185246.mesh)
-doesn't lay its picture out by latitude and longitude: the front (-Z) is the picture's middle and the
-back is folded into the corners, some of it overlapping. So each texture here is made by finding,
-for every pixel, the point of the ball it lands on (through the mesh's own triangles) and colouring
-that point. Directions are the part's own: front -Z, up +Y, right +X.
+Its picture is a plain latitude-longitude one: u round the sphere (0.5 at the front), v from the top.
+Every pixel is coloured for the point of the ball it lands on. Directions here are the .glb's: front
+-Z, up +Y, right +X. (Roblox's importer turned the mesh half round, so the game turns the parts half
+round again: see WardEyes.)
 
-  eye_narrow.png, eye_mid.png, eye_wide.png - 1024 x 1024, the eyeball: an iris of flame all over,
+  eye_narrow.png, eye_mid.png, eye_wide.png - 1024 x 512, the eyeball: an iris of flame all over,
         white-hot round the front, dark red to black round the back, with a tall diamond slit of a
         pupil down the front, narrow / middling / wide (the game swaps them).
-  lid_open.png, lid_half.png, lid_shut.png  - 1024 x 1024, the lids: one ball a little bigger than
-        the eye, black leathery skin with folds, see-through where the lids part (an almond across
+  eye_dead.png - the wide one burnt down to embers (a disabled ward's).
+  lid_open.png, lid_half.png, lid_shut.png  - 1024 x 512, the lids: one ball a little bigger than
+        the eye, black leathery skin with folds, see-through where they part (an almond across
         the front, open / half shut), and whole when shut. An ember glow along the edge.
-  uvcheck.png - 1024 x 1024, for checking which way the pictures land: red at the front, green at
-        the top, blue at the right, a white cross at the front.
+  uvcheck.png - for checking which way the pictures land: red at the front, green at the top,
+        blue at the right, a white cross at the front.
+
+(The first version of this script painted for Roblox's classic sphere mesh, rbxassetid://1185246,
+whose layout reuses half its picture front and back: the copy of it in assets/textures/WardEye/
+sphere_1185246.mesh is kept for reference.)
 
 usage: python3 ward_eye_mesh.py <out dir> [name ...]
 """
-import math, os, random, re, struct, sys, zlib
+import math, os, random, struct, sys, zlib
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-MESH = os.path.join(HERE, "..", "..", "assets", "textures", "WardEye", "sphere_1185246.mesh")
 OUT = sys.argv[1]
 ONLY = set(sys.argv[2:])
 os.makedirs(OUT, exist_ok=True)
-S = 1024
 
 
 def write_png(path, w, h, pixels, alpha):
@@ -88,53 +90,21 @@ class Noise3:
 
 
 # ---------------------------------------------------------------- where each pixel lands on the ball
-def load_mesh():
-    txt = open(MESH).read()
-    vecs = re.findall(r"\[([^\]]*)\]", txt.split("\n")[2])
-    tris = []
-    for i in range(0, len(vecs), 9):
-        tri = []
-        for j in range(3):
-            p = tuple(map(float, vecs[i + j * 3].split(",")))
-            uv = tuple(map(float, vecs[i + j * 3 + 2].split(",")))
-            tri.append((p, uv))
-        tris.append(tri)
-    return tris
+W, H = 1024, 512
 
 
 def surface_map():
-    """[pixel] = unit direction (x, y, z) on the ball, or None where no triangle lands."""
-    where = [None] * (S * S)
-    tris = load_mesh()
-    tris.sort(key=lambda t: -sum(v[0][2] for v in t))    # back first, so the front wins where they overlap
-    for tri in tris:
-        (p0, a), (p1, b), (p2, c) = tri
-        # pixel space: u across, v down the picture (Roblox reads V from the top: row = (1 - v))
-        A = (a[0] * S, (1 - a[1]) * S)
-        B = (b[0] * S, (1 - b[1]) * S)
-        C = (c[0] * S, (1 - c[1]) * S)
-        den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1])
-        if abs(den) < 1e-12:
-            continue
-        x0, x1 = int(max(0, math.floor(min(A[0], B[0], C[0])) - 1)), int(min(S - 1, math.ceil(max(A[0], B[0], C[0])) + 1))
-        y0, y1 = int(max(0, math.floor(min(A[1], B[1], C[1])) - 1)), int(min(S - 1, math.ceil(max(A[1], B[1], C[1])) + 1))
-        for y in range(y0, y1 + 1):
-            py = y + 0.5
-            for x in range(x0, x1 + 1):
-                px = x + 0.5
-                w0 = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / den
-                w1 = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / den
-                w2 = 1 - w0 - w1
-                if w0 < -0.02 or w1 < -0.02 or w2 < -0.02:      # (a hair over the edge: no gaps)
-                    continue
-                d = tuple(w0 * p0[k] + w1 * p1[k] + w2 * p2[k] for k in range(3))
-                l = math.sqrt(sum(v * v for v in d)) or 1
-                where[y * S + x] = (d[0] / l, d[1] / l, d[2] / l)
+    """[pixel] = unit direction (x, y, z) on the ball (latitude-longitude, as the .glb lays it out)."""
+    where = []
+    for y in range(H):
+        lat = math.pi / 2 - (y + 0.5) / H * math.pi
+        for x in range(W):
+            lon = ((x + 0.5) / W - 0.5) * 2 * math.pi
+            where.append((math.cos(lat) * math.sin(lon), math.sin(lat), -math.cos(lat) * math.cos(lon)))
     return where
 
 
 WHERE = surface_map()
-print("pixels on the ball:", sum(1 for w in WHERE if w), "of", S * S)
 
 
 def paint(name, colour, alpha=False):
@@ -146,7 +116,7 @@ def paint(name, colour, alpha=False):
             pixels.append((0, 0, 0, 0) if alpha else (0, 0, 0))
         else:
             pixels.append(colour(*d))
-    write_png(name + ".png", S, S, pixels, alpha)
+    write_png(name + ".png", W, H, pixels, alpha)
 
 
 def angles(x, y, z):
@@ -203,6 +173,9 @@ def eye(half_w):
 
 for name, half_w in SLITS.items():
     paint("eye_" + name, eye(half_w))
+# a disabled (EMP'd) ward's: the wide one, burnt down to embers
+_wide = eye(SLITS["wide"])
+paint("eye_dead", lambda x, y, z: tuple(ch * 0.28 for ch in _wide(x, y, z)))
 
 # ---------------------------------------------------------------- the lids
 grain = Noise3(5)
@@ -234,6 +207,8 @@ def lid(open_half):
         h, v, _ = angles(x, y, z)
         # the almond: open up to `edge` above and below its middle line, narrowing to the corners
         k = clamp(1 - (h / OPEN_ACROSS) ** 2)
+        if k <= 0:
+            return (c[0], c[1], c[2], 255)            # past the corners: all lid
         edge = open_half * k ** 0.8
         d = edge - abs(v - OPEN_TILT)                 # radians inside the opening (+) or on the lid (-)
         a = clamp(0.5 - d / 0.01)                     # crisp, a pixel or two soft

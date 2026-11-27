@@ -4,6 +4,26 @@ Made by `tools/textures/ward_eye.py` (the sclera, the first iris and pupil) and
 `tools/textures/ward_eye_fire.py` (the fiery eyeball and iris, slit pupil and lids), each run as
 `python3 <script> assets/textures/WardEye`, and uploaded with the Studio MCP's `upload_image`. `ServerStorage/WardEyes.luau` (`buildEye`) uses them.
 
+The ward is two balls of the ward's own UV sphere: the glb is `assets/meshes/ward_sphere.glb` (made by
+`tools/textures/ward_sphere_glb.py`), uploaded as Model 134105579835549 (mesh rbxassetid://85882651161019),
+its MeshPart kept in the place as `ServerStorage.WardSphereMesh`. Its pictures are plain
+latitude-longitude ones (u = 0.5 at the front); Roblox's importer turned the mesh half round, so
+WardEyes and WardView turn the parts half round again. The pictures in use are painted by
+`tools/textures/ward_eye_mesh.py` (`python3 tools/textures/ward_eye_mesh.py assets/textures/WardEye [name ...]`).
+
+| File | Asset | Size | Used on |
+|---|---|---|---|
+| `eye_narrow.png` | rbxassetid://112941612239851 | 1024 x 512 | `Ball` (Neon): fire all over, a narrow diamond slit (following a survivor) |
+| `eye_mid.png` | rbxassetid://114022553874481 | 1024 x 512 | not used now: a middling slit |
+| `eye_wide.png` | rbxassetid://135356892756217 | 1024 x 512 | `Ball`: a wide slit (searching) |
+| `eye_dead.png` | rbxassetid://121195213975248 | 1024 x 512 | `Ball` while disabled (Kai's EMP): the wide one burnt down to embers |
+| `lid_open.png` | rbxassetid://71114138828030 | 1024 x 512 | `Lid` (Fabric, Transparency 0.02 so the see-through opening shows): black leathery skin, an almond opening across the front |
+| `lid_half.png` | rbxassetid://77357283551128 | 1024 x 512 | `Lid`, mid-blink and while disabled |
+| `lid_shut.png` | rbxassetid://94444152428881 | 1024 x 512 | `Lid`, shut: the whole ball |
+| `uvcheck.png` | rbxassetid://114269972609990 | 1024 x 512 | not used: red at the front, green on top, blue on the right, for checking a mesh's picture lands the right way |
+
+Older ones, not used now (kept for the record):
+
 | File | Asset | Size | Used on |
 |---|---|---|---|
 | `fire_ball_narrow.png` | rbxassetid://102243850189282 | 1024 x 512 | the `Ball`: a SpecialMesh of Roblox's classic sphere (rbxassetid://1185246, 0.69 studs across at Scale 1), its picture middle facing -Z (front) and squeezed about 2.5 times across, rolled -17 degrees to stand the slit up. Fire with the narrowest slit painted on |
