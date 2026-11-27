@@ -1,10 +1,13 @@
 -- WARDS on this computer (the Maze Master's floating eyes; see WardEyes on the server):
---   - each eye frantically scans the floor: it jerks round to look down at a new spot every half
---     second or so (always on the camera's side, within LOOK_RANGE of facing it, so its pupil stays
---     in view), while the fiery ball darts its slit pupil about on top of that (quick snaps, mostly
---     downward, a constant tremor), the slit snaps wider and narrower (swapping the ball's picture
---     between its Narrow/Mid/Wide ones), and its lid blinks now and then, sometimes twice (swapping
---     the lid's picture Open -> Half -> Shut and back)
+--   - each eye's lid stays still, facing the camera, and blinks now and then, sometimes twice
+--     (swapping the lid's picture Open -> Half -> Shut and back); the fiery ball inside turns
+--   - searching: the ball frantically scans the floor on the camera's side, jerking to a new spot
+--     every half second or so with its slit pupil darting about on top (quick snaps, a constant
+--     tremor), the slit wide open
+--   - tracking: when a survivor you can see (not hidden by the fog) is within TRACK_RANGE, on the
+--     camera's side of it (below it on screen) and in its line of sight, the slit narrows and the
+--     ball follows them, and it stops blinking
+--   - a disabled ward (Kai's EMP) stares dead ahead, slit wide, lid half shut
 --   - for the monster side: while a survivor is destroying one, a purple ring pulses out from it
 --     every half second, drawn over the fog and walls (like MonsterPing), so you know where
 -- Whether you can see a ward at all is FogOfWar's job.
@@ -23,78 +26,138 @@ local match = ReplicatedStorage:WaitForChild("Match")
 
 local BOB_HEIGHT = 0.3       -- studs up and down
 local BOB_TIME = 1.6         -- seconds per bob
-local LOOK_EVERY = 0.55      -- seconds (roughly) between the whole eye jerking to a new direction
+local LOOK_EVERY = 0.55      -- seconds (roughly) between the ball jerking to a new spot on the floor
 local LOOK_SPEED = 16        -- how quickly it turns to look (higher = snappier)
-local LOOK_RANGE = 25        -- degrees: the furthest it turns away from facing the camera, sideways
-local LOOK_DOWN_MIN = -14    -- degrees it looks down at the floor: the least (below 0: up, toward the camera)
-local LOOK_DOWN_MAX = 4      -- and the most (much more and the camera, above, sees the pupil slide off the front)
-local GLANCE_EVERY = 0.16    -- seconds (roughly) between the iris darting to a new spot on the ball
-local GLANCE_SPEED = 40      -- how quickly the iris snaps there
-local GLANCE_YAW = 16        -- degrees: how far round the ball the iris darts, sideways
+local LOOK_RANGE = 30        -- degrees: the furthest it looks away from facing the camera, sideways
+local LOOK_DOWN_MIN = 0      -- degrees it looks down at the floor: the least
+local LOOK_DOWN_MAX = 12     -- and the most (with GLANCE_DOWN: keep the slit inside the lid's opening)
+local GLANCE_EVERY = 0.16    -- seconds (roughly) between the slit darting to a new spot on the ball
+local GLANCE_SPEED = 40      -- how quickly it snaps there
+local GLANCE_YAW = 16        -- degrees: how far round the ball it darts, sideways
 local GLANCE_UP = 5          -- and up
-local GLANCE_DOWN = 10       -- and down
+local GLANCE_DOWN = 8        -- and down
 local TREMOR = 2.5           -- degrees of shaking, all the time
-local DILATE_EVERY = 0.35   -- seconds (roughly) between the slit snapping wider or narrower
 local BLINK_EVERY = 3        -- seconds (roughly) between blinks
 local BLINK_TIME = 0.16      -- seconds a blink takes, shut and open again
+local TRACK_RANGE = 24       -- studs (across the floor): how near a survivor must be to be followed
+local TRACK_KEEP = 4         -- studs further it keeps following one it already has
+local TRACK_EVERY = 0.1      -- seconds between looking for a survivor to follow
+local TRACK_SPEED = 20       -- how quickly the ball turns to follow
+local TRACK_YAW = 60         -- degrees: the furthest it turns sideways (from facing the camera) to follow
+local TRACK_DOWN = 30        -- and down (the lid's opening is only so tall)
 
 -- the camera's way (it's fixed): turning the eye by CAM_YAW faces it at the camera
 local CAM_YAW = math.atan2(-Config.CAMERA_DIRECTION.X, -Config.CAMERA_DIRECTION.Z)
+local TOWARD_CAMERA = Vector3.new(Config.CAMERA_DIRECTION.X, 0, Config.CAMERA_DIRECTION.Z).Unit   -- across the floor
 local PING_EVERY = 0.5       -- seconds between pulses while a ward is being destroyed
 local PING_LIFETIME = 1.2
 local PING_RADIUS = 14       -- studs the pulse spreads to
 local PURPLE = Color3.fromRGB(190, 90, 255)
 
 ---------------------------------------------------------------- the eyes
-local eyes = {}   -- [model] = { base, parts = { {part, offset, gazes} }, yaw, wantYaw, nextLook, phase, gaze..., pupil }
-
-local GAZING = { Ball = true }   -- the gaze: the fiery ball turns on top of the eye's look (its pupil is painted on)
-local WIDTHS = { "Narrow", "Mid", "Wide" }
-local LID_STATES = { "Open", "Half", "Shut" }
+local eyes = {}   -- [model] = { base, ball, ballMesh, lid, lidMesh, yaw/pitch (the ball's look), target, ... }
 
 local function wrap(a)   -- an angle to -pi..pi
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
 
+local function preload(mesh, names)
+	local ids = {}
+	for _, k in names do table.insert(ids, mesh:GetAttribute(k)) end
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)   -- so swapping pictures doesn't flicker
+end
+
+local function setPicture(mesh, name)
+	if mesh and mesh:GetAttribute("Showing") ~= name then
+		mesh:SetAttribute("Showing", name)
+		mesh.TextureId = mesh:GetAttribute(name)
+	end
+end
+
+-- survivors this computer can see: player characters and bots, not hidden by the fog
+local function visibleSurvivors()
+	local list = {}
+	for _, other in Players:GetPlayers() do
+		local c = other.Character
+		if c and other:GetAttribute("Role") == Config.Roles.Survivor then table.insert(list, c) end
+	end
+	for _, bot in CollectionService:GetTagged("SurvivorBot") do table.insert(list, bot) end
+	local out = {}
+	for _, model in list do
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if root and model:GetAttribute("FogState") ~= "hidden" then table.insert(out, { model = model, root = root }) end
+	end
+	return out
+end
+
+-- the nearest survivor this ward should follow (or nil): near, on the camera's side, in sight
+local function findTarget(model, e, eyePos, survivors)
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local best, bestDist
+	for _, s in survivors do
+		local offset = s.root.Position - e.base
+		local flat = Vector3.new(offset.X, 0, offset.Z)
+		local range = TRACK_RANGE + (s.model == e.target and TRACK_KEEP or 0)
+		if flat.Magnitude > range or flat:Dot(TOWARD_CAMERA) <= 0 then continue end
+		if bestDist and flat.Magnitude >= bestDist then continue end
+		local exclude = { model, s.model }
+		for _, o in survivors do table.insert(exclude, o.model) end
+		rayParams.FilterDescendantsInstances = exclude
+		if workspace:Raycast(eyePos, s.root.Position - eyePos, rayParams) then continue end   -- a wall (or door) between
+		best, bestDist = s.model, flat.Magnitude
+	end
+	return best
+end
+
+local nextTrack = 0
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
+	local survivors
+	local tracking = t >= nextTrack
+	if tracking then
+		nextTrack = t + TRACK_EVERY
+		survivors = visibleSurvivors()
+	end
 	for _, model in CollectionService:GetTagged("WardEye") do
 		local eye = model:FindFirstChild("Eye")
 		if not eye then continue end
 		local e = eyes[model]
 		if not e then
-			e = { base = eye.Position, parts = {}, yaw = CAM_YAW, pitch = 0, wantPitch = 0, nextLook = t, phase = math.random() * 10,
-				gx = 0, gy = 0, wantGx = 0, wantGy = 0, nextGlance = t,
+			e = { base = eye.Position, yaw = CAM_YAW, pitch = 0, wantYaw = CAM_YAW, wantPitch = 0, nextLook = t,
+				phase = math.random() * 10, gx = 0, gy = 0, wantGx = 0, wantGy = 0, nextGlance = t,
 				blinkAt = t + math.random() * BLINK_EVERY, blinkTwice = false }
-			e.wantYaw = e.yaw
-			for _, part in model:GetChildren() do
-				if part:IsA("BasePart") then
-					table.insert(e.parts, { part, eye.CFrame:Inverse() * part.CFrame, GAZING[part.Name] })
-				end
-			end
-			local ball = model:FindFirstChild("Ball")
-			local mesh = ball and ball:FindFirstChildOfClass("SpecialMesh")
-			if mesh and mesh:GetAttribute("Mid") then
-				e.slit, e.width, e.nextDilate = mesh, "Mid", t
-				local ids = {}
-				for _, w in WIDTHS do table.insert(ids, mesh:GetAttribute(w)) end
-				task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)   -- so swapping doesn't flicker
-			end
-			local lid = model:FindFirstChild("Lid")
-			local lidMesh = lid and lid:FindFirstChildOfClass("SpecialMesh")
-			if lidMesh and lidMesh:GetAttribute("Open") then
-				e.lid, e.lidState = lidMesh, "Open"
-				local ids = {}
-				for _, k in LID_STATES do table.insert(ids, lidMesh:GetAttribute(k)) end
-				task.spawn(ContentProvider.PreloadAsync, ContentProvider, ids)
-			end
+			e.ball = model:FindFirstChild("Ball")
+			e.ballMesh = e.ball and e.ball:FindFirstChildOfClass("SpecialMesh")
+			e.lid = model:FindFirstChild("Lid")
+			e.lidMesh = e.lid and e.lid:FindFirstChildOfClass("SpecialMesh")
+			if e.ballMesh then preload(e.ballMesh, { "Narrow", "Mid", "Wide" }) end
+			if e.lidMesh then preload(e.lidMesh, { "Open", "Half", "Shut" }) end
 			eyes[model] = e
 			model.Destroying:Once(function() eyes[model] = nil end)
 		end
-		-- a disabled ward (Kai's EMP) stares dead ahead, still
+		local lift = math.sin((t / BOB_TIME) * 2 * math.pi + e.phase) * BOB_HEIGHT
+		local center = e.base + Vector3.new(0, lift, 0)
 		local dead = (model:GetAttribute("DisabledUntil") or 0) > workspace:GetServerTimeNow()
-		if t >= e.nextLook and not dead then
-			-- a new direction, well away from the last, but never far from the camera
+
+		-- who to follow (checked a few times a second)
+		if tracking then e.target = not dead and findTarget(model, e, center, survivors) or nil end
+		local root = e.target and e.target.Parent and e.target:FindFirstChild("HumanoidRootPart")
+		if not root then e.target = nil end
+
+		-- where the ball looks
+		local speed = LOOK_SPEED
+		if dead then
+			e.wantYaw, e.wantPitch = CAM_YAW, 0
+		elseif root then
+			local to = root.Position - center
+			local yaw = math.atan2(-to.X, -to.Z)
+			local off = math.clamp(wrap(yaw - CAM_YAW), -math.rad(TRACK_YAW), math.rad(TRACK_YAW))
+			e.wantYaw = CAM_YAW + off
+			e.wantPitch = math.clamp(math.atan2(to.Y, Vector3.new(to.X, 0, to.Z).Magnitude), -math.rad(TRACK_DOWN), math.rad(5))
+			speed = TRACK_SPEED
+		elseif t >= e.nextLook then
+			-- searching: a new spot on the floor, well away from the last, never far from the camera
 			local off = wrap(e.yaw - CAM_YAW)
 			local want
 			repeat
@@ -104,8 +167,9 @@ RunService.RenderStepped:Connect(function(dt)
 			e.wantPitch = -math.rad(LOOK_DOWN_MIN + (LOOK_DOWN_MAX - LOOK_DOWN_MIN) * math.random())
 			e.nextLook = t + LOOK_EVERY * (0.4 + 1.2 * math.random())
 		end
+		-- the slit darting about on top (only while searching)
 		if t >= e.nextGlance then
-			if dead then
+			if dead or root then
 				e.wantGx, e.wantGy = 0, 0
 			else
 				e.wantGx = (math.random() * 2 - 1) * math.rad(GLANCE_YAW)
@@ -113,19 +177,26 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			e.nextGlance = t + GLANCE_EVERY * (0.3 + 1.4 * math.random())
 		end
-		local turn = math.min(1, dt * LOOK_SPEED)
+		local turn = math.min(1, dt * speed)
 		e.yaw += wrap(e.wantYaw - e.yaw) * turn
 		e.pitch += (e.wantPitch - e.pitch) * turn
 		local snap = math.min(1, dt * GLANCE_SPEED)
 		e.gx += (e.wantGx - e.gx) * snap
 		e.gy += (e.wantGy - e.gy) * snap
-		local shake = dead and 0 or math.rad(TREMOR)
-		local gaze = CFrame.Angles(e.gy + (math.random() - 0.5) * shake, e.gx + (math.random() - 0.5) * shake, 0)
-		local lift = math.sin((t / BOB_TIME) * 2 * math.pi + e.phase) * BOB_HEIGHT
-		local tilt = e.pitch + math.sin(t * 1.3 + e.phase) * math.rad(3)   -- down at the floor, wavering a little
-		local cf = CFrame.new(e.base + Vector3.new(0, lift, 0)) * CFrame.Angles(0, e.yaw, 0) * CFrame.Angles(tilt, 0, 0)
-		-- blinking: shut = 0 (open) .. 1 (shut); quick down, quick up
-		if t >= e.blinkAt + BLINK_TIME then
+		local shake = dead and 0 or math.rad(TREMOR) * (root and 0.5 or 1)
+		local look = CFrame.new(center) * CFrame.Angles(0, e.yaw + e.gx + (math.random() - 0.5) * shake, 0)
+			* CFrame.Angles(e.pitch + e.gy + (math.random() - 0.5) * shake, 0, 0)
+		if e.ball then e.ball.CFrame = look end
+		if e.lid then e.lid.CFrame = CFrame.new(center) * CFrame.Angles(0, CAM_YAW, 0) end   -- the lid: still
+		eye.CFrame = CFrame.new(center)
+
+		-- the slit: narrow while following someone, wide otherwise
+		setPicture(e.ballMesh, root and "Narrow" or "Wide")
+
+		-- blinking (not while following someone): shut = 0 (open) .. 1 (shut); quick down, quick up
+		if root then
+			e.blinkAt = math.max(e.blinkAt, t + 0.5)    -- (and not straight after, either)
+		elseif t >= e.blinkAt + BLINK_TIME then
 			if e.blinkTwice then
 				e.blinkAt, e.blinkTwice = t + 0.08, false
 			else
@@ -134,28 +205,10 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 		local shut = 0
-		if t >= e.blinkAt then shut = math.sin((t - e.blinkAt) / BLINK_TIME * math.pi) end
+		if not root and t >= e.blinkAt then shut = math.sin((t - e.blinkAt) / BLINK_TIME * math.pi) end
 		local state = shut > 0.7 and "Shut" or shut > 0.25 and "Half" or "Open"
-		if dead and state == "Open" then state = "Half" end   -- a dead (EMP'd) ward's lid droops
-		if e.lid and state ~= e.lidState then
-			e.lidState = state
-			e.lid.TextureId = e.lid:GetAttribute(state)
-		end
-		for _, p in e.parts do
-			local part, offset = p[1], p[2]
-			part.CFrame = p[3] and cf * gaze * offset or cf * offset
-		end
-		if e.slit and (t >= e.nextDilate or dead) then
-			local want = "Wide"
-			if not dead then
-				repeat want = WIDTHS[math.random(#WIDTHS)] until want ~= e.width
-			end
-			if want ~= e.width then
-				e.width = want
-				e.slit.TextureId = e.slit:GetAttribute(want)
-			end
-			e.nextDilate = t + DILATE_EVERY * (0.4 + 1.2 * math.random())
-		end
+		if dead then state = "Half" end   -- a dead (EMP'd) ward's lid droops
+		setPicture(e.lidMesh, state)
 	end
 end)
 
