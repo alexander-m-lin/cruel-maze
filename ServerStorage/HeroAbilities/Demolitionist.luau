@@ -5,6 +5,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local FlashTrajectory = require(game:GetService("ReplicatedStorage").FlashTrajectory)
 local MazeBreach = require(ServerStorage.MazeBreach)
+local Pull = require(ServerStorage.Pull)
 
 local handlers, charges = {}, {}
 
@@ -164,18 +165,105 @@ local function openWall(ctx, match, wall, user, allowDoor)
 	return opened
 end
 
+-- BREACH: no cast time. A charge goes on the wall at once (players' computers draw it: a red dot
+-- pulsing at def.pulses) and blows it def.fuse later, wherever the Demolitionist has gone by then.
 function handlers.Breach(ctx, cast)
 	local match, def = ctx.match, cast.def
-	local wall, at = MazeBreach.aim(ctx, cast, def.range, true)
+	local wall, at, normal = MazeBreach.aim(ctx, cast, def.range, true, def.aimForgiveness)
 	if not wall then return false, "Aim at an adjacent interior wall or shut door" end
-	hold(cast.user, def.windup)
-	ctx.fx:FireAllClients("DemolitionPlant", cast.user.UserId, at, def.windup)
-	task.delay(def.windup, function()
-		if canFinish(ctx, match, cast) and MazeBreach.aim(ctx, cast, def.range, true) == wall then
-			openWall(ctx, match, wall, cast.user, true)
-		end
+	ctx.fx:FireAllClients("BreachFuse", cast.user.UserId, at - normal * 0.5, normal, def.fuse)
+	task.delay(def.fuse, function()
+		if active(match, ctx) and wall.Parent then openWall(ctx, match, wall, cast.user, true) end
 	end)
 	return true
+end
+
+---------------------------------------------------------------- The Big One
+-- The bomb: a bundle of seven big sticks of dynamite on a pallet, bound with iron bands, a detonator
+-- box strapped to its front with a lamp (the "Device" part: amber while arming, red once armed) and
+-- a wick on top. About the size of a person. `base` is the floor point under its middle; it faces
+-- `facing` (its front, with the detonator, toward it).
+local DYNAMITE = Color3.fromRGB(196, 44, 36)
+local IRON = Color3.fromRGB(38, 36, 40)
+local WOOD = Color3.fromRGB(124, 92, 58)
+local BOMB_RADIUS = 1.9        -- studs, from its middle to its outer edge
+
+local function bomb(ctx, base, facing)
+	local model = Instance.new("Model")
+	model.Name = "DemolitionCharge"
+	local frame = CFrame.lookAt(base, base + facing)
+	local function part(name, size, offset, color, material, shape, turn)
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.Color = name, size, color
+		p.Material = material or Enum.Material.SmoothPlastic
+		p.Shape = shape or Enum.PartType.Block
+		p.CFrame = frame * CFrame.new(offset) * (turn or CFrame.identity)
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
+		p.Parent = model
+		return p
+	end
+	local upright = CFrame.Angles(0, 0, math.rad(90))      -- (a cylinder's length is along X)
+	part("Pallet", Vector3.new(3.8, 0.35, 3.8), Vector3.new(0, 0.175, 0), WOOD, Enum.Material.WoodPlanks)
+	local sticks = { Vector3.zero }
+	for i = 0, 5 do
+		local a = i * math.pi / 3
+		table.insert(sticks, Vector3.new(math.cos(a), 0, math.sin(a)) * 1.08)
+	end
+	for _, at in sticks do
+		part("Dynamite", Vector3.new(4.3, 1.08, 1.08), at + Vector3.new(0, 0.35 + 2.15, 0), DYNAMITE, nil, Enum.PartType.Cylinder, upright)
+		part("Cap", Vector3.new(0.08, 0.9, 0.9), at + Vector3.new(0, 4.69, 0), Color3.fromRGB(232, 206, 160), nil, Enum.PartType.Cylinder, upright)
+	end
+	for _, y in { 1.35, 3.65 } do
+		part("Band", Vector3.new(0.4, 3.4, 3.4), Vector3.new(0, y, 0), IRON, Enum.Material.Metal, Enum.PartType.Cylinder, upright)
+	end
+	part("Detonator", Vector3.new(1.7, 1.15, 0.55), Vector3.new(0, 2.5, -1.85), IRON, Enum.Material.Metal)
+	part("Dial", Vector3.new(0.08, 0.5, 0.5), Vector3.new(-0.35, 2.4, -2.14), Color3.fromRGB(220, 220, 200), nil, Enum.PartType.Cylinder, CFrame.Angles(0, math.rad(90), 0))
+	part("Wire", Vector3.new(0.1, 1.6, 0.1), Vector3.new(0.6, 3.5, -1.75), Color3.fromRGB(230, 190, 40), nil, nil, CFrame.Angles(math.rad(-15), 0, 0))
+	part("Wick", Vector3.new(1.1, 0.14, 0.14), Vector3.new(0.3, 5.0, 0), IRON, nil, Enum.PartType.Cylinder, CFrame.Angles(0, 0, math.rad(55)))
+	local lamp = part("Device", Vector3.one * 0.42, Vector3.new(0.4, 2.65, -2.12), Color3.fromRGB(255, 170, 40), Enum.Material.Neon, Enum.PartType.Ball)
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = lamp.Color, 10, 2
+	light.Parent = lamp
+	model.PrimaryPart = lamp
+	CollectionService:AddTag(model, "DemolitionDevice")
+	model.Parent = ctx.effects
+	return model, lamp, light
+end
+
+-- Knocked back by the blast: everyone in reach (survivors, bots and monsters alike, not through a
+-- wall) is thrown straight away from it, further the nearer they were (def.knockback down to
+-- def.knockbackMin at the edge), stopping short of walls (and monsters short of sanctuaries).
+-- Monsters are stunned while they fly and for def.stun after; survivors only fly.
+local function knockAway(ctx, at, def)
+	local match = ctx.match
+	local floorY = match.maze.floorY
+	local flat = Vector3.new(1, 0, 1)
+	local function landing(pos)
+		local offset = (pos - at) * flat
+		local d = offset.Magnitude
+		local direction = d > 0.2 and offset.Unit or Vector3.new(math.random() - 0.5, 0, math.random() - 0.5).Unit
+		local distance = def.knockbackMin + (def.knockback - def.knockbackMin) * (1 - math.clamp(d / def.stunRadius, 0, 1))
+		local from = Vector3.new(pos.X, floorY + 3, pos.Z)
+		local hit = workspace:Spherecast(from, 1.2, direction * distance, ctx.rayParams)
+		if hit then distance = math.max(0, hit.Distance - 0.5) end
+		return Vector3.new(pos.X, floorY, pos.Z) + direction * distance
+	end
+	local function inReach(pos)
+		return ((pos - at) * flat).Magnitude <= def.stunRadius and not ctx.wallBetween(at, pos)
+	end
+	for _, monster in match.monsters do
+		if monster.active and monster.pos and inReach(monster.pos) then
+			local to = ctx.stopOutsideSanctuaries(monster.pos, landing(monster.pos))
+			local seconds = monster:Pull(to, def.knockSpeed) or 0
+			match.stun(monster, seconds + def.stun)
+		end
+	end
+	for _, survivor in match.survivors() do
+		local root = ctx.rootOf(survivor)
+		if root and not survivor:GetAttribute("Seized") and not survivor:GetAttribute("Respawning") and inReach(root.Position) then
+			Pull.character(survivor, landing(root.Position), def.knockSpeed)
+		end
+	end
 end
 
 function handlers.Detonation(ctx, cast)
@@ -192,7 +280,7 @@ function handlers.Detonation(ctx, cast)
 			if charges[user] ~= charge or not active(match, ctx) or not user.Parent then return end
 			-- Open the mounted wall first so the same blast reaches both sides.
 			if charge.wall then openWall(ctx, match, charge.wall, user) end
-			blast(ctx, charge.at, def)
+			knockAway(ctx, charge.at, def)
 			ctx.fx:FireAllClients("DetonationBurst", user.UserId, charge.at, def.stunRadius)
 			ctx.setCooldown(user, "Ultimate", def.cooldown)
 			charge.model:Destroy()
@@ -201,13 +289,22 @@ function handlers.Detonation(ctx, cast)
 	end
 
 	if def.maxActive < 1 then return false end
+	local floorY = match.maze.floorY
 	local wall, at, normal = MazeBreach.aim(ctx, cast, def.range)
-	if not wall then
+	local base, facing
+	if wall then
+		-- stood on the floor with its back against the wall
+		base = Vector3.new(at.X, floorY, at.Z) + normal * (BOMB_RADIUS + 0.15 - 0.55)
+		facing = normal
+	else
 		if not cast.point and (at - cast.root.Position).Magnitude > def.defaultDistance then
 			at = cast.root.Position + cast.aim * def.defaultDistance
 		end
-		at = Vector3.new(at.X, match.maze.floorY + 0.42, at.Z)
+		base = Vector3.new(at.X, floorY, at.Z)
+		local toward = (cast.root.Position - base) * Vector3.new(1, 0, 1)   -- (its detonator toward you)
+		facing = toward.Magnitude > 0.1 and toward.Unit or -cast.aim
 	end
+	at = base + Vector3.new(0, 2.5, 0)
 	charge = { at = at, wall = wall }
 	charges[user] = charge
 	hold(user, def.placement)
@@ -220,9 +317,7 @@ function handlers.Detonation(ctx, cast)
 			user:SetAttribute("DetonationState", nil)
 			return
 		end
-		local model, body, light = device(ctx, "DemolitionCharge", at, Vector3.new(1.5, 0.9, 0.75),
-			Enum.PartType.Block, Color3.fromRGB(183, 139, 54))
-		if normal then body.CFrame = CFrame.lookAt(at, at + normal) end
+		local model, body, light = bomb(ctx, base, facing)
 		charge.model = model
 		charge.armedAt = workspace:GetServerTimeNow() + def.armingDelay
 		user:SetAttribute("DetonationState", "Arming")

@@ -16,13 +16,21 @@ return {
 			physicsStep = 1 / 120,
 		},
 		Secondary = {
+			-- no cast time: a charge goes on the wall (a red dot that pulses once, then twice) and
+			-- blows it fuse seconds later. Aimed within aimForgiveness degrees of a wall it takes it.
 			id = "Breach", name = "Breach", cooldown = 25,
-			targeted = true, surfaceTarget = true, range = 13, windup = 0.6,
+			targeted = true, surfaceTarget = true, range = 13, fuse = 1, aimForgiveness = 40,
+			pulses = { 0, 0.55, 0.78 },     -- seconds into the fuse the dot pulses
 		},
 		Ultimate = {
-			id = "Detonation", name = "Detonation", cooldown = 60,
+			-- THE BIG ONE: a bomb the size of a person, set down (against a wall if aimed at one) and
+			-- set off with a second press: it blows that wall and knocks everyone in stunRadius
+			-- (survivors and monsters, not through walls) up to knockback studs away; monsters are
+			-- stunned too. (Its id stays "Detonation".)
+			id = "Detonation", name = "The Big One", cooldown = 60,
 			targeted = true, surfaceTarget = true, range = 13, defaultDistance = 5,
 			placement = 1.5, armingDelay = 1, warning = 0.5, stunRadius = 25, stun = 2,
+			knockback = 16, knockbackMin = 7, knockSpeed = 70,
 			maxActive = 1,
 		},
 	},

@@ -572,6 +572,52 @@ local function detonationWarning(at, radius, color, duration)
 	end)
 end
 
+-- Breach's charge on the wall for its fuse: a dark pad with a red dot that pulses once, then twice
+-- (at the ability's pulses), each with a beep; the wall blowing is BreachBurst
+local BREACH = Heroes.list.Demolitionist.abilities.Secondary
+local BREACH_RED = Color3.fromRGB(255, 40, 30)
+local function breachFuse(at, normal, duration)
+	local pad = anchoredPart("BreachPad", Vector3.new(0.12, 1.1, 1.1))
+	pad.Shape = Enum.PartType.Cylinder
+	pad.CFrame = CFrame.lookAt(at, at + normal) * CFrame.Angles(0, math.rad(90), 0)   -- (its axis along the normal)
+	pad.Color = Color3.fromRGB(40, 36, 38)
+	pad.Material = Enum.Material.Metal
+	pad.Transparency = 0
+	local dot = anchoredPart("BreachDot", Vector3.one * 0.42)
+	dot.Shape = Enum.PartType.Ball
+	dot.Position = at + normal * 0.12
+	dot.Color = BREACH_RED
+	dot.Material = Enum.Material.Neon
+	dot.Transparency = 0
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = BREACH_RED, 9, 0.6
+	light.Parent = dot
+	task.spawn(function()
+		local rate = slow()
+		local t0 = os.clock()
+		local beeped = {}
+		while dot.Parent do
+			local t = (os.clock() - t0) / rate
+			if t >= duration then break end
+			local glow = 0
+			for i, at in BREACH.pulses do
+				if t >= at and not beeped[i] then
+					beeped[i] = true
+					sound("CountdownTick", dot.Position)
+				end
+				local k = (t - at) / 0.16
+				if k >= 0 and k <= 1 then glow = math.max(glow, math.sin(k * math.pi)) end
+			end
+			dot.Size = Vector3.one * (0.42 + 0.5 * glow)
+			light.Brightness = 0.6 + 5 * glow
+			light.Range = 9 + 6 * glow
+			RunService.RenderStepped:Wait()
+		end
+		dot:Destroy()
+		pad:Destroy()
+	end)
+end
+
 -- A blast's reach as it goes off: a ring running out to the radius
 local function blastRing(at, radius, color, duration)
 	FxKit.pulse(folder, Vector3.new(at.X, floorY() + 0.18, at.Z), radius * 0.3, radius, duration, color, 2)
@@ -607,6 +653,9 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b, c)
 	elseif kind == "DemolitionPlant" and character and visible(character) then
 		sound("EMPCharge", character:GetPivot().Position)
 		task.spawn(demolitionPose, character, a, b, false)
+	elseif kind == "BreachFuse" then
+		if character and visible(character) then task.spawn(demolitionPose, character, a, 0.3, false) end
+		if userId == Players.LocalPlayer.UserId or demolitionVisible(a) then breachFuse(a, b, c) end
 	elseif kind == "DemolitionThrow" and character and visible(character) then
 		task.spawn(demolitionPose, character, a, 0.25, true)
 	elseif kind == "DetonationArmed" and (userId == Players.LocalPlayer.UserId or demolitionVisible(a)) then
