@@ -3,7 +3,7 @@
 --          "Reach a sanctuary or a teammate" - with a whisper as it starts.
 --   FEARED ("FearedUntil"): you didn't make it. A pulsing dark red edge and "FEARED" while it
 --          lasts (the monster side sees you, and you're slowed).
---   Made it in time: "Safe" for a moment.
+--   Made it in time: "Safe" for a moment (not when the dread ended because you were caught).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -76,7 +76,10 @@ RunService.RenderStepped:Connect(function(dt)
 	local fearLeft = (player:GetAttribute("FearedUntil") or 0) - now
 	local state = (dreadLeft > 0 and "dread") or (fearLeft > 0 and "feared") or nil
 	if state == "dread" and was ~= "dread" then whisper:Play() end
-	if was == "dread" and state == nil then safeUntil = os.clock() + 1.5 end   -- made it
+	-- made it (not caught: the server ends the dread of a survivor being killed, too)
+	local caught = player:GetAttribute("Seized") or player:GetAttribute("Respawning")
+	if was == "dread" and state == nil and not caught then safeUntil = os.clock() + 1.5 end
+	if caught then safeUntil = 0 end
 	was = state
 
 	local want = state and 1 or 0

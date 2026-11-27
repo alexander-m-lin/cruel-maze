@@ -356,6 +356,8 @@ function scheduleRespawn(player, character, animationTime)
 	respawns[player] = pending
 	character:SetAttribute("Respawning", true)
 	player:SetAttribute("ScanUntil", nil)
+	-- dying ends Instill Fear's dread and fear (and the reveal that comes with being feared)
+	for _, name in { "DreadUntil", "FearedUntil", "FearSlow", "RevealedUntil" } do player:SetAttribute(name, nil) end
 	player:SetAttribute("Respawning", true)
 	local function beginCountdown()
 		if respawns[player] ~= pending or not player.Parent or not canPlay() then return end
@@ -522,7 +524,7 @@ local function cleanUp()
 		player.ReplicationFocus = nil          -- (the Maze Master's; see runCountdown)
 		for _, name in { "Respawning", "RespawnBy", "Seized", "Sanctuary", "Killing", "RevealedUntil", "SlowUntil",
 			"StunnedUntil", "CastingUntil", "PullAt", "PullTime", "PullFrom", "PullTo", "PullStyle",
-			"DeflectUntil", "EncryptedUntil", "ScanFrom", "ScanDir", "ScanCone", "ScanRange", "ScanAt", "ScanUntil" } do
+			"DeflectUntil", "EncryptedUntil", "DreadUntil", "FearedUntil", "FearSlow", "ScanFrom", "ScanDir", "ScanCone", "ScanRange", "ScanAt", "ScanUntil" } do
 			player:SetAttribute(name, nil)
 		end
 	end

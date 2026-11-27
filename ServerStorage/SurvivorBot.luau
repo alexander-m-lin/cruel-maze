@@ -16,7 +16,11 @@
 --             sanctuary (monsters can't follow) and waits there until none has been seen for
 --             SAFE_AFTER (+ up to SAFE_JITTER) seconds. It then leaves by an exit picked with
 --             some randomness, favouring ones far from the monster it fled and not the one it
---             last left by (so it doesn't walk back out into the same monster again and again)
+--             last left by (so it doesn't walk back out into the same monster again and again).
+--             CHASED IN, it doesn't sit there while the monster waits at the door: after DASH_DELAY
+--             (+ up to DASH_JITTER) it slips out by an exit at least DASH_CLEAR from the monster (if
+--             there is one), keeps going unless the monster would reach that exit first, and for
+--             DASH_AVOID seconds flees to other sanctuaries rather than straight back into this one
 --   COLLECT - sees a relic nobody has collected: goes to it and collects it (it can be fooled by a
 --             false relic, like anyone)
 --   WARD    - otherwise, a ward it sees: WARD_CHANCE of the time (decided once per ward) it goes and
@@ -44,6 +48,11 @@ local FLEE_SIGHT = 50         -- studs: sees a monster this far, in line of sigh
 local SAFE_AFTER = 4          -- seconds without seeing a monster before leaving a sanctuary...
 local SAFE_JITTER = 4         -- ...plus up to this many more (so it doesn't come out on a beat)
 local EXIT_NOISE = 60         -- studs of randomness when choosing which exit to leave by
+local DASH_DELAY = 0.4        -- seconds inside a sanctuary it was chased into before slipping out...
+local DASH_JITTER = 0.8       -- ...plus up to this many more
+local DASH_CLEAR = 40         -- studs: by an exit whose outside cell is at least this far from the monster
+local DASH_FIRST = 8          -- studs: keeps going out unless the monster is this much nearer the exit
+local DASH_AVOID = 8          -- seconds after slipping out it won't flee back into the same sanctuary
 local EYE = 3
 local WARD_CHANCE = 0.5       -- how often it goes to destroy a ward it sees (when it's not after a relic)
 local DIRS = { {0, -1, "N"}, {1, 0, "E"}, {0, 1, "S"}, {-1, 0, "W"} }
@@ -348,18 +357,30 @@ end
 
 -- Which exit to leave a sanctuary by: each scores how far its outside cell is from the monster it
 -- last fled (if that was recent), plus random noise, minus a lot for the exit it last left by.
-function SurvivorBot:pickExit(sanctuary, now)
+-- With minClear, only exits whose outside cell is at least that far from the monster.
+function SurvivorBot:pickExit(sanctuary, now, minClear)
 	local best, bestScore
 	local threat = now - (self.lastThreatAt or -math.huge) < 30 and self.lastThreatPos or nil
 	for _, exit in sanctuary.exits or {} do
 		if not exit.out then continue end
 		local at = self:centerOf(exit.out[1], exit.out[2])
+		if minClear and threat and ((at - threat) * Vector3.new(1, 0, 1)).Magnitude < minClear then continue end
 		local score = math.random() * EXIT_NOISE
 		if threat then score += ((at - threat) * Vector3.new(1, 0, 1)).Magnitude end
 		if exit == self.lastExit then score -= EXIT_NOISE end
 		if not bestScore or score > bestScore then best, bestScore = exit, score end
 	end
 	return best
+end
+
+-- Head out of a sanctuary by an exit
+function SurvivorBot:leaveBy(exit, cx, cz, now)
+	self.mode = "leave"
+	self.lastExit = exit
+	self.replanAt = now + REPLAN_EVERY * 2
+	self.path = self:search(cx, cz, function(x, z) return x == exit.out[1] and z == exit.out[2] end) or {}
+	local last = self.path[#self.path]
+	self.goalPoint = last and self:centerOf(last[1], last[2]) or nil
 end
 
 function SurvivorBot:think(root, cx, cz, monsters, now)
@@ -374,11 +395,41 @@ function SurvivorBot:think(root, cx, cz, monsters, now)
 		self.lastThreatPos = threat.pos
 	end
 	local safe = objectives:IsSafe(root.Position)
+	-- slipping out of a sanctuary (chased in): a monster it sees only turns it back if it would
+	-- reach the exit first
+	if threat and self.dash and self.mode == "leave" and #self.path > 0 then
+		local out = self:centerOf(self.dash.exit.out[1], self.dash.exit.out[2])
+		local flat = Vector3.new(1, 0, 1)
+		if ((out - threat.pos) * flat).Magnitude > ((out - root.Position) * flat).Magnitude - DASH_FIRST then
+			threat = nil
+		end
+	end
 	if threat or (self.mode == "flee" and now - self.lastThreatAt < (self.waitFor or SAFE_AFTER)) then
+		-- chased into a sanctuary: soon out by an exit well away from the monster, if there is one
+		local sanctuary = safe and self:sanctuaryAt(cx, cz)
+		if sanctuary then
+			if not self.shelteredAt then
+				self.shelteredAt = now
+				self.dashDelay = DASH_DELAY + math.random() * DASH_JITTER
+			end
+			local exit = now - self.shelteredAt >= self.dashDelay and self:pickExit(sanctuary, now, DASH_CLEAR)
+			if exit then
+				self.shelteredAt = nil
+				self.dash = { exit = exit, sanctuary = sanctuary, untilAt = now + DASH_AVOID }
+				self:leaveBy(exit, cx, cz, now)
+				return
+			end
+		else
+			self.shelteredAt = nil
+		end
 		if self.mode ~= "flee" or now >= self.replanAt then
 			self.mode = "flee"
 			self.replanAt = now + 1
-			self.path = self:search(cx, cz, function(x, z) return objectives:IsBlocked(x, z) end) or {}
+			-- (not straight back into a sanctuary it just slipped out of, if there's another)
+			local avoid = self.dash and now < self.dash.untilAt and not safe and self.dash.sanctuary
+			self.path = avoid and self:search(cx, cz, function(x, z)
+				return objectives:IsBlocked(x, z) and not avoid.cells[x * 1000 + z]
+			end) or self:search(cx, cz, function(x, z) return objectives:IsBlocked(x, z) end) or {}
 			local last = self.path[#self.path]
 			self.goalPoint = last and self:centerOf(last[1], last[2]) or nil
 		end
@@ -417,15 +468,13 @@ function SurvivorBot:think(root, cx, cz, monsters, now)
 		local sanctuary = self:sanctuaryAt(cx, cz)
 		local exit = sanctuary and self:pickExit(sanctuary, now)
 		if exit then
-			self.mode = "leave"
-			self.lastExit = exit
-			self.replanAt = now + REPLAN_EVERY * 2
-			self.path = self:search(cx, cz, function(x, z) return x == exit.out[1] and z == exit.out[2] end) or {}
-			local last = self.path[#self.path]
-			self.goalPoint = last and self:centerOf(last[1], last[2]) or nil
+			self.shelteredAt = nil
+			self.dash = nil
+			self:leaveBy(exit, cx, cz, now)
 			return
 		end
 	end
+	if not safe then self.shelteredAt = nil end
 	if self.mode == "leave" and #self.path > 0 and now < self.replanAt then return end
 
 	-- 4. WARD: destroy one it sees (if it decided to), standing next to it until it's gone

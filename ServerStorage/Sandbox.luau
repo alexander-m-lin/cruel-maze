@@ -78,7 +78,7 @@ function Sandbox.layout()
 	local cells = {}
 	for _, c in { { 1, 5 }, { 2, 5 }, { 1, 6 }, { 2, 6 } } do cells[key(c[1], c[2])] = true end
 	local sanctuaries = {
-		{ id = 1, x = 1, z = 5, size = 2, cells = cells, exits = { { 1, 5, N }, { 2, 6, E } } },
+		{ id = 1, x = 1, z = 5, size = 2, cells = cells, exits = { { 1, 5, N, out = { 1, 4 } }, { 2, 6, E, out = { 3, 6 } } } },   -- (out: the cell just outside, as MazeLayout gives)
 	}
 	local relics = { { 4, 5 } }
 	-- (door slots are closed in the layout; the door itself decides whether it's open)

@@ -7,6 +7,7 @@
 -- Follows the match through attributes on ReplicatedStorage.Match and on your player
 -- (see ServerStorage.Match and ServerStorage.Objectives).
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = game:GetService("Players").LocalPlayer
 
@@ -41,7 +42,7 @@ local HURRY = 30           -- seconds left from which the timer burns ember and 
 -- (the place's TimerLabel is restyled and moved into it)
 local barOuter, bar = UIKit.panel(gui, {
 	name = "TopBar", anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 8),
-	size = UDim2.fromOffset(0, 58), sliceScale = 0.38,
+	size = UDim2.fromOffset(0, 58), sliceScale = 0.38, shadow = false,
 })
 barOuter.AutomaticSize = Enum.AutomaticSize.X
 bar.AutomaticSize = Enum.AutomaticSize.X
@@ -67,6 +68,7 @@ timerLabel.AnchorPoint = Vector2.zero
 timerLabel.Position = UDim2.new()
 timerLabel.Size = UDim2.fromScale(0, 1)
 timerLabel.AutomaticSize = Enum.AutomaticSize.X
+timerLabel.TextXAlignment = Enum.TextXAlignment.Center
 timerLabel.BackgroundTransparency = 1
 timerLabel.FontFace = UIKit.FONT.number
 timerLabel.TextSize = 30
@@ -218,6 +220,48 @@ Net.event("Notice").OnClientEvent:Connect(function(text)
 	flash(text, 3)
 end)
 
+-- The timer and counters keep one width while their digits change (the font's digits differ in
+-- width, which made the whole bar twitch every second): a text is measured with every digit as the
+-- widest one (all of them in the same font, at their own sizes)
+local widestDigit = nil
+local fixedWidths = {}     -- [size .. text with its digits as 0] = width, or false while measuring
+task.spawn(function()
+	local best = 0
+	for d = 0, 9 do
+		local params = Instance.new("GetTextBoundsParams")
+		params.Text, params.Font, params.Size, params.Width = tostring(d), timerLabel.FontFace, timerLabel.TextSize, 1000
+		local ok, size = pcall(TextService.GetTextBoundsAsync, TextService, params)
+		if ok and size.X > best then best, widestDigit = size.X, tostring(d) end
+	end
+end)
+local function steadyWidth(label)
+	if not widestDigit then return nil end
+	local pattern = label.Text:gsub("%d", "0")
+	local key = label.TextSize .. " " .. pattern
+	local width = fixedWidths[key]
+	if width == nil then
+		fixedWidths[key] = false
+		local font, textSize = label.FontFace, label.TextSize
+		task.spawn(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Text, params.Font, params.Size, params.Width = (pattern:gsub("0", widestDigit)), font, textSize, 1000
+			local ok, size = pcall(TextService.GetTextBoundsAsync, TextService, params)
+			fixedWidths[key] = ok and math.ceil(size.X) + 4 or nil
+		end)
+	end
+	return width or nil
+end
+local function holdWidth(label)
+	local width = steadyWidth(label)
+	if width then
+		label.AutomaticSize = Enum.AutomaticSize.None
+		label.Size = UDim2.new(0, width, label.Size.Y.Scale, label.Size.Y.Offset)
+	else
+		label.AutomaticSize = Enum.AutomaticSize.X
+		label.Size = UDim2.new(0, 0, label.Size.Y.Scale, label.Size.Y.Offset)
+	end
+end
+
 local function formatTime(seconds)
 	seconds = math.max(0, math.ceil(seconds))
 	return ("%d:%02d"):format(seconds // 60, seconds % 60)
@@ -246,6 +290,10 @@ RunService.RenderStepped:Connect(function()
 			timerLabel.Text = "Match over"
 		end
 	end
+	holdWidth(timerLabel)
+	holdWidth(relicValue)
+	holdWidth(captureValue)
+
 	local left = endsAt and endsAt - now
 	local hurry = state == States.Playing and left and left <= HURRY
 	timerLabel.TextColor3 = state == States.Results and timerLabel.Text == "Victory" and GOLD
