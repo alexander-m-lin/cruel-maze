@@ -356,10 +356,10 @@ for index, slot in Heroes.SLOTS do
 	local corner = b:FindFirstChildOfClass("UICorner")
 	local shadeCorner = shade:FindFirstChildOfClass("UICorner")
 	local textLimit = Instance.new("UITextSizeConstraint")
-	textLimit.MaxTextSize = 14
+	textLimit.MaxTextSize = 28     -- (room for the big cooldown number; names are set at 14)
 	textLimit.MinTextSize = 7
 	textLimit.Parent = caption
-	buttons[slot] = { button = b, caption = caption, shade = shade, stroke = stroke, shortcut = shortcut(slot), badge = badge,
+	buttons[slot] = { button = b, caption = caption, shade = shade, stroke = stroke, shortcut = shortcut(slot), badge = badge, textLimit = textLimit,
 		thickness = stroke.Thickness, readyAt = nil, corner = corner, shadeCorner = shadeCorner }
 end
 
@@ -416,6 +416,7 @@ local function layOut(touch)
 			button.Size = UDim2.fromOffset(L.buttonSize, L.buttonSize)
 			b.corner.CornerRadius, b.shadeCorner.CornerRadius = UDim.new(0.5, 0), UDim.new(0.5, 0)
 			b.caption.TextScaled = true
+			b.textLimit.MaxTextSize = 16
 			b.caption.Size = UDim2.new(1, -6, 1, -14)
 			b.caption.Position = UDim2.fromOffset(3, 7)
 			button.Parent = arc
@@ -425,6 +426,7 @@ local function layOut(touch)
 			button.Size = UDim2.new(1 / 3, -16 / 3, 1, 0)
 			b.corner.CornerRadius, b.shadeCorner.CornerRadius = UDim.new(0, 8), UDim.new(0, 8)
 			b.caption.TextScaled = false
+			b.textLimit.MaxTextSize = 28
 			b.caption.Size = UDim2.new(1, -4, 1, 0)
 			b.caption.Position = UDim2.fromOffset(2, 0)
 			button.Parent = slots
