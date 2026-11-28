@@ -176,29 +176,18 @@ local function wedge(name, color, transparency)
 	return w
 end
 
-local function triangle(w1, w2, a, b, c, thickness)
-	local ab, ac, bc = b - a, c - a, c - b
-	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
-	-- (a, b, c turned so that bc is the longest side)
-	if abd > acd and abd > bcd then
-		c, a = a, c
-	elseif acd > bcd and acd > abd then
-		a, b = b, a
-	end
-	ab, ac, bc = b - a, c - a, c - b
-	local right = ac:Cross(ab)
-	if right.Magnitude < 1e-4 or bc.Magnitude < 1e-4 then
-		w1.Size, w2.Size = Vector3.zero, Vector3.zero
+-- A flat right triangle on the floor with its right angle at c and its legs c -> c + u and
+-- c -> c + v, as one WedgePart (its right angle is at the bottom back edge; thickness along the
+-- normal). Too small: hidden.
+local function rightTriangle(w, c, u, v, thickness)
+	if u.Magnitude < 0.02 or v.Magnitude < 0.02 then
+		w.Size = Vector3.zero
+		w.CFrame = CFrame.new(c)
 		return
 	end
-	right = right.Unit
-	local up = bc:Cross(right).Unit
-	local back = bc.Unit
-	local height = math.abs(ab:Dot(up))
-	w1.Size = Vector3.new(thickness, height, math.abs(ab:Dot(back)))
-	w1.CFrame = CFrame.fromMatrix((a + b) / 2, right, up, back)
-	w2.Size = Vector3.new(thickness, height, math.abs(ac:Dot(back)))
-	w2.CFrame = CFrame.fromMatrix((a + c) / 2, -right, up, -back)
+	local y, z = v.Unit, -u.Unit
+	w.Size = Vector3.new(thickness, v.Magnitude, u.Magnitude)
+	w.CFrame = CFrame.fromMatrix(c + u / 2 + v / 2, y:Cross(z), y, z)
 end
 
 -- A puff of dust at `at`
@@ -678,16 +667,33 @@ local function chargeEffects(model, mt)
 		end
 		local fillT = 0.82 - 0.12 * pulse * k
 		for i = 1, n - 1 do
-			-- the fill: a four-sided piece per leg, its ends cut along the mitres, so the legs meet
-			-- edge to edge at each ricochet (two triangles, of two wedges each)
+			-- the fill: per leg, its ends cut along the mitres so the legs meet edge to edge at each
+			-- ricochet - a bar across the full width, and one wedge for each slanted end (as few
+			-- pieces, so as few seams, as can be: a straight lane is the bar alone)
 			local fill = mt.lane.fills[i]
 			if not fill then
-				fill = {}
-				for j = 1, 4 do fill[j] = wedge("ChargeLane", RED, 0.75) end
+				fill = { part("ChargeLane", nil, RED, 0.75), wedge("ChargeLane", RED, 0.75), wedge("ChargeLane", RED, 0.75) }
 				mt.lane.fills[i] = fill
 			end
-			triangle(fill[1], fill[2], lefts[i], lefts[i + 1], rights[i + 1], 0.1)
-			triangle(fill[3], fill[4], lefts[i], rights[i + 1], rights[i], 0.1)
+			local d, sd = dirs[i], side(dirs[i]) * CHARGE.halfWidth
+			local p0, p1 = points[i], points[i + 1]
+			local aL, aR = (lefts[i] - p0):Dot(d), (rights[i] - p0):Dot(d)
+			local bL, bR = (lefts[i + 1] - p1):Dot(d), (rights[i + 1] - p1):Dot(d)
+			local t0, t1 = math.max(aL, aR), math.min(bL, bR)
+			local barFrom, barTo = p0 + d * t0, p1 + d * t1
+			if (barTo - barFrom):Dot(d) < 0.05 then barTo = barFrom + d * 0.05 end
+			bar(fill[1], barFrom, barTo, CHARGE.halfWidth * 2)
+			-- (the slanted end's triangle: right angle where the bar's corner meets the edge)
+			if aL < aR then
+				rightTriangle(fill[2], barFrom + sd, lefts[i] - (barFrom + sd), -2 * sd, 0.1)
+			else
+				rightTriangle(fill[2], barFrom - sd, rights[i] - (barFrom - sd), 2 * sd, 0.1)
+			end
+			if bL > bR then
+				rightTriangle(fill[3], barTo + sd, lefts[i + 1] - (barTo + sd), -2 * sd, 0.1)
+			else
+				rightTriangle(fill[3], barTo - sd, rights[i + 1] - (barTo - sd), 2 * sd, 0.1)
+			end
 			for _, w in fill do w.Transparency = fillT end
 			bar(pooled(mt.lane.lefts, i, "ChargeEdge", 0.2), lefts[i], lefts[i + 1], 0.35)
 			bar(pooled(mt.lane.rights, i, "ChargeEdge", 0.2), rights[i], rights[i + 1], 0.35)
