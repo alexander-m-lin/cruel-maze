@@ -15,7 +15,7 @@ All made by `tools/textures/fx_kit.py` (`python3 tools/textures/fx_kit.py assets
 | `claw_arrow.png` | rbxassetid://123694852901725 | 384 x 256 | Living Nightmare pointers |
 | `claws.png` | rbxassetid://113094230924085 | 256 x 256 | Devour target (locked on) |
 | `coil_ring.png` | rbxassetid://137148574967889 | 512 x 512 | Flourish edge |
-| `crush_glyph.png` | rbxassetid://139418265877612 | 512 x 512 | Crush landing |
+| `crush_glyph.png` | rbxassetid://92258664521231 | 512 x 512 | Crush landing (edge and ticks; his head, `Minotaur/charge_horns`, goes in the middle) |
 | `fan_scan.png` | rbxassetid://126410696493806 | 512 x 1024 | Kai Scanner cone |
 | `floor_cracks.png` | rbxassetid://112204374016188 | 512 x 512 | cracks Crush leaves |
 | `ink_ring.png` | rbxassetid://127026379869016 | 512 x 512 | Instill Fear wave |

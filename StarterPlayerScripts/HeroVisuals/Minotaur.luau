@@ -163,6 +163,43 @@ local function bar(p, a, b, width)
 	p.CFrame = length > 0.01 and CFrame.lookAt(mid, mid + (b - a).Unit) or CFrame.new(mid)
 end
 
+-- A flat triangle a, b, c (floor points), drawn with two WedgeParts w1, w2 (made by `wedge`)
+local function wedge(name, color, transparency)
+	local w = Instance.new("WedgePart")
+	w.Name = name
+	w.Anchored, w.CanCollide, w.CanQuery, w.CanTouch, w.CastShadow = true, false, false, false, false
+	w.Material = Enum.Material.Neon
+	w.Color = color or RED
+	w.Transparency = transparency or 0
+	w.Parent = folder
+	return w
+end
+
+local function triangle(w1, w2, a, b, c, thickness)
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+	-- (a, b, c turned so that bc is the longest side)
+	if abd > acd and abd > bcd then
+		c, a = a, c
+	elseif acd > bcd and acd > abd then
+		a, b = b, a
+	end
+	ab, ac, bc = b - a, c - a, c - b
+	local right = ac:Cross(ab)
+	if right.Magnitude < 1e-4 or bc.Magnitude < 1e-4 then
+		w1.Size, w2.Size = Vector3.zero, Vector3.zero
+		return
+	end
+	right = right.Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.abs(ab:Dot(up))
+	w1.Size = Vector3.new(thickness, height, math.abs(ab:Dot(back)))
+	w1.CFrame = CFrame.fromMatrix((a + b) / 2, right, up, back)
+	w2.Size = Vector3.new(thickness, height, math.abs(ac:Dot(back)))
+	w2.CFrame = CFrame.fromMatrix((a + c) / 2, -right, up, -back)
+end
+
 -- A puff of dust at `at`
 local function dustBurst(at, count, speed, color)
 	local p = part("Dust", Vector3.one * 0.2, color or DUST, 1)
@@ -638,23 +675,28 @@ local function chargeEffects(model, mt)
 			list[i] = list[i] or part(name, nil, RED, transparency)
 			return list[i]
 		end
+		local fillT = 0.82 - 0.12 * pulse * k
 		for i = 1, n - 1 do
-			-- (the fill runs a little past each ricochet so the bend has no gap on its outside)
-			local function overlap(j)
-				local a, b = dirs[j - 1], dirs[j]
-				if not (a and b) then return 0 end
-				local c = math.clamp(a:Dot(b), -0.9, 1)
-				return CHARGE.halfWidth * math.sqrt((1 - c) / (1 + c))
+			-- the fill: a four-sided piece per leg, its ends cut along the mitres, so the legs meet
+			-- edge to edge at each ricochet (two triangles, of two wedges each)
+			local fill = mt.lane.fills[i]
+			if not fill then
+				fill = {}
+				for j = 1, 4 do fill[j] = wedge("ChargeLane", RED, 0.75) end
+				mt.lane.fills[i] = fill
 			end
-			local fill = pooled(mt.lane.fills, i, "ChargeLane", 0.75)
-			bar(fill, points[i] - dirs[i] * overlap(i), points[i + 1] + dirs[i] * overlap(i + 1), CHARGE.halfWidth * 2)
-			fill.Transparency = 0.82 - 0.12 * pulse * k
+			triangle(fill[1], fill[2], lefts[i], lefts[i + 1], rights[i + 1], 0.1)
+			triangle(fill[3], fill[4], lefts[i], rights[i + 1], rights[i], 0.1)
+			for _, w in fill do w.Transparency = fillT end
 			bar(pooled(mt.lane.lefts, i, "ChargeEdge", 0.2), lefts[i], lefts[i + 1], 0.35)
 			bar(pooled(mt.lane.rights, i, "ChargeEdge", 0.2), rights[i], rights[i + 1], 0.35)
 		end
+		local function destroy(x)
+			if typeof(x) == "Instance" then x:Destroy() else for _, w in x do w:Destroy() end end
+		end
 		for _, list in { mt.lane.fills, mt.lane.lefts, mt.lane.rights } do
 			for i = #list, n, -1 do
-				list[i]:Destroy()
+				destroy(list[i])
 				list[i] = nil
 			end
 		end
@@ -694,7 +736,9 @@ local function chargeEffects(model, mt)
 		for i = used + 1, #mt.laneHorns do mt.laneHorns[i].part.Parent = nil end
 	elseif mt.lane then
 		for _, list in { mt.lane.fills, mt.lane.lefts, mt.lane.rights } do
-			for _, p in list do p:Destroy() end
+			for _, p in list do
+				if typeof(p) == "Instance" then p:Destroy() else for _, w in p do w:Destroy() end end
+			end
 		end
 		mt.lane.front:Destroy()
 		mt.lane = nil
@@ -796,9 +840,11 @@ local function threatened(at)
 	return root ~= nil and ((root.Position - at) * Vector3.new(1, 0, 1)).Magnitude <= CRUSH.threatRange
 end
 
--- The warning: his landing glyph (a heavy edge, ticks, cracks out from the middle) over a faint
--- hatched fill, and a ring closing in from outside onto its edge - the slam comes as they meet.
+-- The warning: his landing glyph (a heavy edge and ticks) with his head in the middle (the Charge
+-- lane's horns picture, upright on the screen) over a faint hatched fill, and a ring closing in
+-- from outside onto its edge - the slam comes as they meet.
 local CLOSE_FROM = 1.7      -- the closing ring starts this many times the radius out
+local CRUSH_HEAD = 1.25     -- the head's width, x the radius (its picture is 2:1)
 local function crushEffects(model, mt)
 	local leapAt, to = model:GetAttribute("LeapAt"), model:GetAttribute("LeapTo")
 	local windup = model:GetAttribute("LeapWindup") or CRUSH.windup
@@ -820,8 +866,15 @@ local function crushEffects(model, mt)
 			fill = FxKit.flat("CrushFill", "warn_fill", folder),
 			glyph = FxKit.flat("CrushEdge", "crush_glyph", folder),
 			closer = FxKit.flat("CrushCloser", "ring_edge", folder),
-			yaw = math.random() * math.pi * 2,      -- (the cracks lie differently each time)
+			yaw = math.random() * math.pi * 2,      -- (the ticks lie differently each time)
 		}
+		local head = part("CrushHead", nil, HORN_COLOR, 1)
+		local decal = Instance.new("Decal")
+		decal.Texture = HORN_IMAGE
+		decal.Face = Enum.NormalId.Top
+		decal.Color3 = HORN_COLOR
+		decal.Parent = head
+		mt.ring.head, mt.ring.headDecal = head, decal
 	end
 	local y = floorY() + 0.1
 	local lift = aboveFog(y)
@@ -834,6 +887,14 @@ local function crushEffects(model, mt)
 	FxKit.tint(mt.ring.glyph, RED, 1.6 + 0.8 * k, 0.1)
 	FxKit.place(mt.ring.closer, center + Vector3.new(0, 0.04, 0), r * (1 + (CLOSE_FROM - 1) * (1 - k)))
 	FxKit.tint(mt.ring.closer, RED, 2, 0.6 - 0.5 * k)
+	-- his head, upright on the screen (horns at the top: turned any other way, the hooked horns read
+	-- poorly). On a part's top face the picture's top is toward the part's back: so it looks backwards.
+	local way = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
+	way = way.Magnitude > 0.05 and way.Unit or Vector3.new(0, 0, -1)
+	local headAt = center + Vector3.new(0, 0.03, 0)
+	mt.ring.head.Size = Vector3.new(r * CRUSH_HEAD, 0.05, r * CRUSH_HEAD / 2)
+	mt.ring.head.CFrame = CFrame.lookAt(headAt, headAt - way)
+	mt.ring.headDecal.Transparency = 0.35 - 0.3 * k
 end
 
 function animate.victim(model, s)

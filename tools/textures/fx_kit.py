@@ -184,15 +184,15 @@ CRUSH_CRACKS = cracks_list(7, 9, 0.8)
 
 
 def crush_glyph(u, v, aa):
-    """Crush's landing: a heavy edge, an inner ring of ticks, and cracks out from the middle."""
+    """Crush's landing: a heavy edge and an inner ring of ticks (the middle is left clear: his head,
+    charge_horns, is drawn there as its own Decal, turned the way he leaps)."""
     r, a = polar(u, v)
     if r > 1:
         return 0
     edge = max(band(r - EDGE_R, 0.035, aa), 0.55 * glow(r - EDGE_R, 0.06))
     k = (a / (2 * math.pi) * 24) % 1
     ticks = band(r - 0.78, 0.035, aa) * clamp((0.18 - abs(k - 0.5)) / (aa * 4) + 0.5)
-    cracks = crack_alpha(u, v, aa, CRUSH_CRACKS, 0.022) * 0.85 if r < 0.82 else 0
-    return max(edge, ticks, cracks)
+    return max(edge, ticks)
 
 
 FLOOR_CRACKS = cracks_list(11, 11, 0.95)
