@@ -112,7 +112,7 @@ local LID_SIZE = 2.32
 local HALO_TEX = "rbxassetid://80930412006020"
 local HALO_RADIUS = 1.175                          -- studs: the line, hugging the lid (1.16)
 local HALO_COLOR = Color3.new(0.95, 0.25, 0.04)   -- ember red, dim
-local HALO_TRANSPARENCY = 0.35
+local HALO_TRANSPARENCY = 0.0
 
 -- The eye: a ball of fire with a big diamond slit of a pupil, in a black lid with an almond
 -- opening, which (on players' computers, WardView) bobs, blinks, searches and follows survivors.
