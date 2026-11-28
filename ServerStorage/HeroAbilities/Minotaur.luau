@@ -14,8 +14,11 @@
 -- path so far is checked (the server's own idea of where he is, not the client's): every survivor
 -- within def.halfWidth of any leg run so far, not behind its start and not past its end, in a
 -- clear line from it, outside sanctuaries, is
--- TRAMPLED - caught, flung aside on everyone's computer ("Trampled"), and he runs on. A stun calls
--- it off where he is. Then he reels for def.recovery, and the cooldown starts. (Monster players
+-- TRAMPLED - caught ("Trampled" to everyone's computer: a thump), and he runs on CARRYING them on
+-- his horns ("ChargeCarry" on his body: their UserIds, in the order caught) to where the charge ends,
+-- where they're broken into pieces (each computer's own). Their body is kept until then (the catch's
+-- RELEASE: a little past the planned end) and removed just after he stops. A stun calls the
+-- charge off where he is (they break there). Then he reels for def.recovery, and the cooldown starts. (Monster players
 -- only for now: AI monsters don't charge yet.)
 --
 -- DOORS during a charge: the path is planned again every frame, so it follows them both ways.
@@ -218,6 +221,7 @@ function handlers.Charge(ctx, cast)
 	local match = ctx.match
 	local token = {}
 	monster.chargeToken = token
+	if monster.model then monster.model:SetAttribute("ChargeCarry", nil) end   -- (before "ChargeAt": nobody from the last one)
 	monster:ChargeWindup(dir, def, chargePath(ctx, monster.pos, dir, def))
 
 	task.delay(def.windup, function()
@@ -232,6 +236,7 @@ function handlers.Charge(ctx, cast)
 		monster:ChargeGo(path, math.max(0.05, total / def.speed))
 		local started = os.clock()
 		local caught = {}
+		local carried, carryIds = {}, {}       -- (their bodies, removed when he stops; their UserIds)
 		local at, stunned = path[1], false
 		while true do
 			task.wait()
@@ -272,7 +277,17 @@ function handlers.Charge(ctx, cast)
 				local b = i < leg and path[i + 1] or at + legDir * def.reach
 				for _, survivor in touched(ctx, a, b, def, caught, legLength + def.reach) do
 					caught[survivor] = true
-					if monster:Trample(survivor, hero.trample) then
+					local root = ctx.rootOf(survivor)
+					-- (carried to the end: the body is kept a little past where the charge is planned to
+					-- end - it's removed below when he really stops - and they choose where to respawn
+					-- trample.DONE after that. A door opening ahead can make it run longer: then the body
+					-- may go first, and they just vanish from his horns.)
+					local left = (total - s) / def.speed
+					local kill = { RELEASE = left + 0.5, DONE = left + hero.trample.DONE }
+					if monster:Trample(survivor, kill) then
+						if root then table.insert(carried, root.Parent) end
+						table.insert(carryIds, tostring(survivor.UserId))
+						if monster.model then monster.model:SetAttribute("ChargeCarry", table.concat(carryIds, ",")) end
 						ctx.fx:FireAllClients("Trampled", survivor.UserId, legDir)
 					end
 				end
@@ -282,6 +297,12 @@ function handlers.Charge(ctx, cast)
 		if monster.chargeToken == token then monster.chargeToken = nil end
 		monster:ChargeEnd(at, stunned and 0 or def.recovery)
 		ctx.setCooldown(who, "Secondary", def.cooldown)
+		-- (everyone's computer breaks the carried apart now; their bodies go just after, as a kill's do)
+		task.delay(0.3, function()
+			for _, character in carried do
+				if character and character.Parent then character:Destroy() end
+			end
+		end)
 	end)
 	-- (a placeholder: the real cooldown is set when the charge ends)
 	return true, nil, def.windup + def.maxDistance / def.speed + def.recovery + def.cooldown

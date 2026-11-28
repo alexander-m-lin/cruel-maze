@@ -19,7 +19,10 @@
 --              (anyone who can see him sees it; his side always); then he gallops along it, kicking
 --              up dust, with a crash and a puff of dust at each ricochet; at the wall ("ChargeEnd") a
 --              burst of dust and he reels, shaking his head. Survivors he TRAMPLES ("Trampled", from
---              the server) are flung aside and drop.
+--              the server: a thump and dust) he carries on his horns ("ChargeCarry": lying back
+--              across them, struggling, later ones further out) to where the charge ends
+--              ("ChargeEnd"), where they're smashed into pieces flying back off the wall
+--              (Victims.shatter).
 --   CRUSH    - ("LeapAt" ...) he crouches, leaps in a high arc with his arms going up overhead, and
 --              slams them down as he lands. For the last moments a red RING shows where, drawn
 --              above the fog and the walls, to his side and to survivors near it; at the impact a
@@ -84,7 +87,10 @@ local HEAD_DOWN   = 0.35    -- radians his head drops chasing (horns forward)
 local GALLOP_RATE = 3.2     -- full leg cycles a second, charging
 local THROW_SPEED = 22      -- how fast the torn halves fly apart (studs per second)
 local REMAINS_TIME = 6      -- seconds the pieces lie about
-local FLING_SPEED = 45      -- how fast someone he tramples is flung (studs per second, his way)
+local SHATTER_SPEED = 30    -- how fast the pieces of someone he carried fly back off the wall
+local CARRY_OUT   = 0.9     -- studs out from his face the first one he carries lies (their back on it)...
+local CARRY_EACH  = 1.4     -- ...and each one after a little further out
+local CARRY_STRUGGLE = 0.55 -- how hard they thrash on his horns (Victims.flail's power)
 local RED = Color3.fromRGB(255, 45, 30)
 local DUST = Color3.fromRGB(150, 130, 105)
 local STEP_DUST = Color3.fromRGB(200, 168, 122)   -- Thundering Steps' clouds: light brown
@@ -904,6 +910,88 @@ local function crushEffects(model, mt)
 	mt.ring.headDecal.Transparency = 0.35 - 0.3 * k
 end
 
+---------------------------------------------------------------- Charge: carried on his horns
+-- Where carried victim `slot` (1, 2, ...) lies: on their back across the front of his head (along
+-- his shoulders, head toward `side`), facing up and out, each further out than the last
+local function carryFrame(model, slot, side)
+	local head = model:FindFirstChild("Head")
+	local pivot = model:GetPivot()
+	local ahead = pivot.LookVector * Vector3.new(1, 0, 1)
+	ahead = ahead.Magnitude > 0.01 and ahead.Unit or Vector3.new(0, 0, -1)
+	local across = Vector3.new(-ahead.Z, 0, ahead.X) * side
+	local face = head and (head.Position + ahead * (head.Size.Z / 2)) or (pivot.Position + ahead * 3 + Vector3.new(0, 4, 0))
+	local look = (Vector3.yAxis * 0.75 + ahead * 0.65).Unit          -- (which way they face)
+	local at = face + ahead * (CARRY_OUT + (slot - 1) * CARRY_EACH) + look * 0.6
+	return CFrame.fromMatrix(at, across:Cross(-look), across, -look)
+end
+
+local function carryVictims(model, mt)
+	local chargeAt, chargeEnd = model:GetAttribute("ChargeAt"), model:GetAttribute("ChargeEnd")
+	if mt.carryFor ~= chargeAt then
+		mt.carryFor, mt.carried, mt.carrySeen = chargeAt, {}, {}
+	end
+	local carried = mt.carried
+	if not carried then return end
+	-- the ones he's run down since (their bodies cloned now, for the pieces later)
+	local list = model:GetAttribute("ChargeCarry")
+	if typeof(list) == "string" then
+		for id in string.gmatch(list, "[^,]+") do
+			if mt.carrySeen[id] then continue end
+			mt.carrySeen[id] = true
+			local character = Characters.of(tonumber(id))
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root then
+				character.Archivable = true
+				table.insert(carried, { character = character, root = root, from = root.CFrame, copy = character:Clone(),
+					joints = Victims.joints(character), start = os.clock(), side = #carried % 2 == 0 and 1 or -1 })
+			end
+		end
+	end
+	local ended = chargeAt and chargeEnd and chargeEnd >= chargeAt
+	local hidden = model:GetAttribute("FogState") == "hidden"
+	for i, v in carried do
+		if not v.root.Parent then continue end                   -- (their body's gone already)
+		if v.hidden ~= hidden then
+			v.hidden = hidden
+			Victims.hide(v.character, hidden)
+		end
+		-- (snatched up from where they stood in a moment: he's moving fast)
+		local k = ended and 1 or smooth((os.clock() - v.start) / 0.08)
+		v.root.CFrame = v.from:Lerp(carryFrame(model, i, v.side), k)
+		if v.joints then Victims.flail(v.joints, os.clock() - v.start, CARRY_STRUGGLE) end
+	end
+	if not ended then return end
+	-- the end of the charge: smashed into pieces, flying back off the wall (out of sight: just gone)
+	local points = ChargePath.decode(model:GetAttribute("ChargePath"), 0)
+	local way = model:GetPivot().LookVector
+	if #points >= 2 then
+		local last = (points[#points] - points[#points - 1]) * Vector3.new(1, 0, 1)
+		if last.Magnitude > 0.01 then way = last.Unit end
+	end
+	for _, v in carried do
+		if not v.character.Parent then continue end
+		if hidden then
+			Victims.hide(v.character)
+		else
+			Victims.shatter(v.character, v.copy, -way, SHATTER_SPEED, REMAINS_TIME)
+			dustBurst(v.root.Position, 16, 10)
+		end
+		mt.broken = mt.broken or {}
+		table.insert(mt.broken, v.character)
+	end
+	mt.carried = nil
+end
+
+-- (a body broken into pieces stays hidden until the server removes it: fog would show it again)
+local function keepBrokenHidden(mt)
+	if not mt.broken then return end
+	for i = #mt.broken, 1, -1 do
+		local character = mt.broken[i]
+		if character.Parent then Victims.hide(character) else table.remove(mt.broken, i) end
+	end
+	if #mt.broken == 0 then mt.broken = nil end
+end
+
 function animate.victim(model, s)
 	local mt = s.mt
 	-- (posed again now, straight after MonsterAnimate has moved his body for this frame and before
@@ -911,6 +999,8 @@ function animate.victim(model, s)
 	-- and his hooves slide. Nothing that runs on time moves with dt = 0.)
 	animate.pose(model, s, 0)
 	chargeEffects(model, mt)
+	carryVictims(model, mt)
+	keepBrokenHidden(mt)
 	crushEffects(model, mt)
 	updateVictim(model, mt)
 end
@@ -955,32 +1045,18 @@ local function crushImpact(at, radius, casterId)
 	dustBurst(Vector3.new(at.X, y + 1, at.Z), 50, 25)
 end
 
--- Trampled by the charge: flung his way, up and aside, and dropping (unless you can't see them)
-local function trampled(userId, dir)
+-- Trampled by the charge: a thump, and dust where they're snatched up (he carries them: carryVictims)
+local function trampled(userId)
 	local character = Characters.of(userId)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	playAt("Trample", root.Position)
-	if character:GetAttribute("FogState") == "hidden" then
-		Victims.hide(character)
-		return
-	end
-	character.Archivable = true
-	local copy = Victims.corpse(character, character:Clone(), HERO.CORPSE_TIME)
-	local aside = Vector3.new(-dir.Z, 0, dir.X) * (math.random() < 0.5 and -1 or 1)
-	for _, p in copy:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.AssemblyLinearVelocity = dir * FLING_SPEED * (0.8 + math.random() * 0.3) + aside * 12
-				+ Vector3.new(0, 22 + math.random() * 6, 0)
-			p.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 18
-		end
-	end
-	dustBurst(root.Position, 20, 12)
+	if character:GetAttribute("FogState") ~= "hidden" then dustBurst(root.Position, 20, 12) end
 end
 
 fxEvent.OnClientEvent:Connect(function(kind, userId, a, b)
 	if kind == "Trampled" and typeof(a) == "Vector3" then
-		trampled(userId, a)
+		trampled(userId)
 	elseif kind == "CrushImpact" and typeof(a) == "Vector3" then
 		crushImpact(a, b or CRUSH.radius, userId)
 	end

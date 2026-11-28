@@ -13,6 +13,9 @@
 --   Victims.tear(character, copy, side, speed, lifetime) -- `copy` takes the body's place, torn at
 --                                             -- the waist: the top half thrown along `side`, the
 --                                             -- legs the other way, every limb coming loose
+--   Victims.shatter(character, copy, back, speed, lifetime) -- `copy` takes the body's place, broken
+--                                             -- into pieces: every one flies off on its own, mostly
+--                                             -- along `back` and out to the sides
 
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
@@ -259,13 +262,9 @@ function Victims.corpse(character, copy, lifetime)
 	return copy
 end
 
--- TORN IN TWO: swap the body for a copy posed exactly the same, split it at the waist, and throw the
--- halves apart (top half along `side`, legs the other way) at about `speed` studs a second. Every
--- joint is undone, so the limbs drift apart from each other as they fly. Gone after `lifetime`.
-local UPPER_BODY = { Head = true, UpperTorso = true, LeftUpperArm = true, LeftLowerArm = true,
-	LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true,
-	Torso = true, ["Left Arm"] = true, ["Right Arm"] = true }   -- (R6 names too)
-function Victims.tear(character, copy, side, speed, lifetime)
+-- Swap the body for a copy posed exactly the same, every joint undone (only the welds that hold
+-- accessories on stay), and let each piece fly: `velocityOf(part)` -> its velocity. Gone after `lifetime`.
+local function breakApart(character, copy, lifetime, velocityOf, spin)
 	poseCopy(character, copy)
 	for _, d in copy:GetDescendants() do
 		-- Body joints come in two kinds: classic Motor6Ds, or (newer avatars) AnimationConstraints
@@ -313,14 +312,36 @@ function Victims.tear(character, copy, side, speed, lifetime)
 		weld.Part0, weld.Part1 = part, box
 		weld.Parent = box
 		box.Parent = part
-		local away = UPPER_BODY[part.Name] and side or -side
-		local scatter = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 14
-		part.AssemblyLinearVelocity = away * speed * (0.8 + math.random() * 0.5) + scatter
-			+ Vector3.new(0, 8 + math.random() * 10, 0)
-		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 25
+		part.AssemblyLinearVelocity = velocityOf(part)
+		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * spin
 	end
 	Debris:AddItem(copy, lifetime)
 	return copy
+end
+
+-- TORN IN TWO: split at the waist, the halves thrown apart (top half along `side`, legs the other
+-- way) at about `speed` studs a second, the limbs drifting apart from each other as they fly.
+local UPPER_BODY = { Head = true, UpperTorso = true, LeftUpperArm = true, LeftLowerArm = true,
+	LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true,
+	Torso = true, ["Left Arm"] = true, ["Right Arm"] = true }   -- (R6 names too)
+function Victims.tear(character, copy, side, speed, lifetime)
+	return breakApart(character, copy, lifetime, function(part)
+		local away = UPPER_BODY[part.Name] and side or -side
+		local scatter = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 14
+		return away * speed * (0.8 + math.random() * 0.5) + scatter + Vector3.new(0, 8 + math.random() * 10, 0)
+	end, 25)
+end
+
+-- BROKEN INTO PIECES (smashed into a wall): every piece flies off on its own way, mostly along
+-- `back` (flat: away from the wall) and fanned out to either side, up and tumbling, at about `speed`.
+function Victims.shatter(character, copy, back, speed, lifetime)
+	back = (back * Vector3.new(1, 0, 1)).Magnitude > 0.01 and (back * Vector3.new(1, 0, 1)).Unit or Vector3.xAxis
+	local aside = Vector3.new(-back.Z, 0, back.X)
+	return breakApart(character, copy, lifetime, function()
+		local fan = (math.random() * 2 - 1) * 1.4                 -- (up to about 55 degrees either side)
+		local way = (back + aside * fan).Unit
+		return way * speed * (0.5 + math.random() * 0.7) + Vector3.new(0, 10 + math.random() * 16, 0)
+	end, 35)
 end
 
 return Victims

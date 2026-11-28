@@ -146,8 +146,8 @@ slow, heavy stomp; his chase boost tops out at +15% instead of +20%), so the Cha
   glances off (a ricochet, with a crash and a puff of dust), running on the reflected way, up to
   3 times; the lane bends to show every leg. Doors and sanctuary barriers are never glanced off. Then he charges along it at 120 studs a second and
   can't steer or stop. Every survivor within 7 studs of his path (most of a corridor) is caught
-  and flung aside as he runs on, several in one charge if they're lined up; nobody past where he
-  stops. A door counts as shut from the moment its slab starts to rise: if he hasn't reached its
+  and carried on his horns as he runs on, several in one charge if they're lined up, and broken
+  into pieces where he stops; nobody past where he stops is caught. A door counts as shut from the moment its slab starts to rise: if he hasn't reached its
   middle by then he stops a body's width short of it, otherwise he carries on through. A shut door
   that finishes opening before he gets there lets him through. A stun calls it off. At the wall he
   reels for 0.6 seconds.

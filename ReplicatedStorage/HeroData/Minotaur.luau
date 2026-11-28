@@ -43,12 +43,12 @@ return {
 		RELEASE = 1.6,   -- (the server removes the body just after this)
 		DONE = 2.4,      -- he moves again
 	},
-	-- Caught by the CHARGE: trampled and flung aside as he runs on (he doesn't stop for it)
+	-- Caught by the CHARGE: carried on his horns (he doesn't stop for it) to where it ends, and
+	-- broken into pieces there. (The catch's RELEASE is worked out per catch: the end of the charge)
 	trample = {
-		RELEASE = 0.1,
-		DONE = 1.5,      -- (when the victim chooses where to respawn, as after any kill)
+		DONE = 1.5,      -- seconds after he stops (as planned when they were caught) that the victim
+		                 -- chooses where to respawn, as after any kill
 	},
-	CORPSE_TIME = 4,           -- seconds a trampled body lies there before it fades
 
 	abilities = {
 		-- AUTO-TARGETED (left click), like Devour without the fear: the nearest survivor he can see
@@ -70,7 +70,7 @@ return {
 		-- A wall he meets at a shallow angle (within ricochetAngle degrees of running along it) he
 		-- glances off instead, running on the reflected way (at most `ricochets` times; the lane
 		-- shows every leg). Every survivor the charge touches (within halfWidth of his path) is
-		-- caught, and he runs on. Hitting the wall stuns him for `recovery`. The cooldown starts then.
+		-- caught and carried on his horns to the end, where they're broken into pieces. Hitting the wall stuns him for `recovery`. The cooldown starts then.
 		Secondary = {
 			id = "Charge", name = "Devastating Charge", cooldown = 10,
 			windup = 1,             -- seconds, held still, the lane showing
