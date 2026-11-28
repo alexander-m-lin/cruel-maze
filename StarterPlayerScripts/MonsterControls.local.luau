@@ -194,7 +194,7 @@ local function chargeWindup(model)
 	local _, humanoid = rootAndHumanoid()
 	if humanoid then humanoid.AutoRotate = false end
 	RunService:UnbindFromRenderStep("ChargeFacing")
-	RunService:BindToRenderStep("ChargeFacing", Enum.RenderPriority.Camera.Value + 3, function()
+	RunService:BindToRenderStep("ChargeFacing", Enum.RenderPriority.Camera.Value + 3, function(dt)
 		local root = rootAndHumanoid()
 		if charge ~= token or not root then
 			RunService:UnbindFromRenderStep("ChargeFacing")
@@ -222,7 +222,9 @@ local function chargeWindup(model)
 			if last and (left.Magnitude < 0.5 or left:Dot(token.dir) < 0) then
 				token.push.PlaneVelocity = Vector2.zero
 			else
-				local v = left.Unit * token.speed
+				-- (no faster than reaches the point this frame: at a low frame rate a whole frame's
+				-- travel past it would carry him round a wall's end he should stop at)
+				local v = left.Unit * math.min(token.speed, left.Magnitude / math.max(dt, 1 / 240))
 				token.push.PlaneVelocity = Vector2.new(v.X, v.Z)
 			end
 		end

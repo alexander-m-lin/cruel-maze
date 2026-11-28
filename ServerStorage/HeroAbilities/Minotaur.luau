@@ -6,9 +6,9 @@
 -- DEVASTATING CHARGE: the direction is locked when he uses it. The path is planned here: a ray along
 -- it at waist height against everything that stops a monster player (walls, shut doors, the
 -- sanctuaries' barriers; not crushing walls), stopping def.bodyRadius short, and never into a
--- sanctuary. A wall (not a door) the ray meets within def.ricochetAngle degrees of its surface is
--- glanced off: the leg ends where his body (def.bodyRadius) would touch it and the next leg runs
--- the reflected way, up to def.ricochets times (ReplicatedStorage.ChargePath: the path is a list of
+-- sanctuary. His body (a sphere of def.bodyRadius) is swept along it too, so he stops where it
+-- first touches; a wall (not a door) it touches within def.ricochetAngle degrees of the surface
+-- there (a face, or a wall's rounded end) is glanced off: the next leg runs the reflected way, up to def.ricochets times (ReplicatedStorage.ChargePath: the path is a list of
 -- points, "ChargePath" on his body). After the windup he's carried along it at def.speed (the
 -- player's computer moves their character, MonsterControls; SpeedCheck lets it). Every frame the
 -- path so far is checked (the server's own idea of where he is, not the client's): every survivor
@@ -115,24 +115,51 @@ local function glanceable(ctx, part)
 end
 
 -- One leg of a charge from `from` along `dir`, at most `budget` studs: where it ends, and the way
--- the next leg goes if it glances off a wall here (`canGlance`), or nil if he stops here. He stops at
--- the first wall, shut or closing door, less his body's radius, and never inside a sanctuary.
--- (floor-level points)
+-- the next leg goes if it glances off a wall here (`canGlance`), or nil if he stops here. His body
+-- (a sphere of def.bodyRadius at waist height) is swept along it: he stops where it first touches
+-- a wall, shut or closing door, and never inside a sanctuary. A wall he touches within
+-- def.ricochetAngle of running along it (judged by the face of the wall where he touches it) he
+-- glances off. (floor-level points)
 local function chargeLeg(ctx, from, dir, def, budget, canGlance)
 	local maze = ctx.match.maze
 	chargeRays.FilterDescendantsInstances = { maze.model }
-	local origin = Vector3.new(from.X, maze.floorY + 3, from.Z)
-	local hit = workspace:Raycast(origin, dir * budget, chargeRays)
-	local blocked = hit and hit.Distance or budget
-	local door = closingDoorAhead(ctx, from, dir, blocked)
-	if door and door <= blocked then blocked, hit = door, nil end
-	if hit and canGlance and glanceable(ctx, hit.Instance) then
-		local normal = flat(hit.Normal)
-		local into = normal.Magnitude > 0.5 and -dir:Dot(normal.Unit) or 0   -- sine of the angle to the wall
+	local r = def.bodyRadius
+	-- (the sphere's bottom clear of the floor. Swept from BACK studs behind him: a sweep ignores
+	-- whatever it starts touching, and the path is planned again from wherever he is - right up
+	-- against what stops him, at the end. What it starts touching from back there is behind him,
+	-- like the wall he's just glanced off.)
+	local BACK = 1
+	local start = Vector3.new(from.X, maze.floorY + r + 2, from.Z) - dir * BACK
+	local body = workspace:Spherecast(start, r, dir * (budget + BACK), chargeRays)
+	local stop = body and math.max(0, body.Distance - BACK) or budget
+	local glance = body
+	-- (a backstop: a wall his body already overlaps, which the sweep can't see - the line down his
+	-- middle stops def.bodyRadius short of it, as charges used to)
+	local ray = workspace:Raycast(Vector3.new(from.X, maze.floorY + 3, from.Z), dir * budget, chargeRays)
+	if ray and ray.Distance - r < stop - 0.05 then
+		stop, glance = math.max(0, ray.Distance - r), nil
+	end
+	local door = closingDoorAhead(ctx, from, dir, stop + r)
+	if door and door - r < stop then
+		stop, glance = math.max(0, door - r), nil
+	end
+	if glance and canGlance and glanceable(ctx, glance.Instance) then
+		-- (the maze's walls all run along X or Z: the surface touched is taken as the face it's on,
+		-- so the rounded corner of a post standing half a stud proud of the wall doesn't turn a
+		-- slide along the wall into a stop, and a wall's end met head-on still stops him)
+		local n = flat(glance.Normal)
+		local normal = math.abs(n.X) >= math.abs(n.Z) and Vector3.new(math.sign(n.X), 0, 0) or Vector3.new(0, 0, math.sign(n.Z))
+		local into = -dir:Dot(normal)   -- sine of the angle to the wall
 		if into > 0.01 and into <= math.sin(math.rad(def.ricochetAngle)) then
-			normal = normal.Unit
-			-- where his body would touch it: def.bodyRadius off the wall's face
-			local at = from + dir * math.max(0, blocked - def.bodyRadius / into)
+			-- where he's def.bodyRadius off the face's plane (touching a post's rounded corner he's a
+			-- little nearer: back along the way he came until he isn't). Kept on the line he came along
+			-- (the path is planned again from the leg's own direction every frame: anything off it would
+			-- creep); the next leg's sweep starts touching the wall, so it doesn't see it.
+			local onFace = (from + dir * stop - glance.Position):Dot(normal)
+			-- (it may be a little behind where he is now, when the path is planned again from right
+			-- by it: it's still on the leg he's on, so the path stays as it was)
+			local back = math.min(stop + BACK, math.max(0, (r - onFace) / into))
+			local at = from + dir * (stop - back)
 			local stopped = ctx.stopOutsideSanctuaries(from, at)
 			if flat(stopped - at).Magnitude < 0.1 then
 				return at, (dir - normal * 2 * dir:Dot(normal)).Unit
@@ -140,8 +167,7 @@ local function chargeLeg(ctx, from, dir, def, budget, canGlance)
 			return stopped, nil
 		end
 	end
-	local length = (hit or door) and math.max(0, blocked - def.bodyRadius) or budget
-	return ctx.stopOutsideSanctuaries(from, from + dir * length), nil
+	return ctx.stopOutsideSanctuaries(from, from + dir * stop), nil
 end
 
 -- The whole path of a charge from `from` along `dir`, with up to `glances` ricochets and `budget`
