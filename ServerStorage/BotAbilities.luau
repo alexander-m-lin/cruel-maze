@@ -23,6 +23,18 @@
 --
 -- RAIDER: Flourish as soon as a monster is in range, Treasure Hunt while not headed for
 -- a visible relic, and Whip when there's a wall grapple along the current route.
+--
+-- DEMOLITIONIST:
+--   FLASH GRENADE - whenever it's ready: thrown at the cell within its range whose surroundings
+--             (the reveal's radius) hold the most cells it hasn't seen yet, nearer the landing
+--             counting more; if it's seen all round, the most cells it can't see right now
+--   BREACH    - heading for a relic (collect mode): a breachable wall of the cell it stands in
+--             whose opening would shorten the route there by BREACH_SAVING cells or more. It waits
+--             by the wall for the fuse, then re-plans through the gap
+--   THE BIG ONE - set down behind it at the relic it's collecting (in the first BIG_ONE_LATE seconds, so not
+--             at a false relic, which springs at the first touch), when a working ward sees it there
+--   DETONATE  - its bomb is armed and a monster it can see stands in the blast (no wall between
+--             it and the bomb, BLAST_MARGIN inside the edge), or the relic it guarded is collected
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -33,6 +45,7 @@ local Movement = require(ReplicatedStorage.Movement)
 local Protection = require(ReplicatedStorage.Protection)
 local Abilities = require(ServerStorage.Abilities)
 local WhipHit = require(ServerStorage.WhipHit)
+local MazeLayout = require(ServerStorage.MazeLayout)
 
 local ENCRYPT_DANGER = 15   -- studs: a monster this close (and in sight) is about to catch it
 local FEARED_DANGER = 40    -- studs: ...or this close while it's feared
@@ -40,6 +53,9 @@ local THINK_EVERY = 0.2     -- seconds between choices of the other abilities
 local EMP_MARGIN = 5        -- studs: a ward must be this far inside the EMP's radius
 local LOOK_EVERY = 0.5      -- seconds between updates of which cells it sees
 local SCAN_HEADINGS = 16    -- directions it weighs a scan in
+local BREACH_SAVING = 4     -- cells: a breach must cut the walk to a relic by at least this much
+local BLAST_MARGIN = 3      -- studs: a monster this far inside the Big One's reach sets it off
+local BIG_ONE_LATE = 1      -- seconds into collecting a relic after which it's too late to set the Big One down
 
 local BotAbilities = {}
 
@@ -203,6 +219,145 @@ function brains.Sara(bot, sense)
 	if Abilities.ready(bot, "Primary") then
 		local aim = grappleHeading(bot, sense, kit.Primary)
 		if aim then Abilities.use(bot, "Primary", aim) end
+	end
+end
+
+-- The breachable wall panels, by the cell either side and the side of it: [x * 1000 + z .. side] = part
+local function breachPanels(bot)
+	local maze = bot.maze
+	if bot.breachPanelsOf ~= maze then
+		bot.breachPanelsOf, bot.breachPanels = maze, {}
+		for part, panel in maze.wallPanels do
+			if part:GetAttribute("Breachable") then
+				local d = panel.dir
+				bot.breachPanels[(panel.x * 1000 + panel.z) .. d[3]] = part
+				bot.breachPanels[((panel.x + d[1]) * 1000 + panel.z + d[2]) .. d[4]] = part
+			end
+		end
+	end
+	return bot.breachPanels
+end
+
+-- A wall of its cell to breach on the way to `relic`: -> the point to aim at, or nil
+local function breachPoint(bot, root, relic)
+	local cx, cz = bot:cellOf(root.Position)
+	if cx == relic.x and cz == relic.z then return nil end
+	local function goal(x, z) return x == relic.x and z == relic.z end
+	local route = bot:search(cx, cz, goal)
+	if not route or #route <= BREACH_SAVING then return nil end
+	local panels, walls = breachPanels(bot), bot.maze.walls
+	local best, bestSaving = nil, BREACH_SAVING - 1
+	for _, d in MazeLayout.DIRS do
+		local part = walls[cx][cz][d[3]] and panels[(cx * 1000 + cz) .. d[3]]
+		if not part or not part.Parent or not bot.maze.wallPanels[part] then continue end
+		local via = bot:search(cx + d[1], cz + d[2], goal)
+		local saving = via and #route - (#via + 1)
+		if saving and saving > bestSaving then
+			best, bestSaving = bot:centerOf(cx, cz) + Vector3.new(d[1], 0, d[2]) * (bot.maze.S / 2), saving
+		end
+	end
+	return best
+end
+
+-- Where to throw a flash: the cell centre within range with the most `wanted` cells round it
+local function flashPoint(bot, sense, def, wanted)
+	local maze, from = bot.maze, sense.root.Position
+	local cx, cz = bot:cellOf(from)
+	local reach, around = math.ceil(def.range / maze.S), math.ceil(def.revealRadius / maze.S)
+	local best, bestScore = nil, 0
+	for x = math.max(1, cx - reach), math.min(maze.n, cx + reach) do
+		for z = math.max(1, cz - reach), math.min(maze.n, cz + reach) do
+			local landing = bot:centerOf(x, z)
+			if flat(landing - from).Magnitude > def.range then continue end
+			local score = 0
+			for wx = math.max(1, x - around), math.min(maze.n, x + around) do
+				for wz = math.max(1, z - around), math.min(maze.n, z + around) do
+					if not wanted(wx, wz) or bot.objectives:IsBlocked(wx, wz) then continue end
+					local d = flat(bot:centerOf(wx, wz) - landing).Magnitude
+					if d <= def.revealRadius then score += 1 - d / (def.revealRadius * 1.5) end
+				end
+			end
+			if score > bestScore then best, bestScore = landing, score end
+		end
+	end
+	return best
+end
+
+function brains.Demolitionist(bot, sense)
+	if Movement.held(bot) then return end
+	local kit = Heroes.get("Demolitionist").abilities
+	local root, now = sense.root, sense.now
+
+	-- DETONATE (every frame): a monster it can see in the blast, or the guarded relic taken
+	local bombAt = bot:GetAttribute("DetonationAt")
+	if bombAt and bot:GetAttribute("DetonationState") == "Armed" then
+		local guarded = bot.bigOneRelic
+		local fire = guarded ~= nil and guarded.collected
+		for _, monster in sense.monsters do
+			if fire then break end
+			fire = monster.active and monster.pos ~= nil
+				and flat(monster.pos - bombAt).Magnitude <= kit.Ultimate.stunRadius - BLAST_MARGIN
+				and clear(bot, bombAt, monster.pos)
+				and flat(monster.pos - sense.eye).Magnitude <= Config.VIEW_RANGE and clear(bot, sense.eye, monster.pos)
+		end
+		if fire and Abilities.use(bot, "Ultimate", flat(root.CFrame.LookVector)) then
+			bot.bigOneRelic = nil
+			return
+		end
+	end
+
+	if now < (bot.abilityThinkAt or 0) then return end
+	bot.abilityThinkAt = now + THINK_EVERY
+	look(bot, sense)
+
+	-- after a breach: the route to the relic through the gap (SurvivorBot only re-plans a relic it sees)
+	local waited = bot.breachWait
+	if waited and now >= waited.at then
+		bot.breachWait = nil
+		local r = waited.relic
+		if bot.mode == "collect" and bot.relic == r and not r.collected and r.model.Parent then
+			local cx, cz = bot:cellOf(root.Position)
+			bot.path = bot:search(cx, cz, function(x, z) return x == r.x and z == r.z end) or {}
+			bot.goalPoint = r.center + Vector3.new(2.5, 0, 0)
+		end
+	end
+
+	local relic = bot.mode == "collect" and bot.relic
+	if relic and (relic.collected or not relic.model.Parent) then relic = nil end
+
+	-- THE BIG ONE: by the relic it has just started collecting (so it's real), while a ward watches
+	if relic and relic.collector == bot and os.clock() - (relic.collectStartedAt or 0) <= BIG_ONE_LATE
+		and sense.wards and not bombAt and Abilities.ready(bot, "Ultimate") then
+		if sense.wards:Sees(root.Position) then
+			local away = flat(root.Position - relic.center)     -- (behind it, not on the relic)
+			if Abilities.use(bot, "Ultimate", away.Magnitude > 0.1 and away.Unit or -flat(root.CFrame.LookVector)) then
+				bot.bigOneRelic = relic
+				return
+			end
+		end
+	end
+
+	-- BREACH: a wall in the way of a relic it's heading for
+	if relic and not sense.collecting and Abilities.ready(bot, "Secondary") then
+		local point = breachPoint(bot, root, relic)
+		if point and Abilities.use(bot, "Secondary", flat(point - root.Position).Unit, point) then
+			bot.path = {}                                     -- wait by it, then re-plan through the gap
+			bot.goalPoint = root.Position
+			bot.breachWait = { at = now + kit.Secondary.fuse + 0.15, relic = relic }
+			return
+		end
+	end
+
+	-- FLASH GRENADE: on cooldown, where it knows least
+	local flash = kit.Primary
+	if Abilities.ready(bot, "Primary") then
+		local seen, inView = bot.seenCells or {}, bot.inView or {}
+		local point = flashPoint(bot, sense, flash, function(x, z) return not seen[x * 1000 + z] end)
+			or flashPoint(bot, sense, flash, function(x, z) return not inView[x * 1000 + z] end)
+		if point then
+			local offset = flat(point - root.Position)
+			Abilities.use(bot, "Primary", offset.Magnitude > 0.1 and offset.Unit or flat(root.CFrame.LookVector), point)
+		end
 	end
 end
 

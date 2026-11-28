@@ -309,12 +309,14 @@ function handlers.Detonation(ctx, cast)
 	charges[user] = charge
 	hold(user, def.placement)
 	user:SetAttribute("DetonationState", "Placing")
+	user:SetAttribute("DetonationAt", at)          -- (where it stands: for survivor bots, BotAbilities)
 	ctx.fx:FireAllClients("DemolitionPlant", user.UserId, at, def.placement)
 	task.delay(def.placement, function()
 		if charges[user] ~= charge then return end
 		if not canFinish(ctx, match, cast) then
 			charges[user] = nil
 			user:SetAttribute("DetonationState", nil)
+			user:SetAttribute("DetonationAt", nil)
 			return
 		end
 		local model, body, light = bomb(ctx, base, facing)
@@ -325,6 +327,7 @@ function handlers.Detonation(ctx, cast)
 			if charges[user] ~= charge then return end
 			charges[user] = nil
 			user:SetAttribute("DetonationState", nil)
+			user:SetAttribute("DetonationAt", nil)
 		end)
 		task.delay(def.armingDelay, function()
 			if not model.Parent or charges[user] ~= charge or charge.firing then return end
