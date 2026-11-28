@@ -65,6 +65,7 @@ local Heroes = require(ReplicatedStorage.Heroes)
 local Protection = require(ReplicatedStorage.Protection)
 local Encrypt = require(ServerStorage.Encrypt)
 local BotAbilities = require(ServerStorage.BotAbilities)
+local Scoreboard = require(ServerStorage.Scoreboard)
 
 local States, Roles = Config.States, Config.Roles
 
@@ -124,6 +125,8 @@ local sandbox = false            -- this match is the dev Sandbox (see Sandbox):
 local sandboxNext = false        -- the next match is (dev panel: "Sandbox"; "New match" clears it)
 local botCount = 0               -- survivor bots made this match (each gets the next number)
 local aiMonsterCount = 0         -- AI monsters this match that cast their hero's Q and E
+local aiMonsterNumber = 0        -- AI monsters made this match (each gets the next number: "Monster Bot 1"...)
+local mazeMasterKey = nil        -- the Maze Master's scoreboard row (a player's, or the AI's): crushing walls' captures
 local heroesTaken = {}           -- [survivor hero id] = how many survivors have it this match
 local monsterHeroesTaken = {}    -- [monster hero id] = how many monsters have it this match
 local doors = nil        -- this match's doors (see Doors)
@@ -394,6 +397,9 @@ local function onCaught(player, monster, kill)
 	scheduleRespawn(player, character, animationTime)
 	teamCaptures += 1
 	status:SetAttribute("TeamCaptures", teamCaptures)
+	local catcher = monster and (monster.player and Scoreboard.keyOf(monster.player) or monster.scoreKey) or mazeMasterKey
+	Scoreboard.score(catcher, 1)
+	if monster then Scoreboard.identify(catcher) end     -- (its victim's team has met it now)
 	if not sandbox and teamCaptures >= Config.CAPTURE_LIMIT then matchOutcome = "caught" end
 	playCapture(player, character, captureKill)
 	return true
@@ -658,7 +664,10 @@ local function addAIMonster(startCell)
 	local hero = pickMonsterHero(nil)
 	local casts = MonsterAI.BRAINS[hero] ~= nil and aiMonsterCount < Config.AI_MONSTERS_CASTING
 	if casts then aiMonsterCount += 1 end
-	return MonsterAI.new(maze, {
+	aiMonsterNumber += 1
+	local key = "ai" .. aiMonsterNumber
+	Scoreboard.add(key, { name = "Monster Bot " .. aiMonsterNumber, role = Roles.Monster, hero = hero, bot = true })
+	local monster = MonsterAI.new(maze, {
 		onCatch = onCaught,
 		hero = hero,
 		castsAbilities = casts,
@@ -671,6 +680,8 @@ local function addAIMonster(startCell)
 			return character ~= nil and monsterSideSees(character.HumanoidRootPart.Position)
 		end,
 	})
+	monster.scoreKey = key
+	return monster
 end
 
 -- A survivor bot, with its character in the start sanctuary (frozen until the match is playing)
@@ -681,6 +692,8 @@ local function addBot()
 	bot:SetAttribute("Role", Roles.Survivor)
 	bot:SetAttribute("Sanctuary", 1)
 	bot:SetAttribute("Hero", pickSurvivorHero(nil))
+	Scoreboard.add(Scoreboard.keyOf(bot), { name = bot.DisplayName, role = Roles.Survivor, hero = bot:GetAttribute("Hero"),
+		userId = bot.UserId, bot = true })
 	-- the first Config.AI_SURVIVORS_CASTING bots whose hero has a brain use their abilities (BotAbilities)
 	local casting = 0
 	for _, other in bots do
@@ -853,11 +866,15 @@ sandboxAction = function(player, action, at)
 		for i = #monsters, 1, -1 do
 			local monster = monsters[i]
 			if not playerMonsters[monster.player] then
+				Scoreboard.remove(monster.scoreKey)
 				monster:Destroy()
 				table.remove(monsters, i)
 			end
 		end
-		for _, bot in bots do bot:Destroy() end
+		for _, bot in bots do
+			Scoreboard.remove(Scoreboard.keyOf(bot))
+			bot:Destroy()
+		end
 		table.clear(bots)
 		local concepts = workspace:FindFirstChild("SandboxConcepts")
 		if concepts then concepts:Destroy() end
@@ -883,6 +900,7 @@ end
 local function onRelicCollected(player)
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then stats.Relics.Value += 1 end
+	Scoreboard.score(Scoreboard.keyOf(player), 1)
 	noticeEvent:FireAllClients(("%s collected a relic! (%d/%d)"):format(
 		player.DisplayName, objectives.collected, Config.RELICS_NEEDED))
 	if not sandbox and objectives.collected >= Config.RELICS_NEEDED then
@@ -900,7 +918,8 @@ local function runCountdown()
 	for _, player in Players:GetPlayers() do player:SetAttribute("AutoReady", nil) end   -- (the Sandbox's toggle)
 	local concepts = workspace:FindFirstChild("SandboxConcepts")   -- (the Sandbox panel's "Concepts")
 	if concepts then concepts:Destroy() end
-	botCount, aiMonsterCount = 0, 0
+	botCount, aiMonsterCount, aiMonsterNumber, mazeMasterKey = 0, 0, 0, nil
+	Scoreboard.reset(status)
 	table.clear(heroesTaken)
 	table.clear(monsterHeroesTaken)
 	maze = MazeBuilder.build(sandbox and { layout = Sandbox.layout() } or {
@@ -989,6 +1008,8 @@ local function runCountdown()
 			wards = wards })
 	end
 	if not mazeMaster and Config.MAZE_MASTER_AI and not sandbox then
+		mazeMasterKey = "mm"
+		Scoreboard.add(mazeMasterKey, { name = "Maze Master Bot", role = Roles.MazeMaster, bot = true })
 		mazeMasterAI = MazeMasterAI.new(mazeMasterTools, { maze = maze, doors = doors, crushers = crushers, wards = wards,
 			objectives = objectives, monsters = monsters, survivors = survivorsInMatch, sees = monsterSideSees })
 	end
@@ -1024,6 +1045,9 @@ local function runCountdown()
 		player:SetAttribute("Sanctuary", role == Roles.Survivor and 1 or nil)
 		player:SetAttribute("Hero", (role == Roles.Survivor and heroOf[player])
 			or (role == Roles.Monster and monsterHeroOf[player]) or nil)
+		Scoreboard.add(Scoreboard.keyOf(player), { name = player.DisplayName, role = role, hero = player:GetAttribute("Hero"),
+			userId = player.UserId, player = player })
+		if role == Roles.MazeMaster then mazeMasterKey = Scoreboard.keyOf(player) end
 		if role == Roles.MazeMaster then
 			if player.Character then player.Character:Destroy() end   -- no body in the maze
 			player.Character = nil
@@ -1046,6 +1070,25 @@ local function runCountdown()
 	end
 	if sandbox then objectives:AddFalseRelic(Sandbox.FALSE_RELIC[1], Sandbox.FALSE_RELIC[2]) end
 	task.wait(Config.COUNTDOWN)
+end
+
+-- Blind selection: the survivors learn which hero a monster is once one of them (bots too) has seen
+-- it, by the same sight rule as relics (Objectives: in their cone or close by, in a clear line), or
+-- once it has caught one of them (onCaught). Until then their scoreboard shows it as "?".
+local function identifyMonsters(survivors)
+	for _, monster in monsters do
+		local key = monster.player and Scoreboard.keyOf(monster.player) or monster.scoreKey
+		if not monster.pos or not Scoreboard.unidentified(key) then continue end
+		local target = { center = monster.pos }
+		for _, survivor in survivors do
+			local character = aliveCharacter(survivor)
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and objectives:CanSee(root.Position, root.CFrame.LookVector, target) then
+				Scoreboard.identify(key)
+				break
+			end
+		end
+	end
 end
 
 -- Returns "survivors", "time", "caught", or nil if the match was abandoned (everyone left)
@@ -1083,6 +1126,7 @@ local function runPlaying()
 			if matchOutcome then return matchOutcome end
 			wards:Update(collectors)
 			objectives:UpdateMonsterSight(monsters, wards)
+			identifyMonsters(collectors)
 			Abilities.update()
 		end
 		RunService.Heartbeat:Wait()
@@ -1107,6 +1151,7 @@ local function runResults(outcome, elapsed)
 		message = ("The monsters win with %d/%d captures!"):format(teamCaptures, Config.CAPTURE_LIMIT)
 	end
 	status:SetAttribute("Winner", outcome == "survivors" and Roles.Survivor or Roles.Monster)
+	Scoreboard.revealAll()
 	setState(States.Results, Config.RESULTS_TIME, message)
 	task.wait(Config.RESULTS_TIME)
 	status:SetAttribute("Winner", nil)
@@ -1155,6 +1200,8 @@ local function onPlayerAdded(player)
 		player:SetAttribute("Role", Roles.Survivor)
 		player:SetAttribute("Sanctuary", 1)
 		player:SetAttribute("Hero", pickSurvivorHero(player:GetAttribute("PreferredHero")))
+		Scoreboard.add(Scoreboard.keyOf(player), { name = player.DisplayName, role = Roles.Survivor,
+			hero = player:GetAttribute("Hero"), userId = player.UserId, player = player })
 	end
 	loadPlayerCharacter(player)
 end

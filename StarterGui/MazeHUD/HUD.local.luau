@@ -3,6 +3,12 @@
 --            (on the results screen: Victory or Defeat for your side, with the final counts)
 --   below:   a message that fits its text (match results, relic found, respawning...), coloured
 --            for your side: good news, bad news or neutral
+--   top left: the SCOREBOARD, small: survivors on the left (hero icon, name, relics), the monster
+--            side on the right (icon, name, captures; the Maze Master's are its crushing walls').
+--            To survivors a monster's icon is "?" until their team has seen it (blind selection).
+--            Tap its header to fold it away.
+--   results: Victory / Defeat, what happened, and the scoreboard as a table with the winners marked
+--            (every hero shown)
 -- Shrinks on short screens (phones) so it stays clear of your character in the middle.
 -- Follows the match through attributes on ReplicatedStorage.Match and on your player
 -- (see ServerStorage.Match and ServerStorage.Objectives).
@@ -23,6 +29,7 @@ local BAR_KINDS = {
 }
 
 local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
+local HeroIcons = require(player:WaitForChild("PlayerScripts"):WaitForChild("HeroIcons"))
 local TweenService = game:GetService("TweenService")
 local C = UIKit.COLOR
 
@@ -163,11 +170,14 @@ announceLimit.MaxSize = Vector2.new(560, math.huge)
 announceLimit.Parent = announceLabel
 
 -- The results: a big Victory / Defeat in the middle of the screen, a rule, and what happened
+local RESULTS_HEIGHT = 340         -- title, rule, message (the announce label, placed at RESULTS_MESSAGE_Y), table
+local RESULTS_MESSAGE_Y = 112
+local RESULTS_TABLE_Y = 172
 local results = Instance.new("Frame")
 results.Name = "Results"
 results.AnchorPoint = Vector2.new(0.5, 0.5)
-results.Position = UDim2.fromScale(0.5, 0.42)
-results.Size = UDim2.fromOffset(560, 150)
+results.Position = UDim2.fromScale(0.5, 0.47)
+results.Size = UDim2.fromOffset(560, RESULTS_HEIGHT)
 results.BackgroundTransparency = 1
 results.Visible = false
 results.Parent = gui
@@ -181,8 +191,8 @@ pool.ScaleType = Enum.ScaleType.Slice
 pool.SliceCenter = Rect.new(32, 32, 96, 96)
 pool.SliceScale = 1.6
 pool.AnchorPoint = Vector2.new(0.5, 0.5)
-pool.Position = UDim2.new(0.5, 0, 0, 92)
-pool.Size = UDim2.new(1, 140, 0, 260)
+pool.Position = UDim2.fromScale(0.5, 0.5)
+pool.Size = UDim2.new(1, 160, 1, 90)
 pool.ZIndex = 0
 pool.Parent = results
 local resultsTitle = UIKit.label(results, "Victory", "display", { Size = UDim2.new(1, 0, 0, 90), TextSize = 88 })
@@ -190,6 +200,239 @@ UIKit.divider(results, { Size = UDim2.new(0.6, 0, 0, 16), Position = UDim2.new(0
 local resultsScale = Instance.new("UIScale")
 resultsScale.Parent = results
 local resultsShown = false
+
+---------------------------------------------------------------- the scoreboard
+-- Rows come from ReplicatedStorage.Match.Scoreboard (see ServerStorage.Scoreboard), rebuilt when
+-- anything there changes
+local board = nil          -- (made by the server when the first match starts)
+local boardDirty, tableDirty, shownTableKey = true, true, nil
+local function changed() boardDirty, tableDirty = true, true end
+local rebuildPanel, rebuildTable
+
+local function onMonsterSideRole(role) return role == Config.Roles.Monster or role == Config.Roles.MazeMaster end
+
+-- The rows for one side, in the order they joined (the Maze Master after the monsters)
+local function rowsOf(monsterSide)
+	local list = {}
+	for _, entry in (board and board:GetChildren() or {}) do
+		local role = entry:GetAttribute("Role")
+		if role and onMonsterSideRole(role) == monsterSide then table.insert(list, entry) end
+	end
+	table.sort(list, function(a, b)
+		local am = a:GetAttribute("Role") == Config.Roles.MazeMaster
+		local bm = b:GetAttribute("Role") == Config.Roles.MazeMaster
+		if am ~= bm then return bm end
+		return (a:GetAttribute("Order") or 0) < (b:GetAttribute("Order") or 0)
+	end)
+	return list
+end
+
+-- Which hero to show for an entry: survivors always; a monster only to its own side, once the
+-- survivors have seen it, or when the match is over (nil = "?")
+local function shownHero(entry, revealAll)
+	local role = entry:GetAttribute("Role")
+	if role ~= Config.Roles.Monster or revealAll or entry:GetAttribute("Identified") then
+		return entry:GetAttribute("Hero")
+	end
+	local mine = player:GetAttribute("Role")
+	return onMonsterSideRole(mine) and entry:GetAttribute("Hero") or nil
+end
+
+local function isMe(entry) return entry:GetAttribute("UserId") == player.UserId end
+
+-- one row: icon, name, number. sizes = { height, nameWidth, scoreWidth, nameSize, scoreSize }
+local function row(parent, entry, order, sizes, revealAll)
+	local r = Instance.new("Frame")
+	r.Name = entry.Name
+	r.BackgroundTransparency = 1
+	r.Size = UDim2.new(1, 0, 0, sizes.height)
+	r.LayoutOrder = order
+	r.ZIndex = parent.ZIndex
+	r.Parent = parent
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = r
+	local icon = HeroIcons.new(r, shownHero(entry, revealAll), entry:GetAttribute("Role"))
+	icon.LayoutOrder = 1
+	local left = entry:GetAttribute("Left")
+	local name = UIKit.label(r, entry:GetAttribute("Name") or "?", "body", {
+		Name = "PlayerName", LayoutOrder = 2, Size = UDim2.fromOffset(sizes.nameWidth, sizes.height),
+		TextSize = sizes.nameSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		TextColor3 = isMe(entry) and GOLD or (left and C.dim or C.text), ZIndex = r.ZIndex + 1,
+		FontFace = isMe(entry) and UIKit.FONT.bold or UIKit.FONT.body,
+	})
+	if left then name.Text ..= " (left)" end
+	UIKit.label(r, tostring(entry:GetAttribute("Score") or 0), "number", {
+		Name = "Score", LayoutOrder = 3, Size = UDim2.fromOffset(sizes.scoreWidth, sizes.height),
+		TextSize = sizes.scoreSize, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = r.ZIndex + 1,
+		TextColor3 = onMonsterSideRole(entry:GetAttribute("Role")) and C.bad or GOLD,
+	})
+	return r
+end
+
+local function column(parent, name, x, width, z)
+	local col = Instance.new("Frame")
+	col.Name = name
+	col.BackgroundTransparency = 1
+	col.Position = UDim2.fromOffset(x, 0)
+	col.Size = UDim2.new(0, width, 1, 0)
+	col.ZIndex = z
+	col.Parent = parent
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 2)
+	layout.Parent = col
+	return col
+end
+
+-- a caption over a column: the side's name, and what its number counts
+local function caption(parent, text, color, counts, size, height, winner)
+	local cap = Instance.new("Frame")
+	cap.Name = "Caption"
+	cap.BackgroundTransparency = 1
+	cap.Size = UDim2.new(1, 0, 0, height)
+	cap.LayoutOrder = 0
+	cap.ZIndex = parent.ZIndex
+	cap.Parent = parent
+	local title = Instance.new("Frame")         -- the side's name, then (winners) a gold tag
+	title.Name = "Side"
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.fromScale(1, 1)
+	title.ZIndex = cap.ZIndex
+	title.Parent = cap
+	local titleLayout = Instance.new("UIListLayout")
+	titleLayout.FillDirection = Enum.FillDirection.Horizontal
+	titleLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	titleLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	titleLayout.Padding = UDim.new(0, 8)
+	titleLayout.Parent = title
+	UIKit.label(title, text:upper(), "small", {
+		Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, TextSize = size, FontFace = UIKit.FONT.bold,
+		TextColor3 = color, ZIndex = cap.ZIndex + 1, LayoutOrder = 1,
+	})
+	if winner then
+		local tag = UIKit.label(title, "WINNERS", "small", {
+			Name = "Winners", TextSize = size - 2, FontFace = UIKit.FONT.bold, LayoutOrder = 2,
+			TextColor3 = C.outline, BackgroundTransparency = 0, BackgroundColor3 = GOLD, ZIndex = cap.ZIndex + 2,
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, size + 4),
+		})
+		Instance.new("UICorner", tag).CornerRadius = UDim.new(0, 4)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
+		pad.Parent = tag
+	end
+	UIKit.label(cap, counts:upper(), "small", {
+		Size = UDim2.fromScale(1, 1), TextSize = size - 1, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = cap.ZIndex + 1,
+	})
+	return cap
+end
+
+-- The small panel, top left
+local PANEL_SIZES = { height = 22, nameWidth = 92, scoreWidth = 20, nameSize = 14, scoreSize = 16 }
+local PANEL_COLUMN = 24 + 6 + PANEL_SIZES.nameWidth + 6 + PANEL_SIZES.scoreWidth
+local boardOuter, boardFace = UIKit.panel(gui, {
+	name = "Scoreboard", position = UDim2.fromOffset(10, 8), size = UDim2.fromOffset(PANEL_COLUMN * 2 + 41, 40),
+	sliceScale = 0.38, shadow = false,
+})
+local boardHeader = Instance.new("TextButton")      -- tap to fold it to just this line
+boardHeader.Name = "Header"
+boardHeader.BackgroundTransparency = 1
+boardHeader.Text = ""
+boardHeader.Size = UDim2.new(1, 0, 0, 22)
+boardHeader.ZIndex = 4
+boardHeader.Parent = boardFace
+local headerText = UIKit.label(boardHeader, "SCOREBOARD", "small", {
+	Position = UDim2.fromOffset(12, 5), Size = UDim2.new(1, -24, 0, 16), TextSize = 11, FontFace = UIKit.FONT.bold,
+	TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4,
+})
+local boardBody = Instance.new("Frame")
+boardBody.Name = "Body"
+boardBody.BackgroundTransparency = 1
+boardBody.Position = UDim2.fromOffset(12, 24)
+boardBody.Size = UDim2.new(1, -24, 1, -32)
+boardBody.ZIndex = 3
+boardBody.Parent = boardFace
+local folded = false
+boardHeader.Activated:Connect(function()
+	folded = not folded
+	boardDirty = true
+end)
+
+rebuildPanel = function()
+	boardBody:ClearAllChildren()
+	local survivors, monsterSide = rowsOf(false), rowsOf(true)
+	local rows = math.max(#survivors, #monsterSide)
+	headerText.Text = folded and "SCOREBOARD  +" or "SCOREBOARD  –"
+	boardBody.Visible = not folded
+	boardOuter.Size = UDim2.fromOffset(PANEL_COLUMN * 2 + 41,
+		folded and 30 or 24 + 16 + rows * (PANEL_SIZES.height + 2) + 12)
+	if folded then return end
+	local left = column(boardBody, "Survivors", 0, PANEL_COLUMN, 3)
+	local right = column(boardBody, "Monsters", PANEL_COLUMN + 17, PANEL_COLUMN, 3)
+	local divide = Instance.new("Frame")
+	divide.Name = "Rule"
+	divide.BackgroundColor3 = C.bronze
+	divide.BackgroundTransparency = 0.5
+	divide.BorderSizePixel = 0
+	divide.Position = UDim2.fromOffset(PANEL_COLUMN + 8, 2)
+	divide.Size = UDim2.new(0, 1, 1, -4)
+	divide.ZIndex = 3
+	divide.Parent = boardBody
+	caption(left, "Survivors", C.survivor, "Relics", 11, 14)
+	caption(right, "Monsters", C.monster, "Captures", 11, 14)
+	for i, entry in survivors do row(left, entry, i, PANEL_SIZES) end
+	for i, entry in monsterSide do row(right, entry, i, PANEL_SIZES) end
+end
+
+-- The results table
+local TABLE_SIZES = { height = 30, nameWidth = 168, scoreWidth = 34, nameSize = 17, scoreSize = 22 }
+local TABLE_COLUMN = 24 + 6 + TABLE_SIZES.nameWidth + 6 + TABLE_SIZES.scoreWidth
+local resultsTable = Instance.new("Frame")
+resultsTable.Name = "Table"
+resultsTable.BackgroundTransparency = 1
+resultsTable.AnchorPoint = Vector2.new(0.5, 0)
+resultsTable.Position = UDim2.new(0.5, 0, 0, RESULTS_TABLE_Y)
+resultsTable.Size = UDim2.fromOffset(TABLE_COLUMN * 2 + 60, RESULTS_HEIGHT - RESULTS_TABLE_Y)
+resultsTable.ZIndex = 2
+resultsTable.Parent = results
+
+rebuildTable = function(winner)
+	resultsTable:ClearAllChildren()
+	for i, monsterSide in { false, true } do
+		local well = UIKit.well(resultsTable, {
+			name = monsterSide and "MonsterSide" or "Survivors",
+			position = UDim2.fromOffset((i - 1) * (TABLE_COLUMN + 30), 0),
+			size = UDim2.new(0, TABLE_COLUMN + 30, 1, 0),
+		})
+		well.ZIndex = 2
+		well.ImageTransparency = 0.15
+		local col = column(well, "Rows", 15, TABLE_COLUMN, 3)
+		col.Position = UDim2.fromOffset(15, 8)
+		col.Size = UDim2.new(0, TABLE_COLUMN, 1, -16)
+		local won = winner ~= nil and (winner == Config.Roles.Monster) == monsterSide
+		caption(col, monsterSide and "Monsters" or "Survivors", monsterSide and C.monster or C.survivor,
+			monsterSide and "Captures" or "Relics", 14, 24, won)
+		for n, entry in rowsOf(monsterSide) do row(col, entry, n, TABLE_SIZES, true) end
+	end
+end
+
+local function watch(entry)
+	entry.AttributeChanged:Connect(changed)
+end
+local function attach(folder)
+	if folder.Name ~= "Scoreboard" or board then return end
+	board = folder
+	for _, entry in board:GetChildren() do watch(entry) end
+	board.ChildAdded:Connect(function(entry) watch(entry) changed() end)
+	board.ChildRemoved:Connect(changed)
+	changed()
+end
+match.ChildAdded:Connect(attach)
+for _, child in match:GetChildren() do attach(child) end
+player:GetAttributeChangedSignal("Role"):Connect(changed)
 
 -- Smaller on short screens: a phone in landscape is ~340 points tall, and the character stands in
 -- the middle of it
@@ -354,7 +597,21 @@ RunService.RenderStepped:Connect(function()
 	announceLabel.Text = text
 	announceLabel.TextColor3 = color
 	announceLabel.Visible = text ~= ""
-	announceLabel.Position = showResults and UDim2.new(0.5, 0, 0.42, 92) or UDim2.new(0.5, 0, 0, 76)
+	announceLabel.Position = showResults and UDim2.new(0.5, 0, 0.47, RESULTS_MESSAGE_Y - RESULTS_HEIGHT / 2)
+		or UDim2.new(0.5, 0, 0, 76)
+
+	-- The scoreboard: the small panel while playing, the table on the results screen
+	if boardDirty then
+		boardDirty = false
+		rebuildPanel()
+	end
+	local tableKey = showResults and (match:GetAttribute("Winner") or "") or nil
+	if showResults and (tableDirty or tableKey ~= shownTableKey) then
+		tableDirty = false
+		shownTableKey = tableKey
+		rebuildTable(match:GetAttribute("Winner"))
+	end
+	boardOuter.Visible = state == States.Countdown or state == States.Playing
 
 	-- Progress bars, for collecting a relic or destroying a ward: the server says when it started
 	-- (CollectSince); the bar is filled here every frame so it moves smoothly
