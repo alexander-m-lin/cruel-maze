@@ -779,14 +779,48 @@ sandboxAction = function(player, action, at)
 		local corners = {
 			-across - toCamera, across - toCamera, across + toCamera, -across + toCamera,
 		}
+		-- a rigged concept (a Humanoid and its root) really walks: only the root is anchored and moved,
+		-- and it plays the walk animation players have (from a player's Animate script)
+		local walkId = "rbxassetid://507777826"   -- (Roblox's R15 walk, if no player has one)
+		for _, player in Players:GetPlayers() do
+			local animate = player.Character and player.Character:FindFirstChild("Animate")
+			local anim = animate and animate:FindFirstChild("walk") and animate.walk:FindFirstChildOfClass("Animation")
+			if anim then walkId = anim.AnimationId break end
+		end
 		local walkers = {}
 		local offset = -total / 2
 		for i, model in models do
 			local copy = model:Clone()
+			local humanoid = copy:FindFirstChildOfClass("Humanoid")
+			local root = humanoid and copy:FindFirstChild("HumanoidRootPart")
 			for _, part in copy:GetDescendants() do
-				if part:IsA("BasePart") then part.Anchored, part.CanCollide, part.CanQuery = true, false, false end
+				if part:IsA("BasePart") then
+					part.Anchored, part.CanCollide, part.CanQuery = root == nil or part == root, false, false
+				end
 			end
-			copy.Parent = holder
+			if root then
+				-- an AnimationController in place of the Humanoid (whose physics fights the anchored
+				-- root and goes limp), and kinematic joints the animation drives directly
+				humanoid:Destroy()
+				local controller = Instance.new("AnimationController")
+				controller.Parent = copy
+				local animator = Instance.new("Animator")
+				animator.Parent = controller
+				for _, d in copy:GetDescendants() do
+					if d:IsA("AnimationConstraint") then d.IsKinematic = true end
+					if d:IsA("BallSocketConstraint") then d.Enabled = false end
+					if d:IsA("BasePart") and d ~= root then d.Massless = true end
+				end
+				copy.Parent = holder
+				local animation = Instance.new("Animation")
+				animation.AnimationId = walkId
+				local track = animator:LoadAnimation(animation)
+				track.Looped = true
+				track:Play()
+				track:AdjustSpeed(SPEED / 16)   -- (the walk is made for 16 studs a second)
+			else
+				copy.Parent = holder
+			end
 			local box, size = copy:GetBoundingBox()
 			-- a concept's front is its bounding box's -Z (LookVector), as models are made facing
 			table.insert(walkers, {
