@@ -39,8 +39,8 @@
 -- "StompSlow" (def.slow), which Movement applies.
 --
 -- CRUSH: the landing point is the aimed point (cast.point; or straight ahead at full range),
--- brought within def.range, then pulled back toward him until it's somewhere he could stand:
--- inside the maze, not a sanctuary, clear of walls by def.bodyRadius. He leaps (monster:LeapStart:
+-- brought within def.range; where he can't stand (a wall or too close to one, a sanctuary), the
+-- nearest spot he can (ReplicatedStorage.CrushLanding: his aiming preview shows the same spot). He leaps (monster:LeapStart:
 -- the player's computer carries their character over the walls); at def.windup every survivor
 -- within def.radius of the landing, in a clear line from it, outside sanctuaries and not
 -- encrypted, is STUNNED for def.stun ("StunnedUntil": Movement holds them, Abilities refuses their
@@ -51,6 +51,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AutoCatch = require(ServerStorage.AutoCatch)
 local Protection = require(ReplicatedStorage.Protection)
 local ChargePath = require(ReplicatedStorage.ChargePath)
+local CrushLanding = require(ReplicatedStorage.CrushLanding)
 
 local handlers = {}
 
@@ -283,40 +284,12 @@ function handlers.ThunderingSteps(ctx, monster, def, now)
 end
 
 ---------------------------------------------------------------- Crush
-local overlap = OverlapParams.new()
-overlap.FilterType = Enum.RaycastFilterType.Include
-
--- somewhere he could stand: in the maze, not a sanctuary, clear of walls and doors
-local function canLand(ctx, p, def)
-	local objectives, maze = ctx.match.objectives, ctx.match.maze
-	local x, z = objectives:CellOf(p)
-	if not x or objectives:IsBlocked(x, z) or objectives:IsSafe(p) then return false end
-	overlap.FilterDescendantsInstances = { maze.model }
-	local box = CFrame.new(p.X, maze.floorY + 3, p.Z)
-	for _, part in workspace:GetPartBoundsInBox(box, Vector3.new(def.bodyRadius * 2, 4, def.bodyRadius * 2), overlap) do
-		if part.CanCollide then return false end
-	end
-	return true
-end
-
--- the aimed point, pulled back toward him until he could land there (or where he is)
-local function landing(ctx, from, want, def)
-	local offset = flat(want - from)
-	if offset.Magnitude > def.range then offset = offset.Unit * def.range end
-	local steps = math.ceil(offset.Magnitude)
-	for i = steps, 1, -1 do
-		local p = from + offset * (i / steps)
-		if canLand(ctx, p, def) then return p end
-	end
-	return from
-end
-
 function handlers.Crush(ctx, cast)
 	local monster, def = cast.monster, cast.def
 	if not (monster and monster.LeapStart and monster.pos) or not monster.active then return false end
 	local from = monster.pos
 	local want = cast.point or (from + cast.aim * def.range)
-	local to = landing(ctx, from, Vector3.new(want.X, from.Y, want.Z), def)
+	local to = CrushLanding.find(from, Vector3.new(want.X, from.Y, want.Z), def, ctx.match.maze.model)
 	monster:LeapStart(from, to, def)
 	local match = ctx.match
 	task.delay(def.windup, function()

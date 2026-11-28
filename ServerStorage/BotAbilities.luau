@@ -21,7 +21,7 @@
 --             Config.VIEW_RANGE it has had a clear line to.
 -- Never while encrypted (any other ability would end it).
 --
--- RAIDER: Flourish as soon as a monster is in range, Treasure Hunt while not headed for
+-- RAIDER: Flourish as soon as a monster it can see is in range, Treasure Hunt while not headed for
 -- a visible relic, and Whip when there's a wall grapple along the current route.
 --
 -- DEMOLITIONIST:
@@ -202,7 +202,9 @@ function brains.Sara(bot, sense)
 	local root = sense.root
 	if Abilities.ready(bot, "Ultimate") then
 		for _, monster in sense.monsters do
-			if monster.active and monster.pos and flat(monster.pos - root.Position).Magnitude <= kit.Ultimate.range then
+			-- (only a monster it can see: in a clear line from its eyes)
+			if monster.active and monster.pos and flat(monster.pos - root.Position).Magnitude <= kit.Ultimate.range
+				and clear(bot, sense.eye, monster.pos) then
 				if Abilities.use(bot, "Ultimate", root.CFrame.LookVector) then return end
 			end
 		end

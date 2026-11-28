@@ -18,7 +18,7 @@
 -- Survivors see one like any object: once one of them has spotted it, it's "Discovered" and stays
 -- shown to them. Standing within Config.WARD_REACH of one shows a prompt; clicking starts
 -- destroying it (the same reaching beam as collecting a relic), and staying close for
--- Config.WARD_DESTROY_TIME destroys it.
+-- Config.WARD_DESTROY_TIME destroys it. Moving away or being stunned ("StunnedUntil") resets it.
 --
 -- Players' computers follow along through ReplicatedStorage.Match.WardEyes: one Configuration per
 -- ward, attributes Id, Center (floor), Eye (where the eye floats), Discovered, CollectSince and
@@ -313,10 +313,14 @@ function WardEyes:inReach(root, ward)
 	return flat.Magnitude <= Config.WARD_REACH and self:clearLine(root.Position, ward.center, Config.WARD_REACH + 1)
 end
 
+local function stunned(who)
+	return (who:GetAttribute("StunnedUntil") or 0) > workspace:GetServerTimeNow()
+end
+
 function WardEyes:StartDestroying(player, id)
 	local ward = typeof(id) == "number" and self:byId(id)
 	local root = rootOf(player)
-	if not (ward and root) or ward.collector or not self:inReach(root, ward) then return end
+	if not (ward and root) or ward.collector or stunned(player) or not self:inReach(root, ward) then return end
 	ward.collector = player
 	ward.progress = 0
 	ward.info:SetAttribute("Discovered", true)
@@ -346,7 +350,7 @@ function WardEyes:Update(survivors)
 		local player = ward.collector
 		if not player then continue end
 		local root = roots[player]
-		if root and self:inReach(root, ward) then
+		if root and not stunned(player) and self:inReach(root, ward) then
 			ward.progress += dt
 			if ward.progress >= Config.WARD_DESTROY_TIME then
 				self.destroyedAt[MazeLayout.key(ward.x, ward.z)] = os.clock()

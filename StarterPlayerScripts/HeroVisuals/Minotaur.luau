@@ -54,6 +54,7 @@ local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
 local ChargePath = require(ReplicatedStorage:WaitForChild("ChargePath"))
+local CrushLanding = require(ReplicatedStorage:WaitForChild("CrushLanding"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Victims = require(script.Parent.Parent:WaitForChild("Victims"))
 local FxKit = require(script.Parent.Parent:WaitForChild("FxKit"))
@@ -990,6 +991,7 @@ FxKit.tint(aimFill, RED, 1, 0.7)
 FxKit.tint(aimSpot, RED, 2, 0.05)
 local RETICLE_EDGE = 0.86      -- (the target's arcs sit at this fraction of its half-width)
 local RETICLE_TURN = 0.6       -- radians a second it turns
+local aimLanding = nil         -- { from, want, offset }: the last landing worked out for the preview
 
 local UserInputService = game:GetService("UserInputService")
 Minotaur.aim = {
@@ -1013,8 +1015,19 @@ Minotaur.aim = {
 					if t > 0 then target = ray.Origin + ray.Direction * t end
 				end
 			end
+			-- where he'd really land (as the server works it out: CrushLanding), worked out again only
+			-- when he or the aim has moved
+			local m = maze()
 			local offset = (target - at) * Vector3.new(1, 0, 1)
 			if offset.Magnitude > def.range then offset = offset.Unit * def.range end
+			if m then
+				local last = aimLanding
+				if not (last and (last.from - at).Magnitude < 0.25 and (last.want - target).Magnitude < 0.25) then
+					last = { from = at, want = target, offset = CrushLanding.find(at, target, def, m) - at }
+					aimLanding = last
+				end
+				offset = last.offset
+			end
 			-- (both drawn above the fog and the walls, lined up with the floor on screen)
 			local lift = aboveFog(y)
 			local center = at + lift

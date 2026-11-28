@@ -158,7 +158,8 @@ slow, heavy stomp; his chase boost tops out at +15% instead of +20%), so the Cha
   his side and to survivors within 40 studs of it. Survivors within 16 studs of the landing, in a
   clear line, are stunned for 2.5 seconds (stars circle their heads) - time for a Charge. The
   landing shakes his screen, and the screen of anyone within 40 studs of it. He has
-  to land somewhere he could stand: an aim inside a wall or a sanctuary is pulled back toward him.
+  to land somewhere he could stand: an aim inside a wall or a sanctuary snaps to the nearest spot
+  clear of it, and the aiming target shows that spot.
 His sounds: a heavy thump for each hoof as he walks (and faster as he charges), a snort as the
 Charge winds up, a bellow as he sets off and a crash of rock at the wall; a snort as he leaps
 and a huge slam where Crush lands. The telegraphs are heard through the fog (fading with distance).
@@ -173,8 +174,9 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 
 **How a match goes (as a survivor):**
 - Find and collect **8 of the 10 relics** within **4 minutes**. Standing on a relic shows a prompt (a mouse with its left button lit):
-  **left-click** to start collecting, then stay on it for 3 seconds (leaving or getting caught
-  resets it; the monster turning up doesn't). Once anyone on your team has seen a relic,
+  **left-click** to start collecting, then stay on it for 3 seconds (leaving, being stunned or
+  getting caught resets it, and so does a stun while destroying a ward; the monster turning up
+  doesn't). Once anyone on your team has seen a relic,
   the area around it stays visible to your team until it's collected. Each maze has one relic
   near the starting side, two on each flank, and six on the opposite side.
 - An AI **monster** roams the maze, and chases you when it sees or hears you. If it catches you,
@@ -227,7 +229,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ServerStorage/PlayerMonster.luau` | ServerStorage (ModuleScript) | A monster played by a person: dresses their invisible character in the monster body; the lunge and its catches |
 | `ServerStorage/MazeMaster.luau` | ServerStorage (ModuleScript) | The Maze Master's tools: dark mana, cooldowns, doors, wards, false relics, crushing walls |
 | `ServerStorage/SurvivorBot.luau` | ServerStorage (ModuleScript) | A survivor bot for empty survivor slots: roams, collects relics it sees, runs to a sanctuary from monsters. Passes for a player to the rest of the game |
-| `ServerStorage/BotAbilities.luau` | ServerStorage (ModuleScript) | When a survivor bot uses its hero's abilities (Hacker: Scanner at nearby unseen cells, EMP at wards it sees, Encrypt when about to be caught; Raider: Flourish, Treasure Hunt, Whip grapples; Demolitionist: Flash Grenade on cooldown where it knows least, Breach when a wall of its cell cuts 4+ cells off the walk to a relic, The Big One at a warded relic it's collecting, set off when a monster it sees walks into the blast or the relic is taken); carried out through `Abilities.use`, exactly as a player's |
+| `ServerStorage/BotAbilities.luau` | ServerStorage (ModuleScript) | When a survivor bot uses its hero's abilities (Hacker: Scanner at nearby unseen cells, EMP at wards it sees, Encrypt when about to be caught; Raider: Flourish when a monster it can see is in range, Treasure Hunt, Whip grapples; Demolitionist: Flash Grenade on cooldown where it knows least, Breach when a wall of its cell cuts 4+ cells off the walk to a relic, The Big One at a warded relic it's collecting, set off when a monster it sees walks into the blast or the relic is taken); carried out through `Abilities.use`, exactly as a player's |
 | `ServerStorage/Scoreboard.luau` | ServerStorage (ModuleScript) | Who's in the match (players, bots, AI monsters, the Maze Master), their hero, relics or captures, and whether the survivors have seen each monster yet (blind selection: "?" until then); published as `ReplicatedStorage.Match.Scoreboard` for the HUD |
 | `ServerStorage/BotAnimate.legacy.luau` | ServerStorage (Script, a template) | Roblox's standard character Animate script, as a server copy that bots get, so they animate exactly like players |
 | `ServerStorage/SpeedCheck.luau` | ServerStorage (ModuleScript) | Server-side speed check: pulls back characters moving faster than allowed |

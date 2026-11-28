@@ -19,8 +19,8 @@
 --   "discovered", and survivors' fog stays clear around it until it's collected (FogOfWar), so a
 --   monster waiting there is seen. Standing in a relic's cell shows a prompt; clicking starts
 --   collecting, and staying in the cell for Config.RELIC_COLLECT_TIME seconds collects it.
---   Leaving the cell or being caught resets it (click again to restart); nothing else interrupts
---   it, not even the monster turning up.
+--   Leaving the cell, being stunned ("StunnedUntil": Crush...) or being caught resets it (click
+--   again to restart); nothing else interrupts it, not even the monster turning up.
 -- Sanctuaries: monsters can never enter one. The start sanctuary is yours from the beginning; walking
 --   into another captures it for your team, and you can respawn there.
 --
@@ -225,6 +225,10 @@ function Objectives:UpdateMonsterSight(monsters, wards)
 end
 
 -- survivors: the players who can spot, collect and capture (alive, in the match)
+local function stunned(who)
+	return (who:GetAttribute("StunnedUntil") or 0) > workspace:GetServerTimeNow()
+end
+
 function Objectives:Update(survivors)
 	local now = os.clock()
 
@@ -258,12 +262,12 @@ function Objectives:Update(survivors)
 	end
 
 	-- Collecting: progress builds while the player who started it stays on the relic, and resets
-	-- if they leave (or are caught). Players' computers draw the bar from CollectSince (when it
-	-- started), so it's smooth.
+	-- if they leave, are stunned (or are caught). Players' computers draw the bar from CollectSince
+	-- (when it started), so it's smooth.
 	for _, relic in self.maze.relics do
 		local player = relic.collector
 		if relic.collected or not player then continue end
-		if onRelic[player] == relic then
+		if onRelic[player] == relic and not stunned(player) then
 			if now - relic.collectStartedAt >= Config.RELIC_COLLECT_TIME and collect(self, relic, player) then return end
 		else
 			relic.collector = nil
@@ -344,7 +348,7 @@ end
 -- A player clicked to collect a relic. Check it all: alive, standing in its cell, and nobody is
 -- already collecting it.
 function Objectives:StartCollecting(player, relicId)
-	if player:GetAttribute("Respawning") or player:GetAttribute("Seized") then return end
+	if player:GetAttribute("Respawning") or player:GetAttribute("Seized") or stunned(player) then return end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
