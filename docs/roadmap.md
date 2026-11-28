@@ -7,28 +7,23 @@ Tick a phase's box when its "Done when" is met. Update this file as plans change
 
 ## Duration estimates
 
-Estimated 2026-11-18, after Phase 1. Hours of active work together, including playtesting in
-Studio; not counting waiting (asset approval, finding testers). Phase 0 and 1 showed that building
-the planned features is fast and the time goes into playtest-driven changes and polish, so the
-ranges are wide: the low end assumes the first design mostly works, the high end allows Phase 1's
-level of polish.
+Hours of active work together, including playtesting in Studio; not counting waiting (asset approval, finding testers). Re-estimated 2026-11-27. Only the next phases are estimated: the later ones depend on what the playtests decide.
+
+**How time actually goes:** building a planned feature is quick. Most of each phase goes on playtest-driven changes and polish that wasn't planned. That has been worth it, but it should be a choice, so each phase below states a **polish budget**: how much feel and polish work it takes before moving on.
 
 | Phase | Estimate | What drives it |
 |---|---|---|
-| 2. Maze that changes mid-match | 3-6 h | Mostly technical: fog, monster routing and line of sight all assume fixed walls |
-| 3. Human roles and the Maze Master | 10-20 h | Biggest design risk; finding what's fun for the Maze Master takes several rounds; needs 3+ real players to test |
-| 4. Heroes and abilities | 10-20 h | The ability system is quick; designing and balancing 4-5 distinct characters is open-ended |
-| 5. Bots and matchmaking | 8-15 h | Bot survivors and Maze Master are harder than the monster AI; matchmaking needs the game published to test |
-| 6. Content, platforms, performance | 10-25 h | Elastic: a fog rewrite for phones, mobile and controller controls, as much art and audio as wanted |
-| 7. Progression and monetization | 6-12 h | Well-trodden ground; some setup on the Creator Dashboard; purchases need testing |
+| 4. Heroes and abilities (finishing) | 3-6 h | Bot-match balance runs and one human session per monster |
+| 5. Playtests with people and bots | 6-12 h plus finding testers | Sessions, then changes from what they show; the Maze Master verdict may reshape later phases |
+| 6. Mobile and performance | 10-20 h | A fog rewrite, and whatever a real phone reveals |
 
-Total: roughly 50-100 hours to the full design; about 25-45 hours to a playable 3v2+1 game with
-heroes (through Phase 4).
+The original 2026-11-18 estimates (Phase 4: 10-20 h) proved too low wherever phases were open-ended.
 
 Actual so far:
 - Phase 0: about 30 minutes of building (branch 12:53 → last commit 13:19 on 2026-11-18), plus two 2-player test sessions and design decisions. The 1-week guess was far too high: with Claude Code, writing code is fast, and the time goes into testing, feel and decisions. Phase 1 (more design decisions) will be a better benchmark before estimating the rest.
 - Phase 1: about 6.5 hours (13:54 → 20:16 on 2026-11-18, 29 commits). The core rules (relics, spawn rooms, lives, timer) took about 35 minutes. The rest went on reworking rules after playtesting (relic barriers → vision rings, click-to-collect) and on polish that wasn't in the plan: textures, sounds and music, the kill animation, the minimap, skull relics. Building the planned features is quick; iterating on feel and adding polish is where the time goes.
 - Phase 3: 2026-11-19 15:20 → 2026-11-20 (12 commits on `phase-3`, over two days with breaks). As predicted, most of it went on playtest-driven additions rather than the planned build: survivor bots pulled forward, wards and haunt for the Maze Master's vision, a lobby, the speed check, and bugs found on the published server (streaming, draw distance, the minimap's EditableImage setting).
+- Phase 4 (so far): 2026-11-20 → 2026-11-27, 143 commits, against a 10-20 h estimate. The ability system was quick; five heroes, their bots and effects, plus tuning each through repeated playtests, took the rest. Its open-ended "done when" (no matchup unwinnable) let it keep growing, so it has been narrowed.
 
 ## Where the prototype stands (2026-11-27, Phase 4 in progress)
 
@@ -73,7 +68,7 @@ Answered "is collecting relics while being hunted fun?" Yes: a 2-player session 
   - wards: floating eyes that give sight; survivors destroy them by standing close for 2 s
 - **Dark mana is switched off** (`Config.DARK_MANA_ENABLED`). Tools have their own cooldowns only. The mana code stays in case resource pressure is needed.
 - **Testing found the Maze Master starved of information.** Wards and crushing-wall sight were the fix. Haunt was added too and later removed (see Phase 4).
-- An AI Maze Master (pulled forward from Phase 5) uses the same tools as a person and knows only what the monster side sees.
+- An AI Maze Master (pulled forward from the bots work, now Phase 7) uses the same tools as a person and knows only what the monster side sees.
 - Also done here: a bare-bones lobby, a server-side speed check (`SpeedCheck`), and the private published build.
 
 **Still open:** once, both survivor bots flew off-screen at the same moment. It hasn't been reproduced. SurvivorBot now puts a bot back if it strays above or below the floor and warns in the output, so watch for that warning.
@@ -84,9 +79,16 @@ Answered "is collecting relics while being hunted fun?" Yes: a 2-player session 
 - Character select where each team can't see the other's picks
 - Recognizable cues so survivors can tell which monster they're facing
 
-**Done when:** every pick has a role in a match and no matchup is effectively unwinnable.
+**Done when** (narrowed 2026-11-27; the original was "every pick has a role and no matchup is effectively unwinnable", which bots alone can't confirm):
+- the roster is built (3 survivors, 2 monsters) and every hero has a working bot;
+- every survivor trio against each monster pairing has been run in bot-v-bot matches with no obviously lopsided result;
+- each monster has been played by a person against each survivor kit at least once.
 
-**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left is the "done when": **playtest the matchups, especially with real people, and balance them.**
+Balancing matchups with people continues in Phase 5 and after, as an ongoing track rather than a gate.
+
+**Polish budget:** none. Feel issues found in the remaining runs go on a list for Phase 5.
+
+**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left: the bot-v-bot runs and the human session per monster.
 
 **System decisions:**
 - **Controls:** survivors collect relics with left click and use abilities on right click, Q and E. A monster's catch is on left click and its abilities on Q and E.
@@ -150,20 +152,38 @@ Answered "is collecting relics while being hunted fun?" Yes: a 2-player session 
 - A UI kit used across the lobby and HUD.
 - Effect textures and the ward eye model.
 
-### [ ] 5. Bots and matchmaking
-Lets a match start with one human player and fill up as people arrive.
-- AI survivors that explore, collect relics and evade. A basic version was pulled forward into Phase 3, and survivor bots of every hero use their abilities (Phase 4).
-- A simple AI Maze Master working doors and traps. Done early: `MazeMasterAI`, 2026-11-20.
-- AI monsters cast both heroes' abilities (Phase 4).
-- Bots fill empty slots, are labelled as bots ("Monster Bot 1", "Maze Master Bot") and give way to humans between matches.
-- Lobby, parties, and grouping players into existing servers. A bare-bones lobby already exists (Phase 3). The likely shape, discussed 2026-11-20: a lobby place where players gather, party up and queue, and a match place started as a reserved server, with players teleported back afterwards. A separate private test experience would keep test builds out of the public game.
+### [ ] 5. Playtests with people and bots
+The game's core bet hasn't been tested with people: a Maze Master working with monsters against survivors. Five testers at once are unlikely, so sessions are 1-3 people with bots in the other slots. Playing alongside AI still gives meaningful data. Rotate the people through roles so each role gets human time.
 
-**Done when:** a solo player gets a full match, and friends can queue together.
+**Questions to answer:**
+- **Is the Maze Master a human role, or should the AI always play it?** The user's working hypothesis (2026-11-27): the role feels boring when it's appropriately powerful and unfair when it's satisfyingly powerful, so it may be better delegated to the AI. The Maze Master's recent history fits: Haunt was removed for having no counterplay, dark mana was switched off, and the ward field trial takes ward placing away. To test it:
+  - A person plays the Maze Master in several matches. Afterwards: was it engaging, and when did it feel like it mattered?
+  - The survivors in those matches, and in matches with the AI Maze Master: did any capture feel unavoidable or caused by the maze? Was the maze's pressure noticeable at all?
+  - If the role is fun only at a power level survivors call unfair, that confirms the hypothesis.
+  - Note what a human Maze Master did that the AI doesn't. If the role goes to the AI, those are the behaviours worth adding.
+- **Does the ward field stay?** Compare against Maze Master-placed wards: do monsters have enough information, and do survivors have meaningful choices at warded relics?
+- **Which side is winning, and by how much?** Record the result and capture count of every match. Bot matches felt survivor-sided before the 2026-11-25 changes.
+- **Matchups:** does any hero pairing feel hopeless from either side? Is each monster recognisable before it catches someone?
+- The feel issues listed during Phase 4.
 
-### [ ] 6. Content, platforms and performance
-- Art and audio passes, and landmarks that help players navigate
-- Mobile and controller support
+**Done when:** a written verdict on each question above is in this file, with the match records behind it, and the phases after this one are updated to match. (If the Maze Master becomes AI-only, also update CLAUDE.md's design overview.)
+
+**Polish budget:** fixes for anything that stops a session being played or judged fairly. Larger changes the sessions call for get their own plan.
+
+**What depends on the Maze Master verdict:**
+- AI-only: a match becomes 5 people (3 v 2) plus the AI Maze Master. That AI becomes part of the product rather than a stand-in, so its quality and fairness need tuning in their own right. The Maze Master interface no longer needs touch controls, and Phase 9's priority for the single Maze Master slot goes away.
+- Human: the role needs a redesign that gives it engaging decisions without unavoidable outcomes. That would be its own phase before Phase 7.
+
+### [ ] 6. Mobile and performance
+Moved ahead of matchmaking and content (2026-11-27): if the fog can't run on a phone, the vision system may need a redesign, and every hero builds on it (Scanner, wards, reveals, Encrypt's decoys, Living Nightmare's pointers). Better to find out before building more on it.
 - A lighter fog system
+- Touch controls finished and tested on a real phone
+- Screen space on phones: HUD, minimap, touch targets
+- Controllers workable
+
+**Done when:** a full match runs at a playable frame rate on a low-end phone, and every role that people play on phones can be played there with touch.
+
+**Polish budget:** layout and readability on small screens only.
 
 **Why mobile matters (2026-11-19):** most Roblox players are on phones and tablets, and a 6-player match needs a big pool of players. Survivors and monsters (5 of 6 slots) must play well on touch. The Maze Master can be PC-first at launch but still needs tappable controls. Controllers are a small share: keep them workable, but don't design around them. Performance (the fog) and screen space (minimap, HUD, touch targets) matter as much as the controls.
 
@@ -177,6 +197,21 @@ Lets a match start with one human player and fill up as people arrive.
 - A monster's catch fires by itself on touch once a target is locked. On PC there's an AUTO switch for this. One consequence: a feared survivor gets no "will he commit?" moment from a phone player.
 - Phones are landscape-only.
 - Tested in the Device Simulator only.
+
+### [ ] 7. Matchmaking and multiplayer infrastructure
+Lets a match start with one human player and fill up as people arrive. (Was "Bots and matchmaking". The bots are mostly done early: every role has an AI, every hero's bot uses its abilities, and the AI Maze Master works doors, crushing walls, wards and false relics.)
+- Bots fill empty slots, are labelled as bots ("Monster Bot 1", "Maze Master Bot") and give way to people between matches.
+- Lobby, parties, and grouping players into existing servers. The likely shape, discussed 2026-11-20: a lobby place where players gather, party up and queue, and a match place started as a reserved server, with players teleported back afterwards.
+- A separate private test experience, so test builds never reach the public game.
+- Bot leftovers: whatever Phase 5 shows the bots need.
+
+**Done when:** a solo player gets a full match, and friends can queue together.
+
+### [ ] 8. Content and art
+Elastic: as much as wanted, as long as it's wanted. Depends on what Phase 5 decides.
+- More heroes. The roster size is still open (CLAUDE.md section 12), and Phase 9's premium characters depend on it.
+- Art and audio passes, and landmarks that help players navigate.
+- Swappable maze sections (deferred since Phase 2): build them only if Phase 5 shows the maze needs more change mid-match. Otherwise drop them.
 
 **Visual polish so far (2026-11-24 to 25):** the clearest cues at playing distance are the sanctuary's teal floor, the relic's pool of gold light, Fear Eater's pale hands and the Minotaur's horns. Build on those. Already done:
 - the HUD is one compact row that scales down on short screens
@@ -197,10 +232,13 @@ Lets a match start with one human player and fill up as people arrive.
   - Living Nightmare's pointers are the loudest thing on screen; try outlined or half-transparent ones
   - a scroll hint in the lobby on short phones
 
-### [ ] 7. Progression and monetization
+
+### [ ] 9. Progression and monetization
 - Saved player profiles, unlocks and premium characters
 - Skins, game passes and Robux products
-- Role or character priority that handles the single Maze Master slot fairly
+- Role or character priority that handles the single Maze Master slot fairly (not needed if the Maze Master becomes AI-only)
+
+Settle the roster size before starting: premium characters need a roster to unlock from.
 
 **Done when:** players keep progress between sessions and can buy cosmetics and characters.
 
@@ -211,10 +249,14 @@ Lets a match start with one human player and fill up as people arrive.
 | 1 | Match length, survivor lives, capture and respawn rules, maze size |
 | 2 | Procedural versus handcrafted layouts; relic relocation and anti-camping |
 | 3 | Maze Master resources, cooldowns and intervention limits; how vision is shared |
-| 4 | Roster size and individual abilities |
-| 5 | How capable bots need to be; matchmaking behaviour |
-| 7 | Progression, unlocks and final monetization details |
+| 4 | Individual abilities |
+| 5 | Whether the Maze Master is a human role; Maze Master intervention limits; anti-camping; how capable bots need to be |
+| 6 | Vision and fog implementation (on phones) |
+| 7 | Matchmaking behaviour |
+| 8 | Roster size; swappable maze sections |
+| 9 | Progression, unlocks and final monetization details |
 
 ## Notes on order
 - Phase 1 comes before the maze rework on purpose: if the chase-and-collect loop isn't fun, nothing built on top of it will save it.
+- Phase 5 (playtests) comes before more building for the same reason, and Phase 6 (mobile and performance) before matchmaking and content because the fog is the riskiest system still untested. (Reordered 2026-11-27; the phases were first written at project start as a feature build order.)
 - Keep what works. The AI monster becomes the monster bot, and the fog and line-of-sight code carries over. Only the assumptions that walls never change need replacing.

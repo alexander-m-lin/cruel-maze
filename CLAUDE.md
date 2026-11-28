@@ -6,7 +6,7 @@ The implementation plan, with phases, estimates and progress checkboxes, is in [
 
 ## Working on this project
 
-**Status (2026-11-21):** Phases 0-3 are done (Phase 3 merged with its full six-human match still to be played). Phase 4 (heroes and abilities) is in progress on the `phase-4` branch: Sara and Kai are built (survivors), with Fear Eater and the Minotaur (monsters), plus many balance and Maze Master changes from playtesting (see the roadmap's Phase 4 notes). Not merged yet; its "done when" (more heroes, character select) isn't met. The game is published privately as "Cruel Maze 0.1", but the user works from the local file: Studio has `CruelMaze.rbxl` open (check `list_roblox_studios`: `file`, `persistedToCloud: false`), and it's only written when saved. Whenever work adds or changes anything that isn't a script (models, rigs, meshes), save the place yourself with the Studio MCP's `save_place` (in Edit mode, not during a playtest) and commit `CruelMaze.rbxl` with the scripts. (Only if Studio has it open from Roblox instead do saves go to the cloud: then ask the user to File > Save to File.) The README has how to play and what every script does.
+**Status (2026-11-27):** Phases 0-3 are done. Phase 4 (heroes and abilities) is in progress on the `phase-4` branch: the roster is built (survivors: Raider, Hacker, Demolitionist; monsters: Fear Eater, Minotaur), every hero has a bot, and what's left is its narrowed "done when" (bot-v-bot matchup runs and one human session per monster; see the roadmap). The phases after it were reordered on 2026-11-27: playtests with people and bots come next, and they decide whether the Maze Master stays a human role or is always played by the AI. The game is published privately as "Cruel Maze 0.1", but the user works from the local file: Studio has `CruelMaze.rbxl` open (check `list_roblox_studios`: `file`, `persistedToCloud: false`), and it's only written when saved. Whenever work adds or changes anything that isn't a script (models, rigs, meshes), save the place yourself with the Studio MCP's `save_place` (in Edit mode, not during a playtest) and commit `CruelMaze.rbxl` with the scripts. (Only if Studio has it open from Roblox instead do saves go to the cloud: then ask the user to File > Save to File.) The README has how to play and what every script does.
 
 **Files and Studio**
 - The place is `CruelMaze.rbxl` (renamed from `Place2.rbxl`). Scripts are mirrored between Studio and the repo folders by Studio's **Script Sync**: `.legacy.luau` = Script, `.local.luau` = LocalScript, `.luau` = ModuleScript. In Script Sync, each service (ServerScriptService, ServerStorage, ReplicatedStorage, StarterPlayerScripts, StarterGui › MazeHUD) is linked at the **repo root**. Linking a service to its own folder nests a duplicate folder inside it.
@@ -369,7 +369,7 @@ The following are intentionally left open:
 - Exact capture and respawn rules.
 - Hero roster size and individual abilities.
 - Maze size, procedural generation, and layout rules.
-- Maze Master resources, cooldowns, and intervention limits.
+- Maze Master resources, cooldowns, and intervention limits, and whether it's a human role at all (the working hypothesis is that it's boring when fairly powered and unfair when satisfyingly powered, so it may be AI-only; Phase 5's playtests decide).
 - Relic relocation and anti-camping mechanics.
 - Vision and fog-of-war implementation.
 - Bot sophistication and matchmaking behavior.
