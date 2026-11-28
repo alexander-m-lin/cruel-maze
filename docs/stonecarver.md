@@ -1,0 +1,101 @@
+# Stonecarver: spec and decisions
+
+The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bot runs). The user's spec is first, as given. The decisions taken with the user follow it; **where they differ, the decisions win.**
+
+## Decisions (2026-11-27)
+
+**Process:** the models come first, built together: concepts in `ServerStorage.ModelConcepts` (viewed with the sandbox's "Concepts"), refined, then rigged. Abilities after.
+
+**Models**
+- Stonecarver: about the Minotaur's height (he looms). Hammer in the right hand, chisel in the left. **Red eyes.** He has elbows (upper arm and forearm pieces; the tools are part of the hand), for Shatter's chisel-and-hammer work.
+- Weeping Effigy: single-piece arms (stiff suits it). It reads as "his work" (pale limestone, rough, small), so seeing one tells survivors which monster they face; it must not be mistaken for Stonecarver at a distance. Its face is featureless, except in Petrify's warning: **a single red eye opens from a crack in its face**.
+
+**Controls and targeting**
+- Shatter is his catch on **left click** (the spec's "RMB" is the catch slot: monsters catch on LMB here).
+- Carve places just in front of him (pulled back out of walls and sanctuaries), not aimed: a tap on mobile.
+- Petrify: hold E to aim like Crush; the effigy nearest the aimed point is highlighted, release casts. His effigies are always marked for him through the fog, on screen and on the minimap. On touch the look stick aims. E with no aim takes the effigy nearest the way he faces.
+
+**Shatter**
+- Targets at 8 studs, catch checked at about 16 (allowing the runner's travel in the windup), lunge as Tear Asunder.
+- The capture counts at the knockdown; the pieces start at the chisel strike (about 1.1 s in); he moves again at 1.5 s. Reuse `Victims.shatter`.
+
+**Effigies**
+- Speed 20 (survivors 24 forward, 19.2 sideways, 10.8 backwards): watching while backing off loses ground on purpose.
+- Chase using only what the effigy itself sees, plus Revealed survivors; not the rest of the monster side's sight.
+- Vision when unwatched: a monster's cone (110°, 80 studs) the way it walks, plus the 12-stud ring.
+- "Being watched" is shown to the whole monster side and the Maze Master (shared vision), not only Stonecarver.
+- Survivors pass through them (no body-blocking: the maze never truly traps). Per-survivor contact cooldown 4 s.
+- Survivor abilities treat them as they treat monsters: Flash Grenade, Flourish and The Big One stun them, the Whip pulls them, The Big One knocks them back, Scanner shows them, Encrypted survivors are hidden from them and can't be slowed by their touch. **EMP doesn't affect them.** Crushing walls don't, and they can't be destroyed. An Encrypted survivor's gaze still freezes them.
+- Doors and Breached walls: same pathing as AI monsters, so the Maze Master can steer them.
+
+**Petrify**
+- In the 0.8 s warning he stays visible where he cast it, crumbling; a stun then cancels it (like the Charge's windup). The cracking effigy (and its red eye) shows through the fog to survivors within about 45 studs, like Crush's ring; the sound carries further.
+- Start with the spec's numbers; Petrify into Shatter is near-certain for anyone caught facing him, which is the point, given the 60 s cooldown.
+
+**Bots**
+- Survivor bots: one that sees an effigy within about 30 studs and isn't being chased faces it while backing off or finishing a collect; it turns away from a cracking effigy it can see.
+- AI Stonecarver: as the spec's section 7.
+
+## The spec (as given)
+
+### 1. Character Appearance
+
+**Character:** Stonecarver · **Role:** Monster · **Theme:** Living stone sculptor
+
+Main model: large humanoid statue with a cracked, weathered stone body. Wields a hammer in one hand and a chisel in the other; both stay visible in normal play. Heavy, deliberate movement animations.
+
+Weeping Effigy: smaller, unfinished humanoid stone sculpture, about 70% of survivor height. Hunched, narrow body, disproportionately long arms. Roughly sculpted, featureless face. Pale limestone, contrasting with Stonecarver's darker body. No tools. Rigid, unnatural walking animation. Completely motionless when watched.
+
+### 2. Abilities
+
+RMB Shatter · Q Carve · E Petrify (Ultimate). Existing monster movement, vision, chase acceleration and capture systems. No passive.
+
+### 3. Shatter
+
+Short-range capture with a unique execution. Auto-targets a nearby survivor in front, needs line of sight, standard capture validation.
+
+Execution: (1) he lunges and knocks the survivor onto their back; (2) the survivor lies there reaching one hand upward; (3) he sets his chisel against their head; (4) raises his hammer and strikes the chisel; (5) at the impact, the survivor's whole avatar shatters into disconnected body parts; (6) the parts scatter with a brief impulse and disappear after a short delay. Like Roblox parts breaking apart, no blood or gore.
+
+| Target range | Windup | Cooldown | Execution | Debris lifetime |
+|---|---|---|---|---|
+| 8 studs | 0.3 s | 5 s | ~1.5 s | ~2 s |
+
+Register the capture once the knockdown succeeds. Synchronise both animations. At the impact marker, replace the victim with a breakable copy (keeping their appearance, compatible clothing and accessories), detach its parts with outward impulses, hide the original without breaking capture/respawn. Shared capture counter and respawn. Clean up debris. No duplicate capture.
+
+### 4. Carve
+
+Creates a Weeping Effigy that roams the maze. At a valid nearby spot; at most 3 active, a fourth removes the oldest; not in sanctuaries or geometry; they last until replaced or the round ends.
+
+| Cooldown | Max active | Speed | Contact slow | Contact duration |
+|---|---|---|---|---|
+| 20 s | 3 | 20 studs/s | 20% | 2 s |
+
+Roam corridors; approach a survivor it sees, otherwise wander. No hidden positions for navigation. Around walls and closed doors; never into sanctuaries.
+
+Gaze: frozen whenever any survivor looks directly at it: inside that survivor's directional cone, within normal vision range, unobstructed. The omnidirectional ring doesn't count. While watched: stops at once, gives no monster vision, Stonecarver sees it's watched, the watcher isn't revealed. Unwatched: moves, and gives monster vision by normal line-of-sight rules.
+
+Contact: 20% slow and Revealed for 2 s. No capture or stun. Per-survivor contact cooldown. Works while frozen.
+
+### 5. Petrify
+
+Teleports to a chosen effigy and stuns survivors looking toward him as he emerges. Needs an active effigy; watched or unwatched; no line-of-sight or distance limit; destination locks on use.
+
+Execution: lock an effigy; it cracks visibly and audibly; after the warning he teleports there; survivors facing him in line of sight are stunned; the effigy is consumed; brief arrival recovery.
+
+| Cooldown | Warning | Stun range | Stun | Arrival recovery |
+|---|---|---|---|---|
+| 60 s | 0.8 s | 35 studs | 3 s | 0.4 s |
+
+Stun only within range, with him inside their directional cone at the moment he emerges, in a clear line. Looking away avoids it; the ring doesn't trigger it; several can be stunned; walls block it; survivors can turn during the warning; the destination must be walkable.
+
+### 6. Integration
+
+In monster selection with the no-duplicate rule. Effigies in shared monster vision and fog. Reuse capture, stun, respawn. PC and mobile targeting. Server-authoritative gaze, capture and teleport. Effigies path round doors and destroyed walls. Everything cleared at round end. Numbers configurable.
+
+### 7. Basic AI
+
+Shatter a survivor in range. Place effigies near junctions, corridors or recently seen survivors. Effigies use only legitimately acquired sight. Petrify to approach or intercept. No hidden information.
+
+### 8. Constraints
+
+Effigies move and give vision only unwatched; being watched doesn't reveal the watcher; Petrify stuns those looking at him, works from watched effigies; contact slows and reveals but doesn't capture; Shatter is synchronised with a timed breakup that doesn't interfere with captures or respawns; no other abilities or mechanics.

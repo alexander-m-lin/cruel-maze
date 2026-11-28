@@ -80,7 +80,7 @@ Answered "is collecting relics while being hunted fun?" Yes: a 2-player session 
 - Recognizable cues so survivors can tell which monster they're facing
 
 **Done when** (narrowed 2026-11-27; the original was "every pick has a role and no matchup is effectively unwinnable", which bots alone can't confirm):
-- the roster is built (3 survivors, 2 monsters) and every hero has a working bot;
+- the roster is built (3 survivors, 3 monsters: Stonecarver added 2026-11-27, see [stonecarver.md](stonecarver.md)) and every hero has a working bot;
 - every survivor trio against each monster pairing has been run in bot-v-bot matches with no obviously lopsided result;
 - each monster has been played by a person against each survivor kit at least once.
 
@@ -88,7 +88,7 @@ Balancing matchups with people continues in Phase 5 and after, as an ongoing tra
 
 **Polish budget:** none. Feel issues found in the remaining runs go on a list for Phase 5.
 
-**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left: the bot-v-bot runs and the human session per monster.
+**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters; a third monster, Stonecarver, is being built (models first; spec and decisions in [stonecarver.md](stonecarver.md)), and the bot-v-bot runs wait for him. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left: the bot-v-bot runs and the human session per monster.
 
 **System decisions:**
 - **Controls:** survivors collect relics with left click and use abilities on right click, Q and E. A monster's catch is on left click and its abilities on Q and E.
