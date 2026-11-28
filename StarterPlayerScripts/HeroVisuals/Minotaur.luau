@@ -997,12 +997,41 @@ FxKit.tint(aimFill, RED, 1, 0.7)
 FxKit.tint(aimSpot, RED, 2, 0.05)
 local RETICLE_EDGE = 0.86      -- (the target's arcs sit at this fraction of its half-width)
 local RETICLE_TURN = 0.6       -- radians a second it turns
-local CROSS_SIZE = 3.5         -- studs: the small + at the target's centre (each arm end to end)...
-local CROSS_WIDTH = 0.2        -- ...and how thin
--- (lined up with the screen, so it reads as a +)
-local crossA = part("CrushAimCross", nil, RED, 0.05)
-local crossB = part("CrushAimCross", nil, RED, 0.05)
-crossA.Parent, crossB.Parent = nil, nil
+-- At the target's centre a small X, lined up with the screen: four of the reticle's own ticks (the
+-- triangles pointing in at its gaps), cut out of its picture and turned to the diagonals, points in
+local CROSS_SIZE = 3.5         -- studs across the square the X fills
+local CROSS_CANVAS = 200       -- (that square in the SurfaceGui's units)
+local CROSS_ARM = 84           -- each tick's length...
+local CROSS_GAP = 12           -- ...and how far its point stops short of the middle
+local TICK_RECT = { Vector2.new(204, 117), Vector2.new(48, 22) }   -- the +x tick in reticle.png (256 px): point on the left
+local aimCross = FxKit.flat("CrushAimCross", "reticle", nil)
+aimCross:FindFirstChildOfClass("Decal"):Destroy()
+do
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.one * CROSS_CANVAS
+	gui.LightInfluence = 0
+	gui.Brightness = 2         -- (as the reticle's tint: glow 2)
+	gui.Parent = aimCross
+	local scale = CROSS_ARM / TICK_RECT[2].X
+	local h = TICK_RECT[2].Y * scale
+	for q = 0, 3 do
+		local angle = math.rad(45 + 90 * q)
+		local out = CROSS_GAP + CROSS_ARM / 2
+		local i = Instance.new("ImageLabel")
+		i.BackgroundTransparency = 1
+		i.Image = FxKit.IMAGES.reticle
+		i.ImageRectOffset, i.ImageRectSize = TICK_RECT[1], TICK_RECT[2]
+		i.ImageColor3 = RED
+		i.ImageTransparency = 0.05
+		i.AnchorPoint = Vector2.new(0.5, 0.5)
+		i.Size = UDim2.fromOffset(CROSS_ARM, h)
+		i.Position = UDim2.fromOffset(CROSS_CANVAS / 2 + math.cos(angle) * out, CROSS_CANVAS / 2 + math.sin(angle) * out)
+		i.Rotation = math.deg(angle)   -- (its wide end outward, its point in)
+		i.Parent = gui
+	end
+end
 local aimLanding = nil         -- { from, want, offset }: the last landing worked out for the preview
 
 local UserInputService = game:GetService("UserInputService")
@@ -1048,20 +1077,15 @@ Minotaur.aim = {
 			FxKit.place(aimFill, spot + Vector3.new(0, 0.02, 0), def.radius)
 			FxKit.place(aimSpot, spot + Vector3.new(0, 0.04, 0), nil,
 				Vector2.one * (2 * def.radius / RETICLE_EDGE), os.clock() * RETICLE_TURN)
-			local up = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
-			up = up.Magnitude > 0.05 and up.Unit or Vector3.new(0, 0, -1)
-			local across = Vector3.new(-up.Z, 0, up.X)
-			local mid = spot + Vector3.new(0, 0.06, 0)
-			bar(crossA, mid - up * CROSS_SIZE / 2, mid + up * CROSS_SIZE / 2, CROSS_WIDTH)
-			bar(crossB, mid - across * CROSS_SIZE / 2, mid + across * CROSS_SIZE / 2, CROSS_WIDTH)
-			aimRange.Parent, aimFill.Parent, aimSpot.Parent = folder, folder, folder
-			crossA.Parent, crossB.Parent = folder, folder
+			local up = workspace.CurrentCamera.CFrame.LookVector
+			FxKit.place(aimCross, spot + Vector3.new(0, 0.06, 0), nil, Vector2.one * CROSS_SIZE,
+				math.atan2(-up.X, -up.Z))   -- (its top along the screen's up)
+			aimRange.Parent, aimFill.Parent, aimSpot.Parent, aimCross.Parent = folder, folder, folder, folder
 			player:SetAttribute("CameraPanRange", def.range + PAN_MARGIN)   -- (the camera comes loose: edge panning)
 		end,
 		hide = function()
 			player:SetAttribute("CameraPanRange", nil)
-			aimRange.Parent, aimFill.Parent, aimSpot.Parent = nil, nil, nil
-			crossA.Parent, crossB.Parent = nil, nil
+			aimRange.Parent, aimFill.Parent, aimSpot.Parent, aimCross.Parent = nil, nil, nil, nil
 		end,
 	},
 }
