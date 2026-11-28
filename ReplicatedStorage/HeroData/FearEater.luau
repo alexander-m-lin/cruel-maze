@@ -65,7 +65,7 @@ return {
 		-- of the cell he's in.
 		Ultimate = {
 			id = "LivingNightmare", name = "Living Nightmare", cooldown = 60,
-			duration = 7,           -- seconds he passes through inner walls and doors
+			duration = 6,           -- seconds he passes through inner walls and doors
 			speedBoost = 0.6,       -- +60% speed while moving toward a feared survivor
 			pursuitRange = 200,     -- studs: AI can track feared survivors this far during Nightmare
 		},

@@ -14,9 +14,10 @@
 --              (his arms close in to fit them: gripSpread). They struggle as he pulls his fists
 --              apart, and they're torn in two (Victims.tear), arms flung apart.
 --   DEVASTATING CHARGE - ("ChargeAt" ...) for the windup he lowers his horns and paws the floor,
---              and a red LANE shows his path to the wall, a pair of horns repeated along it pointing
---              the way he'll go (anyone who can see him sees it; his side
---              always); then he gallops along it, kicking up dust; at the wall ("ChargeEnd") a
+--              and a red LANE shows his path to the wall ("ChargePath": every leg, bent where he'll
+--              glance off a wall), a pair of horns repeated along it pointing the way he'll go
+--              (anyone who can see him sees it; his side always); then he gallops along it, kicking
+--              up dust, with a crash and a puff of dust at each ricochet; at the wall ("ChargeEnd") a
 --              burst of dust and he reels, shaking his head. Survivors he TRAMPLES ("Trampled", from
 --              the server) are flung aside and drop.
 --   CRUSH    - ("LeapAt" ...) he crouches, leaps in a high arc with his arms going up overhead, and
@@ -52,6 +53,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
+local ChargePath = require(ReplicatedStorage:WaitForChild("ChargePath"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
 local Victims = require(script.Parent.Parent:WaitForChild("Victims"))
 local FxKit = require(script.Parent.Parent:WaitForChild("FxKit"))
@@ -597,35 +599,72 @@ local function chargeEffects(model, mt)
 	local running = chargeAt and go and go >= chargeAt and not ended
 	local winding = chargeAt and not ended and not running and now - chargeAt < (model:GetAttribute("ChargeWindup") or 1) + 0.5
 
-	-- THE LANE (the windup): from him along his path to where it ends, a charge's width across
+	-- THE LANE (the windup): from him along his path to where it ends, a charge's width across, bent
+	-- at each ricochet (the edges mitred there)
 	local dir, to = model:GetAttribute("ChargeDir"), model:GetAttribute("ChargeTo")
 	if winding and typeof(dir) == "Vector3" and typeof(to) == "Vector3" then
 		if not mt.lane then
-			mt.lane = {
-				fill = part("ChargeLane", nil, RED, 0.75),
-				left = part("ChargeEdge", nil, RED, 0.2),
-				right = part("ChargeEdge", nil, RED, 0.2),
-				front = part("ChargeEdge", nil, RED, 0.2),
-			}
+			mt.lane = { fills = {}, lefts = {}, rights = {}, front = part("ChargeEdge", nil, RED, 0.2) }
 		end
 		local y = floorY() + 0.12
-		local from = model:GetPivot().Position
 		local lift = aboveFog(y)
-		local a = Vector3.new(from.X, y, from.Z) + lift
-		local b = Vector3.new(to.X, y, to.Z) + dir * CHARGE.bodyRadius + lift
-		if (b - a):Dot(dir) < 1 then b = a + dir end
-		local side = Vector3.new(-dir.Z, 0, dir.X) * CHARGE.halfWidth
+		local from = model:GetPivot().Position
+		local points = ChargePath.decode(model:GetAttribute("ChargePath"), y)
+		if #points < 2 then points = { Vector3.zero, Vector3.new(to.X, y, to.Z) } end
+		points[1] = Vector3.new(from.X, y, from.Z)
+		for i, p in points do points[i] = p + lift end
+		-- each leg's way; the last runs on to the wall (his body's front)
+		local dirs = {}
+		for i = 1, #points - 1 do
+			local d = (points[i + 1] - points[i]) * Vector3.new(1, 0, 1)
+			dirs[i] = d.Magnitude > 0.01 and d.Unit or (dirs[i - 1] or dir)
+		end
+		local n = #points
+		points[n] += dirs[n - 1] * CHARGE.bodyRadius
+		if (points[n] - points[n - 1]):Dot(dirs[n - 1]) < 1 then points[n] = points[n - 1] + dirs[n - 1] end
+		local function side(d) return Vector3.new(-d.Z, 0, d.X) end
+		-- the edges' corners: straight out at the ends, mitred at each ricochet
+		local lefts, rights = {}, {}
+		for i = 1, n do
+			local dIn, dOut = dirs[i - 1] or dirs[i], dirs[i] or dirs[i - 1]
+			local m = side(dIn) + side(dOut)
+			m = m.Magnitude > 0.01 and m.Unit or side(dIn)
+			local offset = m * (CHARGE.halfWidth / math.max(0.3, m:Dot(side(dIn))))
+			lefts[i], rights[i] = points[i] + offset, points[i] - offset
+		end
 		local k = math.clamp((now - chargeAt) / (model:GetAttribute("ChargeWindup") or 1), 0, 1)
 		local pulse = 0.5 + 0.5 * math.sin(now * (8 + 16 * k))
-		bar(mt.lane.fill, a, b, CHARGE.halfWidth * 2)
-		mt.lane.fill.Transparency = 0.82 - 0.12 * pulse * k
-		bar(mt.lane.left, a + side, b + side, 0.35)
-		bar(mt.lane.right, a - side, b - side, 0.35)
-		bar(mt.lane.front, b - side, b + side, 0.35)
-		for _, name in { "left", "right", "front" } do mt.lane[name].Transparency = 0.45 - 0.35 * k end
+		local function pooled(list, i, name, transparency)
+			list[i] = list[i] or part(name, nil, RED, transparency)
+			return list[i]
+		end
+		for i = 1, n - 1 do
+			-- (the fill runs a little past each ricochet so the bend has no gap on its outside)
+			local function overlap(j)
+				local a, b = dirs[j - 1], dirs[j]
+				if not (a and b) then return 0 end
+				local c = math.clamp(a:Dot(b), -0.9, 1)
+				return CHARGE.halfWidth * math.sqrt((1 - c) / (1 + c))
+			end
+			local fill = pooled(mt.lane.fills, i, "ChargeLane", 0.75)
+			bar(fill, points[i] - dirs[i] * overlap(i), points[i + 1] + dirs[i] * overlap(i + 1), CHARGE.halfWidth * 2)
+			fill.Transparency = 0.82 - 0.12 * pulse * k
+			bar(pooled(mt.lane.lefts, i, "ChargeEdge", 0.2), lefts[i], lefts[i + 1], 0.35)
+			bar(pooled(mt.lane.rights, i, "ChargeEdge", 0.2), rights[i], rights[i + 1], 0.35)
+		end
+		for _, list in { mt.lane.fills, mt.lane.lefts, mt.lane.rights } do
+			for i = #list, n, -1 do
+				list[i]:Destroy()
+				list[i] = nil
+			end
+		end
+		bar(mt.lane.front, rights[n], lefts[n], 0.35)
+		local edgeT = 0.45 - 0.35 * k
+		mt.lane.front.Transparency = edgeT
+		for i = 1, n - 1 do mt.lane.lefts[i].Transparency, mt.lane.rights[i].Transparency = edgeT, edgeT end
 		-- the horns, repeated along it (fading in at his end and out at the far end)
 		mt.laneHorns = mt.laneHorns or {}
-		local length = (b - a):Dot(dir)
+		local length = ChargePath.length(points)
 		local front = HORN_SIZE.Y / 2
 		local used = 0
 		local first = HORN_START + (now * HORN_SCROLL) % HORN_EVERY
@@ -643,9 +682,10 @@ local function chargeEffects(model, mt)
 				mark = { part = piece, decal = decal }
 				mt.laneHorns[used] = mark
 			end
-			local center = a + dir * at + Vector3.new(0, 0.03, 0)
+			local spot, way = ChargePath.at(points, at)
+			local center = spot + Vector3.new(0, 0.03, 0)
 			-- (on a part's top face, the picture's top is toward the part's back: so it looks backwards)
-			mark.part.CFrame = CFrame.lookAt(center, center - dir)
+			mark.part.CFrame = CFrame.lookAt(center, center - way)
 			mark.part.Parent = folder
 			local fade = math.min(1, (at - HORN_START) / 4, (length - 1 - at - front) / 4)
 			mark.decal.Transparency = 1 - (0.75 + 0.25 * k) * math.clamp(fade, 0, 1)
@@ -653,7 +693,10 @@ local function chargeEffects(model, mt)
 		end
 		for i = used + 1, #mt.laneHorns do mt.laneHorns[i].part.Parent = nil end
 	elseif mt.lane then
-		for _, p in mt.lane do p:Destroy() end
+		for _, list in { mt.lane.fills, mt.lane.lefts, mt.lane.rights } do
+			for _, p in list do p:Destroy() end
+		end
+		mt.lane.front:Destroy()
 		mt.lane = nil
 		for _, mark in mt.laneHorns or {} do mark.part:Destroy() end
 		mt.laneHorns = nil
@@ -703,10 +746,38 @@ local function chargeEffects(model, mt)
 	end
 	if mt.dust then mt.dust.Enabled = running == true and model:GetAttribute("FogState") ~= "hidden" end
 
+	-- RICOCHETS: as he reaches each one (timed from when he set off), a crash and a puff of dust
+	-- against the wall he glances off
+	if running then
+		if mt.ricochetFor ~= chargeAt then
+			mt.ricochetFor, mt.ricochetGo, mt.ricochetsDone = chargeAt, go, 1
+		end
+		local points = ChargePath.decode(model:GetAttribute("ChargePath"), floorY() + 2)
+		local walked = (now - mt.ricochetGo) * CHARGE.speed
+		local along = 0
+		for i = 2, #points - 1 do
+			along += ((points[i] - points[i - 1]) * Vector3.new(1, 0, 1)).Magnitude
+			if i > mt.ricochetsDone and walked >= along then
+				mt.ricochetsDone = i
+				local turn = ((points[i] - points[i - 1]).Unit - (points[i + 1] - points[i]).Unit) * Vector3.new(1, 0, 1)
+				if turn.Magnitude > 0.01 then
+					local wall = points[i] + turn.Unit * (CHARGE.bodyRadius + 0.5)
+					playAt("ChargeCrash", wall)
+					if model:GetAttribute("FogState") ~= "hidden" then dustBurst(wall, 20, 12) end
+				end
+			end
+		end
+	end
+
 	-- THE IMPACT: a burst of dust against the wall
 	if ended and chargeEnd ~= mt.impactSeen then
 		mt.impactSeen = chargeEnd
 		local stopAt = model:GetAttribute("ChargeStopAt")
+		local points = ChargePath.decode(model:GetAttribute("ChargePath"), 0)
+		if #points >= 2 then
+			local last = (points[#points] - points[#points - 1]) * Vector3.new(1, 0, 1)
+			if last.Magnitude > 0.01 then dir = last.Unit end
+		end
 		if now - chargeEnd < 0.6 and (model:GetAttribute("ChargeRecovery") or 0) > 0 and typeof(stopAt) == "Vector3"
 			and typeof(dir) == "Vector3" then
 			local wall = Vector3.new(stopAt.X, floorY() + 2, stopAt.Z) + dir * (CHARGE.bodyRadius + 0.5)

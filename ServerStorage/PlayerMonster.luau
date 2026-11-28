@@ -45,6 +45,7 @@ local SpeedCheck = require(ServerStorage.SpeedCheck)
 local Heroes = require(ReplicatedStorage.Heroes)
 local Abilities = require(ServerStorage.Abilities)
 local Encrypt = require(ServerStorage.Encrypt)
+local ChargePath = require(ReplicatedStorage.ChargePath)
 local CATCH_GRACE = 4      -- seconds a just-caught survivor is ignored
 local LATENCY_SLACK = 0.3  -- the lunge's catch window stays open this much longer (positions arrive late)
 
@@ -199,25 +200,28 @@ end
 
 -- THE MINOTAUR'S CHARGE (HeroAbilities.Minotaur plans it and decides who it catches; the player's
 -- computer carries them along it: MonsterControls). Held still facing `dir` for def.windup (the
--- body's "ChargeAt", "ChargeDir", "ChargeTo": the lane players' computers draw)...
-function PlayerMonster:ChargeWindup(dir, def, to)
+-- body's "ChargeAt", "ChargeDir", "ChargePath" (its points, with any ricochets: ChargePath),
+-- "ChargeTo" (its end): the lane players' computers draw)...
+function PlayerMonster:ChargeWindup(dir, def, path)
 	local now = workspace:GetServerTimeNow()
 	self.facing = dir
 	self.player:SetAttribute("CastingUntil", now + def.windup + 30)   -- held (Movement.held) until it ends
 	local model = self.model
 	model:SetAttribute("ChargeDir", dir)
-	model:SetAttribute("ChargeTo", to)
+	model:SetAttribute("ChargePath", ChargePath.encode(path))
+	model:SetAttribute("ChargeTo", path[#path])
 	model:SetAttribute("ChargeWindup", def.windup)
 	model:SetAttribute("ChargeAt", now)
 	self:publish()
 end
 
--- ...then carried from `from` to `to` in `time` seconds ("ChargeGo")...
-function PlayerMonster:ChargeGo(from, to, time)
+-- ...then carried along `path` in `time` seconds ("ChargeGo"; again if the path changes)...
+function PlayerMonster:ChargeGo(path, time)
 	SpeedCheck.exempt(self.player, time + 0.5)
 	local model = self.model
-	model:SetAttribute("ChargeFrom", from)
-	model:SetAttribute("ChargeTo", to)
+	model:SetAttribute("ChargeFrom", path[1])
+	model:SetAttribute("ChargePath", ChargePath.encode(path))
+	model:SetAttribute("ChargeTo", path[#path])
 	model:SetAttribute("ChargeTime", time)
 	model:SetAttribute("ChargeGo", workspace:GetServerTimeNow())
 end
@@ -238,7 +242,7 @@ end
 -- Caught by the Charge: no stopping for it (`kill`: the hero's trample timing). -> true if caught
 function PlayerMonster:Trample(survivor, kill)
 	local now = os.clock()
-	if (self.graceUntil[survivor] or 0) > now or Abilities.refusesCatch(survivor) then return false end
+	if (self.graceUntil[survivor] or 0) > now or Abilities.refusesCatch(survivor, true) then return false end   -- (Flourish doesn't stop it)
 	self.graceUntil[survivor] = now + CATCH_GRACE
 	self.onCatch(survivor, self, kill)
 	return true

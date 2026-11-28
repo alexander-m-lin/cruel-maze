@@ -29,7 +29,7 @@ return {
 			-- stunned too. (Its id stays "Detonation".)
 			id = "Detonation", name = "The Big One", cooldown = 60,
 			targeted = true, surfaceTarget = true, range = 13, defaultDistance = 5,
-			placement = 1.5, armingDelay = 1, warning = 0.5, stunRadius = 25, stun = 2,
+			placement = 0.75, armingDelay = 1, warning = 0.5, stunRadius = 25, stun = 2,
 			knockback = 16, knockbackMin = 7, knockSpeed = 70,
 			maxActive = 1,
 		},

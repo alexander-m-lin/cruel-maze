@@ -19,8 +19,10 @@
 -- The server decides whether it catches.
 --
 -- THE MINOTAUR'S CHARGE: "ChargeAt" on your body: you're turned the way it goes ("ChargeDir") and
--- held there; "ChargeGo": you're carried toward "ChargeTo" at the charge's speed (steered at it
--- every frame, so you end where the server planned, even if your computer was a little off);
+-- held there; "ChargeGo": you're carried along "ChargePath" (ReplicatedStorage.ChargePath: each
+-- ricochet, then where it ends) at the charge's speed, steered at the next point every frame and
+-- turned the new way as you reach each ricochet (so you end where the server planned, even if your
+-- computer was a little off);
 -- "ChargeEnd": carried on to where the server's charge stopped ("ChargeStopAt") if you're not
 -- there yet (you set off a moment after it did), for at most 0.35 s, then stopped dead. The server decides who it tramples.
 --
@@ -37,6 +39,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local Heroes = require(ReplicatedStorage:WaitForChild("Heroes"))
 local Characters = require(ReplicatedStorage:WaitForChild("Characters"))
+local ChargePath = require(ReplicatedStorage:WaitForChild("ChargePath"))
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
@@ -165,7 +168,8 @@ local function dash(model)
 end
 
 -- THE CHARGE
-local charge = nil   -- { model, dir, push, attachment, to, speed } while one is under way
+local charge = nil   -- { model, dir, push, attachment, path, index, to, speed } while one is under way
+                     -- (to: path[index], the point you're steering at; dir: the leg you're on)
 
 local function rootAndHumanoid()
 	local character = player.Character
@@ -196,15 +200,26 @@ local function chargeWindup(model)
 			RunService:UnbindFromRenderStep("ChargeFacing")
 			return
 		end
+		-- a ricochet reached (or passed): on to the next leg
+		while token.push and token.path and token.index < #token.path do
+			local left = (token.to - root.Position) * Vector3.new(1, 0, 1)
+			if left.Magnitude >= 0.75 and left:Dot(token.dir) > 0 then break end
+			token.index += 1
+			local nextPoint = token.path[token.index]
+			local leg = (nextPoint - token.to) * Vector3.new(1, 0, 1)
+			if leg.Magnitude > 0.01 then token.dir = leg.Unit end
+			token.to = nextPoint
+		end
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + token.dir)
-		-- carried toward where it ends, at the charge's speed
+		-- carried toward the next point, at the charge's speed
 		if token.push and token.to then
 			local left = (token.to - root.Position) * Vector3.new(1, 0, 1)
-			if token.finishBy and (left.Magnitude < 0.5 or left:Dot(token.dir) < 0 or os.clock() > token.finishBy) then
+			local last = token.index >= #token.path
+			if token.finishBy and (os.clock() > token.finishBy or last and (left.Magnitude < 0.5 or left:Dot(token.dir) < 0)) then
 				stopCharge()                                -- (over, and he's got there)
 				return
 			end
-			if left.Magnitude < 0.5 or left:Dot(token.dir) < 0 then
+			if last and (left.Magnitude < 0.5 or left:Dot(token.dir) < 0) then
 				token.push.PlaneVelocity = Vector2.zero
 			else
 				local v = left.Unit * token.speed
@@ -215,16 +230,29 @@ local function chargeWindup(model)
 	-- (if the server never says go - a stun in the windup - ChargeEnd still comes)
 end
 
+-- steer along `path` from wherever you are on it: at the first point past you
+local function setPath(token, path, at)
+	local s = ChargePath.project(path, at)
+	local walked, index = 0, #path
+	for i = 2, #path do
+		walked += ((path[i] - path[i - 1]) * Vector3.new(1, 0, 1)).Magnitude
+		if walked > s + 0.5 then index = i break end
+	end
+	token.path, token.index, token.to = path, index, path[index]
+	local leg = (path[index] - path[index - 1]) * Vector3.new(1, 0, 1)
+	if leg.Magnitude > 0.01 then token.dir = leg.Unit end
+end
+
 local function chargeGo(model)
 	local root = rootAndHumanoid()
 	if not root then return end
 	if not charge or charge.model ~= model then chargeWindup(model) end
 	local token = charge
 	if not token then return end
-	local from, to, time = model:GetAttribute("ChargeFrom"), model:GetAttribute("ChargeTo"), model:GetAttribute("ChargeTime")
-	if typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" or not time then return end
-	token.to = Vector3.new(to.X, root.Position.Y, to.Z)
-	token.speed = (to - from).Magnitude / math.max(time, 0.01)
+	local path, time = ChargePath.decode(model:GetAttribute("ChargePath"), root.Position.Y), model:GetAttribute("ChargeTime")
+	if #path < 2 or not time then return end
+	token.speed = ChargePath.length(path) / math.max(time, 0.01)
+	setPath(token, path, root.Position)
 	if not token.push then
 		local attachment = Instance.new("Attachment")
 		attachment.Parent = root
@@ -286,8 +314,9 @@ local function watchBody(model)
 		if not (charge and charge.model == model) then return end
 		local stopAt = model:GetAttribute("ChargeStopAt")
 		local root = rootAndHumanoid()
-		if charge.push and typeof(stopAt) == "Vector3" and root then
-			charge.to = Vector3.new(stopAt.X, root.Position.Y, stopAt.Z)
+		if charge.push and charge.path and typeof(stopAt) == "Vector3" and root then
+			local cut = ChargePath.cut(charge.path, Vector3.new(stopAt.X, root.Position.Y, stopAt.Z))
+			if #cut >= 2 then setPath(charge, cut, root.Position) end
 			charge.finishBy = os.clock() + 0.35
 		else
 			stopCharge()

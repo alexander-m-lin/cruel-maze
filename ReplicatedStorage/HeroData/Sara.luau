@@ -28,13 +28,15 @@ return {
 			missCooldown = 3,      -- nothing in range: try again sooner
 		},
 		-- Spin the whip overhead, standing still (a ring on the floor shows its reach). While she
-		-- spins, any monster's catch on her is deflected (Protection: no stun for it, only sparks);
-		-- when the spin ends, every monster within range is stunned. Only her, and not crushing walls.
+		-- spins, a monster's ordinary catch on her (Devour, Tear Asunder, a lunge or touch) is
+		-- deflected (Protection: no stun for it, only sparks); when the spin ends, every monster
+		-- within range is stunned. Nothing else is stopped: the Charge still tramples her, and a stun
+		-- or knockback mid-spin (Crush, The Big One...) breaks the spin (no stun goes out).
 		Ultimate = {
 			id = "Flourish", name = "Flourish", cooldown = 60,
 			castTime = 1,          -- seconds she stands still, spinning and deflecting
 			range = 20,            -- studs
-			stun = 3.5,            -- seconds, from the end of the spin
+			stun = 2.5,            -- seconds, from the end of the spin
 		},
 	},
 }

@@ -1,4 +1,5 @@
--- PROTECTION from monsters' direct captures (a catch: Devour, the stand-in's lunge or touch). Shared
+-- PROTECTION from monsters' direct captures (a catch: Devour, Tear Asunder, the stand-in's lunge or
+-- touch; Flourish doesn't stop the Minotaur's Charge, Encrypt does). Shared
 -- by the server (which refuses the catch: Abilities.refusesCatch) and players' computers (which
 -- hide or mark accordingly). Environmental hazards (crushing walls) still get you.
 --

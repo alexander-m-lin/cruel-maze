@@ -58,19 +58,40 @@ function handlers.TreasureHunt(ctx, cast)
 	return true
 end
 
--- FLOURISH: she stands still for castTime ("CastingUntil": Movement.held), deflecting catches the
--- whole time ("DeflectUntil": Protection); when it ends, every monster in range of her is stunned.
--- (Crushed or out of the match before then: nothing.)
+-- FLOURISH: she stands still for castTime ("CastingUntil": Movement.held), deflecting ordinary
+-- catches the whole time ("DeflectUntil": Protection); when it ends, every monster in range of her
+-- is stunned. A stun or a pull/knockback on her mid-spin ("StunnedUntil" past the spin's start, or
+-- a "PullAt" since it) breaks it: no more deflecting, no stun, and everyone's computer is told
+-- ("FlourishBroken"). (Crushed or out of the match before then: nothing.)
+local function broken(user, startedAt)
+	if (user:GetAttribute("StunnedUntil") or 0) > startedAt then return true end
+	local pullAt = user:GetAttribute("PullAt")
+	return pullAt ~= nil and pullAt >= startedAt
+end
+
 function handlers.Flourish(ctx, cast)
 	local match, user, def = ctx.match, cast.user, cast.def
-	local endsAt = workspace:GetServerTimeNow() + def.castTime
+	local startedAt = workspace:GetServerTimeNow()
+	local endsAt = startedAt + def.castTime
 	user:SetAttribute("CastingUntil", endsAt)
 	user:SetAttribute("DeflectUntil", endsAt)
 	ctx.fx:FireAllClients("Flourish", user.UserId)
-	task.delay(def.castTime, function()
-		local now = workspace:GetServerTimeNow()
-		if (user:GetAttribute("CastingUntil") or 0) <= now + 0.05 then user:SetAttribute("CastingUntil", nil) end
-		if (user:GetAttribute("DeflectUntil") or 0) <= now + 0.05 then user:SetAttribute("DeflectUntil", nil) end
+	task.spawn(function()
+		local interrupted = false
+		while workspace:GetServerTimeNow() < endsAt do
+			task.wait()
+			if ctx.match ~= match then return end
+			if broken(user, startedAt) then
+				interrupted = true
+				break
+			end
+		end
+		if (user:GetAttribute("CastingUntil") or 0) <= endsAt + 0.05 then user:SetAttribute("CastingUntil", nil) end
+		if (user:GetAttribute("DeflectUntil") or 0) <= endsAt + 0.05 then user:SetAttribute("DeflectUntil", nil) end
+		if interrupted then
+			ctx.fx:FireAllClients("FlourishBroken", user.UserId)
+			return
+		end
 		local root = ctx.rootOf(user)
 		if ctx.match ~= match or not root or user:GetAttribute("Seized") then return end
 		for _, monster in match.monsters do

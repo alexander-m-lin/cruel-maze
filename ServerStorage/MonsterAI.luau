@@ -33,6 +33,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Config = require(game:GetService("ReplicatedStorage").Config)
 local Heroes = require(game:GetService("ReplicatedStorage").Heroes)
 local Abilities = require(ServerStorage.Abilities)
+local ChargePath = require(game:GetService("ReplicatedStorage").ChargePath)
 
 local ROAM_SPEED   = 15     -- studs per second (players walk at Config.PLAYER_SPEED)
 local SEARCH_SPEED = 18
@@ -548,22 +549,24 @@ end
 -- THE MINOTAUR'S CHARGE and CRUSH for an AI monster (HeroAbilities.Minotaur runs them, as for a
 -- player's; here the server moves the body itself). The same body attributes as a player's
 -- (PlayerMonster), so everyone's computer draws it the same way.
-function MonsterAI:ChargeWindup(dir, def, to)
+function MonsterAI:ChargeWindup(dir, def, path)
 	local now = workspace:GetServerTimeNow()
 	self.facing = dir
 	self.path = {}
 	self.castUntil = os.clock() + def.windup + 30          -- held until it ends
 	self.model:SetAttribute("ChargeDir", dir)
-	self.model:SetAttribute("ChargeTo", to)
+	self.model:SetAttribute("ChargePath", ChargePath.encode(path))
+	self.model:SetAttribute("ChargeTo", path[#path])
 	self.model:SetAttribute("ChargeWindup", def.windup)
 	self.model:SetAttribute("ChargeAt", now)
 	self:publish(os.clock())
 end
 
-function MonsterAI:ChargeGo(from, to, time)
-	self.charging = { from = from, to = to, start = self.charging and self.charging.start or os.clock(), time = time }
-	self.model:SetAttribute("ChargeFrom", from)
-	self.model:SetAttribute("ChargeTo", to)
+function MonsterAI:ChargeGo(path, time)
+	self.charging = { path = path, length = ChargePath.length(path), start = self.charging and self.charging.start or os.clock(), time = time }
+	self.model:SetAttribute("ChargeFrom", path[1])
+	self.model:SetAttribute("ChargePath", ChargePath.encode(path))
+	self.model:SetAttribute("ChargeTo", path[#path])
 	self.model:SetAttribute("ChargeTime", time)
 	self.model:SetAttribute("ChargeGo", workspace:GetServerTimeNow())
 end
@@ -582,7 +585,7 @@ end
 
 function MonsterAI:Trample(survivor, kill)
 	local now = os.clock()
-	if (self.graceUntil[survivor] or 0) > now or Abilities.refusesCatch(survivor) then return false end
+	if (self.graceUntil[survivor] or 0) > now or Abilities.refusesCatch(survivor, true) then return false end   -- (Flourish doesn't stop it)
 	self.graceUntil[survivor] = now + CATCH_GRACE
 	self.onCatch(survivor, self, kill)
 	return true
@@ -609,9 +612,9 @@ end
 function MonsterAI:stepCharge(now)
 	local c = self.charging
 	local k = math.clamp((now - c.start) / math.max(c.time, 0.01), 0, 1)
-	self.pos = c.from:Lerp(c.to, k)
-	local dir = (c.to - c.from) * Vector3.new(1, 0, 1)
-	if dir.Magnitude > 0.1 then self.facing = dir.Unit end
+	local at, dir = ChargePath.at(c.path, c.length * k)
+	self.pos = Vector3.new(at.X, self.pos.Y, at.Z)
+	self.facing = dir
 end
 
 function MonsterAI:stepLeap(now)

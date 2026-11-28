@@ -67,8 +67,10 @@ return {
 		},
 		-- He lowers his horns for `windup` seconds (a lane on the floor shows where), then charges
 		-- straight along it at `speed` until a wall or a shut door stops him: he can't steer or stop.
-		-- Every survivor the charge touches (within halfWidth of his path) is caught, and he runs on.
-		-- Hitting the wall stuns him for `recovery`. The cooldown starts when he hits it.
+		-- A wall he meets at a shallow angle (within ricochetAngle degrees of running along it) he
+		-- glances off instead, running on the reflected way (at most `ricochets` times; the lane
+		-- shows every leg). Every survivor the charge touches (within halfWidth of his path) is
+		-- caught, and he runs on. Hitting the wall stuns him for `recovery`. The cooldown starts then.
 		Secondary = {
 			id = "Charge", name = "Devastating Charge", cooldown = 10,
 			windup = 1,             -- seconds, held still, the lane showing
@@ -78,6 +80,8 @@ return {
 			bodyRadius = 4,         -- he stops this far short of the wall (his body's front)
 			maxDistance = 400,      -- studs (a safety limit: the maze is smaller)
 			recovery = 0.6,         -- seconds reeling after the impact
+			ricochetAngle = 30,     -- degrees: a wall met at this angle or shallower is glanced off
+			ricochets = 3,          -- at most this many glances in one charge
 		},
 		-- He leaps to the spot you aim at (up to `range` away, locked when used), over walls if need
 		-- be, landing `windup` seconds later. For the last `telegraph` seconds a ring shows where,
@@ -85,7 +89,7 @@ return {
 		-- clear line) are stunned for `stun` seconds. He has to land somewhere he could walk,
 		-- outside sanctuaries (an aim inside a wall or sanctuary is pulled back toward him).
 		Ultimate = {
-			id = "Crush", name = "Crush", cooldown = 20,
+			id = "Crush", name = "Crush", cooldown = 18,
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			range = 100,            -- studs
 			windup = 2,             -- seconds from use to impact...
@@ -93,7 +97,7 @@ return {
 			height = 16,            -- studs his arc rises (walls are 7)
 			telegraph = 1.2,        -- seconds before impact the landing ring shows
 			threatRange = 40,       -- survivors this close to the landing see the ring through the fog
-			radius = 14,            -- studs
+			radius = 16,            -- studs (was 14: +15%)
 			stun = 2.5,             -- seconds
 			recovery = 0.3,         -- seconds before he can move after landing
 			bodyRadius = 3,         -- he can't land closer than this to a wall

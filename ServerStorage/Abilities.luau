@@ -14,9 +14,10 @@
 --                                             --   (HeroData `passive`: handler(ctx, monster, def, now),
 --                                             --   now = os.clock(); monsters only so far)
 --   (a player with the "AutoReady" attribute - the Sandbox's toggle - has every cooldown cut to 1 s)
---   Abilities.refusesCatch(survivor)          -- a monster is about to catch them: protected?
---                                             --   (Protection: Flourish deflects it, with sparks;
---                                             --   Encrypt can't be caught). Every catch asks.
+--   Abilities.refusesCatch(survivor, special) -- a monster is about to catch them: protected?
+--                                             --   (Protection: Flourish deflects an ordinary catch,
+--                                             --   with sparks, but not a `special` one - the Charge's
+--                                             --   trample; Encrypt can't be caught). Every catch asks.
 --
 -- A player's computer sends "UseAbility" (slot, aim, point): slot is "Primary" / "Secondary" /
 -- "Ultimate", aim the flat direction they face, point (for a `targeted` ability: the Minotaur's
@@ -165,9 +166,9 @@ end
 -- touching her tries again every frame).
 local DEFLECT_FX_EVERY = 0.4
 local deflectShownAt = {}
-function Abilities.refusesCatch(survivor)
+function Abilities.refusesCatch(survivor, special)
 	if Protection.encrypted(survivor) then return true end
-	if not Protection.deflecting(survivor) then return false end
+	if special or not Protection.deflecting(survivor) then return false end
 	if os.clock() - (deflectShownAt[survivor] or -math.huge) >= DEFLECT_FX_EVERY then
 		deflectShownAt[survivor] = os.clock()
 		fxEvent:FireAllClients("Deflect", survivor.UserId)

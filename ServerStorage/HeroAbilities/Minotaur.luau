@@ -6,10 +6,14 @@
 -- DEVASTATING CHARGE: the direction is locked when he uses it. The path is planned here: a ray along
 -- it at waist height against everything that stops a monster player (walls, shut doors, the
 -- sanctuaries' barriers; not crushing walls), stopping def.bodyRadius short, and never into a
--- sanctuary. After the windup he's carried along it at def.speed (the player's computer moves
--- their character, MonsterControls; SpeedCheck lets it). Every frame the path so far is checked
--- (the server's own idea of where he is, not the client's): every survivor within def.halfWidth of
--- it, not behind him and not past its end, in a clear line from it, outside sanctuaries, is
+-- sanctuary. A wall (not a door) the ray meets within def.ricochetAngle degrees of its surface is
+-- glanced off: the leg ends where his body (def.bodyRadius) would touch it and the next leg runs
+-- the reflected way, up to def.ricochets times (ReplicatedStorage.ChargePath: the path is a list of
+-- points, "ChargePath" on his body). After the windup he's carried along it at def.speed (the
+-- player's computer moves their character, MonsterControls; SpeedCheck lets it). Every frame the
+-- path so far is checked (the server's own idea of where he is, not the client's): every survivor
+-- within def.halfWidth of any leg run so far, not behind its start and not past its end, in a
+-- clear line from it, outside sanctuaries, is
 -- TRAMPLED - caught, flung aside on everyone's computer ("Trampled"), and he runs on. A stun calls
 -- it off where he is. Then he reels for def.recovery, and the cooldown starts. (Monster players
 -- only for now: AI monsters don't charge yet.)
@@ -23,6 +27,8 @@
 --     puts his character on his side); already past its middle, he carries on.
 --   - Nobody beyond where he stops is caught: the catch has a flat front at the end of his path,
 --     so it can't reach round a door (or wall) he stopped at.
+--   - A door (shut or closing) is never glanced off: he stops at it.
+--   - The rest of the path (ricochets included) is what's planned again from where he is.
 --   - A shut door that finishes opening before he gets to it lets him through: the path grows again.
 --     (One still opening is in the way: it's solid until it's fully down.)
 --
@@ -44,6 +50,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AutoCatch = require(ServerStorage.AutoCatch)
 local Protection = require(ReplicatedStorage.Protection)
+local ChargePath = require(ReplicatedStorage.ChargePath)
 
 local handlers = {}
 
@@ -97,18 +104,60 @@ local function closingDoorAhead(ctx, from, dir, limit)
 	return nearest
 end
 
--- Where a charge from `from` along `dir` ends: the first wall, shut or closing door, less his body's
--- radius, and never inside a sanctuary. (floor-level points)
-local function chargeEnd(ctx, from, dir, def)
+-- a wall he can glance off: not a door, nor a sanctuary's barrier ("Wards")
+local function glanceable(ctx, part)
+	if part.CollisionGroup == "Wards" then return false end
+	for _, door in ctx.match.maze.doors or {} do
+		if door.part == part then return false end
+	end
+	return true
+end
+
+-- One leg of a charge from `from` along `dir`, at most `budget` studs: where it ends, and the way
+-- the next leg goes if it glances off a wall here (`canGlance`), or nil if he stops here. He stops at
+-- the first wall, shut or closing door, less his body's radius, and never inside a sanctuary.
+-- (floor-level points)
+local function chargeLeg(ctx, from, dir, def, budget, canGlance)
 	local maze = ctx.match.maze
 	chargeRays.FilterDescendantsInstances = { maze.model }
 	local origin = Vector3.new(from.X, maze.floorY + 3, from.Z)
-	local hit = workspace:Raycast(origin, dir * def.maxDistance, chargeRays)
-	local blocked = hit and hit.Distance or def.maxDistance
+	local hit = workspace:Raycast(origin, dir * budget, chargeRays)
+	local blocked = hit and hit.Distance or budget
 	local door = closingDoorAhead(ctx, from, dir, blocked)
-	if door then blocked = math.min(blocked, door) end
-	local length = (hit or door) and math.max(0, blocked - def.bodyRadius) or def.maxDistance
-	return ctx.stopOutsideSanctuaries(from, from + dir * length)
+	if door and door <= blocked then blocked, hit = door, nil end
+	if hit and canGlance and glanceable(ctx, hit.Instance) then
+		local normal = flat(hit.Normal)
+		local into = normal.Magnitude > 0.5 and -dir:Dot(normal.Unit) or 0   -- sine of the angle to the wall
+		if into > 0.01 and into <= math.sin(math.rad(def.ricochetAngle)) then
+			normal = normal.Unit
+			-- where his body would touch it: def.bodyRadius off the wall's face
+			local at = from + dir * math.max(0, blocked - def.bodyRadius / into)
+			local stopped = ctx.stopOutsideSanctuaries(from, at)
+			if flat(stopped - at).Magnitude < 0.1 then
+				return at, (dir - normal * 2 * dir:Dot(normal)).Unit
+			end
+			return stopped, nil
+		end
+	end
+	local length = (hit or door) and math.max(0, blocked - def.bodyRadius) or budget
+	return ctx.stopOutsideSanctuaries(from, from + dir * length), nil
+end
+
+-- The whole path of a charge from `from` along `dir`, with up to `glances` ricochets and `budget`
+-- studs: { from, ..., where it ends } (ChargePath)
+local function chargePath(ctx, from, dir, def, glances, budget)
+	local points = { from }
+	local at = from
+	budget = budget or def.maxDistance
+	glances = glances or def.ricochets
+	while true do
+		local to, nextDir = chargeLeg(ctx, at, dir, def, budget, glances > 0)
+		table.insert(points, to)
+		budget -= flat(to - at).Magnitude
+		if not nextDir or budget <= 1 then break end
+		at, dir, glances = to, nextDir, glances - 1
+	end
+	return points
 end
 
 -- the survivors a charge from `a` to `b` (floor points) touches now. `stop`: how far along it the
@@ -142,7 +191,7 @@ function handlers.Charge(ctx, cast)
 	local match = ctx.match
 	local token = {}
 	monster.chargeToken = token
-	monster:ChargeWindup(dir, def, chargeEnd(ctx, monster.pos, dir, def))
+	monster:ChargeWindup(dir, def, chargePath(ctx, monster.pos, dir, def))
 
 	task.delay(def.windup, function()
 		if ctx.match ~= match then return end
@@ -151,14 +200,12 @@ function handlers.Charge(ctx, cast)
 			ctx.setCooldown(who, "Secondary", def.cooldown)
 			return
 		end
-		local from = monster.pos
-		local to = chargeEnd(ctx, from, dir, def)
-		local distance = (to - from).Magnitude
-		local time = math.max(0.05, distance / def.speed)
-		monster:ChargeGo(from, to, time)
+		local path = chargePath(ctx, monster.pos, dir, def)
+		local total = ChargePath.length(path)
+		monster:ChargeGo(path, math.max(0.05, total / def.speed))
 		local started = os.clock()
 		local caught = {}
-		local at, stunned = from, false
+		local at, stunned = path[1], false
 		while true do
 			task.wait()
 			if ctx.match ~= match then return end
@@ -166,26 +213,44 @@ function handlers.Charge(ctx, cast)
 				stunned = true
 				break
 			end
-			local k = math.min(1, (os.clock() - started) / time)
-			at = from + dir * distance * k
-			-- the path again from here: shorter if a door started closing ahead, longer if one ahead
-			-- finished opening (their computer is told: it steers for the new end)
-			local ahead = chargeEnd(ctx, at, dir, def)
-			local left, planned = (ahead - at):Dot(dir), (to - at):Dot(dir)
-			if math.abs(left - planned) > 0.5 then
-				to = at + dir * math.max(0, left)
-				distance = (to - from).Magnitude
-				time = math.max(0.05, distance / def.speed)
-				k = math.min(1, (os.clock() - started) / time)
-				monster:ChargeGo(from, to, time)
-			end
-			for _, survivor in touched(ctx, from, at + dir * def.reach, def, caught, distance + def.reach) do
-				caught[survivor] = true
-				if monster:Trample(survivor, hero.trample) then
-					ctx.fx:FireAllClients("Trampled", survivor.UserId, dir)
+			local s = math.min(total, (os.clock() - started) * def.speed)
+			local legDir, leg
+			at, legDir, leg = ChargePath.at(path, s)
+			-- the rest of the path again from here: shorter if a door started closing ahead, longer if
+			-- one ahead finished opening (their computer is told: it steers for the new path)
+			local ahead = chargePath(ctx, at, legDir, def, def.ricochets - (leg - 1), def.maxDistance - s)
+			local changed = #ahead ~= #path - leg + 1
+			if not changed then
+				for i = 2, #ahead do
+					if flat(ahead[i] - path[leg + i - 1]).Magnitude > 0.5 then changed = true break end
 				end
 			end
-			if k >= 1 then break end
+			if changed then
+				-- (the leg he's on goes on from its start: `at` is on it, so drop `at` itself)
+				local rebuilt = table.move(path, 1, leg, 1, {})
+				if #ahead >= 2 then
+					table.move(ahead, 2, #ahead, #rebuilt + 1, rebuilt)
+				else
+					table.insert(rebuilt, at)
+				end
+				path, total = rebuilt, ChargePath.length(rebuilt)
+				s = math.min(s, total)
+				at, legDir, leg = ChargePath.at(path, s)
+				monster:ChargeGo(path, math.max(0.05, total / def.speed))
+			end
+			-- everyone touched by the legs run so far (the one he's on only up to just ahead of him)
+			for i = 1, leg do
+				local a = path[i]
+				local legLength = flat(path[i + 1] - a).Magnitude
+				local b = i < leg and path[i + 1] or at + legDir * def.reach
+				for _, survivor in touched(ctx, a, b, def, caught, legLength + def.reach) do
+					caught[survivor] = true
+					if monster:Trample(survivor, hero.trample) then
+						ctx.fx:FireAllClients("Trampled", survivor.UserId, legDir)
+					end
+				end
+			end
+			if s >= total then break end
 		end
 		if monster.chargeToken == token then monster.chargeToken = nil end
 		monster:ChargeEnd(at, stunned and 0 or def.recovery)

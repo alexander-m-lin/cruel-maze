@@ -379,7 +379,10 @@ end
 
 local FLOURISH_SPIN = 0.5      -- radians a second the coiled edge turns (the way the whip swings)
 
+local flourishBroken = setmetatable({}, { __mode = "k" })    -- [character] = true: a stun or knockback broke her spin ("FlourishBroken")
+
 local function flourish(character)
+	flourishBroken[character] = nil
 	if not visible(character) then return end
 	local who = Players:GetPlayerFromCharacter(character) or character   -- (a bot keeps its attributes on its body)
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -406,7 +409,7 @@ local function flourish(character)
 			burst("sparks", w.tip.Position, Vector3.yAxis)
 			break
 		end
-		if who:GetAttribute("Seized") or character:GetAttribute("FogState") == "hidden" then break end
+		if who:GetAttribute("Seized") or character:GetAttribute("FogState") == "hidden" or flourishBroken[character] then break end
 		local k = math.min(1, elapsed / def.castTime)
 		angle += dt * (7 + 15 * k)
 		local overhead = root.Position + Vector3.new(0, 3.2, 0)
@@ -425,6 +428,7 @@ local function flourish(character)
 		FxKit.place(edge, center + Vector3.new(0, 0.03, 0), def.range, nil, -elapsed * FLOURISH_SPIN)
 		FxKit.tint(edge, GOLD, 1.5 + 0.8 * k + 0.2 * pulse, 0.3 - 0.25 * k)
 	end
+	flourishBroken[character] = nil
 	warning:Destroy()
 	edge:Destroy()
 	w.cleanup()
@@ -648,6 +652,8 @@ fxEvent.OnClientEvent:Connect(function(kind, userId, a, b, c)
 		task.spawn(whip, character, a, b)
 	elseif kind == "Flourish" and character then
 		task.spawn(flourish, character)
+	elseif kind == "FlourishBroken" and character then
+		flourishBroken[character] = true
 	elseif kind == "TreasureHunt" then
 		treasureHunt(character, a)
 	elseif kind == "DemolitionPlant" and character and visible(character) then

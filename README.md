@@ -71,9 +71,11 @@ in the right hand between casts.
 - **Q: Treasure hunt** (15 s). The nearest relic your team hasn't spotted (real or false) within
   110 studs is spotted, with a pillar of light over it.
 - **E: Flourish** (60 s). Spin the whip overhead for 1 second, standing still (a ring on the
-  floor shows its reach). While you spin, any monster's catch on you is deflected (sparks and a
-  clang; it doesn't stun them); when the spin ends, every monster within 20 studs is stunned for
-  3.5 seconds. Only you are protected, and not from crushing walls. Whip a monster in, then
+  floor shows its reach). While you spin, a monster's ordinary catch on you (Devour, Tear Asunder,
+  a lunge or touch) is deflected (sparks and a clang; it doesn't stun them); when the spin ends,
+  every monster within 20 studs is stunned for 2.5 seconds. Only you are protected, and only from
+  ordinary catches: the Minotaur's Charge still tramples you, crushing walls still get you, and a
+  stun or knockback mid-spin (Crush, The Big One) breaks it, with no stun. Whip a monster in, then
   Flourish, and it's stunned on top of you.
 
 **Hacker** (kit ID `Kai`): Survivors keep their personal avatar and wear a neon-blue visor.
@@ -118,7 +120,7 @@ sleeves; left click does nothing for him):
   is **feared** for 5 seconds: revealed to the monster side and slowed to 80%.
   A survivor under dread has a red ring at their feet that wears away clockwise from its
   bottom as the countdown runs, gone once they're safe or feared.
-- **E: Living Nightmare** (60 s). For 7 seconds he goes half see-through, trailing dark mist, and
+- **E: Living Nightmare** (60 s). For 6 seconds he goes half see-through, trailing dark mist, and
   passes through the maze's inner walls and doors (not the outer wall, and never into a
   sanctuary), moving 60% faster while heading toward a feared survivor (within 60° of straight at
   them), and Devour recharges in 1 second (casting it cuts Devour's wait to 1 s too). A catch
@@ -140,18 +142,20 @@ slow, heavy stomp; his chase boost tops out at +15% instead of +20%), so the Cha
   his fists and tears them in two.
 - **Q: Devastating Charge** (10 s from when it ends). For 1 second he lowers his horns and paws the
   floor while a red lane shows his path, straight ahead to the first wall or shut door (anyone
-  who can see him sees it; his side always). Then he charges along it at 120 studs a second and
+  who can see him sees it; his side always). A wall he meets within 30° of running along it he
+  glances off (a ricochet, with a crash and a puff of dust), running on the reflected way, up to
+  3 times; the lane bends to show every leg. Doors and sanctuary barriers are never glanced off. Then he charges along it at 120 studs a second and
   can't steer or stop. Every survivor within 7 studs of his path (most of a corridor) is caught
   and flung aside as he runs on, several in one charge if they're lined up; nobody past where he
   stops. A door counts as shut from the moment its slab starts to rise: if he hasn't reached its
   middle by then he stops a body's width short of it, otherwise he carries on through. A shut door
   that finishes opening before he gets there lets him through. A stun calls it off. At the wall he
   reels for 0.6 seconds.
-- **E: Crush** (20 s). Hold E to see his 100-stud range and where he'd land (under the mouse);
+- **E: Crush** (18 s). Hold E to see his 100-stud range and where he'd land (under the mouse);
   while you hold it the camera comes loose: push the mouse to an edge of the screen to pan over
   his range (it eases back onto him when you let go). Let go and he crouches, leaps in a high arc (over walls if need be) and lands 2.5 seconds
   later. For the last 1.7 seconds a red ring shows where, drawn above the fog and the walls, to
-  his side and to survivors within 40 studs of it. Survivors within 14 studs of the landing, in a
+  his side and to survivors within 40 studs of it. Survivors within 16 studs of the landing, in a
   clear line, are stunned for 2.5 seconds (stars circle their heads) - time for a Charge. The
   landing shakes his screen, and the screen of anyone within 40 studs of it. He has
   to land somewhere he could stand: an aim inside a wall or a sanctuary is pulled back toward him.
