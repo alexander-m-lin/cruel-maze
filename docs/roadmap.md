@@ -29,7 +29,7 @@ Actual so far:
 
 Working: 3 survivors vs 2 monsters and a Maze Master, with a bot in any empty slot. Bots of every role use their heroes' abilities. There are three survivor heroes (Raider, Hacker, Demolitionist) and two monster heroes (Fear Eater, Minotaur), picked in the lobby. Each pick is unique within a team and hidden from the other team. Also working: sanctuaries, a ward field, a scoreboard and results table, a first version of touch controls, a UI kit, and a dev sandbox for QA. The game is published privately as "Cruel Maze 0.1".
 
-Not started: matchmaking beyond the one-server lobby, saved progress and purchases, the fog rewrite for phones, testing on a real phone, and a six-human match.
+Not started: matchmaking beyond the one-server lobby, saved progress and purchases, the fog rewrite for phones, testing on a real phone, and playtests with people in more than one role (Phase 5).
 
 ## Phases
 
