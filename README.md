@@ -160,6 +160,9 @@ slow, heavy stomp; his chase boost tops out at +15% instead of +20%), so the Cha
   landing shakes his screen, and the screen of anyone within 40 studs of it. He has
   to land somewhere he could stand: an aim inside a wall or a sanctuary snaps to the nearest spot
   clear of it, and the aiming target shows that spot.
+His sounds: a heavy thump for each hoof as he walks (and faster as he charges), a snort as the
+Charge winds up, a bellow as he sets off and a crash of rock at the wall; a snort as he leaps
+and a huge slam where Crush lands. The telegraphs are heard through the fog (fading with distance).
 Stonecarver (a living stone sculptor: an ancient, weathered Greek of dark stone with red eyes,
 hammer and chisel in hand; in progress, see [docs/stonecarver.md](docs/stonecarver.md)):
 - **Left click: Shatter** (5 s). Auto-targeted like Tear Asunder: the nearest survivor he can see
@@ -177,9 +180,6 @@ hammer and chisel in hand; in progress, see [docs/stonecarver.md](docs/stonecarv
   Grenade, Flourish, The Big One stun; the Whip pulls), but not the EMP.
 - **E: Petrify** - still to come.
 The AI Stonecarver carves toward a survivor it sees, or else at junctions.
-His sounds: a heavy thump for each hoof as he walks (and faster as he charges), a snort as the
-Charge winds up, a bellow as he sets off and a crash of rock at the wall; a snort as he leaps
-and a huge slam where Crush lands. The telegraphs are heard through the fog (fading with distance).
 AI monsters use their hero's left click on whoever they're chasing once they're in range. AI
 monsters also use their Q and E (`Config.AI_MONSTERS_CASTING`, 2: a match's two are different
 heroes). The AI Minotaur charges whenever it's ready and a survivor it can see (its own eyes, a
