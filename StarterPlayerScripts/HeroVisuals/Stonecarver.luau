@@ -494,11 +494,36 @@ local function petrifyEffects(model, mt)
 	end
 end
 
+-- The victim lies at his feet, overlapping his (invisible) character: left solid, it shoves him back
+-- through the kill, and him with it. So their body collides with nothing here, and if he's yours,
+-- your character is held where it is until the kill's over.
+local function holdForKill(model, mt)
+	local k = mt.killSeen and model:GetAttribute("KillStart") == mt.killSeen and clock(mt.killSeen, "KillPreviewAt") or nil
+	local v = mt.victim
+	if v and v.character.Parent then
+		for _, part in v.character:GetDescendants() do
+			if part:IsA("BasePart") then part.CanCollide = false end
+		end
+	end
+	if model:GetAttribute("OwnerUserId") ~= player.UserId then return end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local hold = k ~= nil and k >= 0.2 and k < K.DONE     -- (from just after the lunge has landed him)
+	if hold and root and not mt.holding then
+		mt.holding = root
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.Anchored = true
+	elseif not hold and mt.holding then
+		if mt.holding.Parent then mt.holding.Anchored = false end
+		mt.holding = nil
+	end
+end
+
 function animate.victim(model, s)
 	local mt = s.mt
 	-- (posed again now that MonsterAnimate has moved the body for this frame: the feet don't slide)
 	animate.pose(model, s, 0)
 	updateVictim(model, mt)
+	holdForKill(model, mt)
 	keepBrokenHidden(mt)
 	petrifyEffects(model, mt)
 end
