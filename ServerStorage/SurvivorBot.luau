@@ -56,6 +56,12 @@ local DASH_AVOID = 8          -- seconds after slipping out it won't flee back i
 local EYE = 3
 local WARD_CHANCE = 0.5       -- how often it goes to destroy a ward it sees (when it's not after a relic)
 local DIRS = { {0, -1, "N"}, {1, 0, "E"}, {0, 1, "S"}, {-1, 0, "W"} }
+-- STONECARVER'S EFFIGIES: one within EFFIGY_WATCH studs in a clear line, with no monster within
+-- EFFIGY_SAFE studs, is kept frozen: the bot faces it as it goes (paying the facing rule's price for
+-- backing off). One cracking for Petrify within EFFIGY_DREAD studs it looks away from.
+local EFFIGY_WATCH = 30
+local EFFIGY_SAFE = 35
+local EFFIGY_DREAD = 45
 
 local SurvivorBot = {}
 SurvivorBot.__index = SurvivorBot
@@ -260,6 +266,43 @@ function SurvivorBot:seeWard(root)
 	return best
 end
 
+---------------------------------------------------------------- Stonecarver's effigies
+-- Which way to face because of an effigy (flat, unit), or nil: away from one cracking for Petrify,
+-- else toward the nearest one it can see within EFFIGY_WATCH when no monster is close
+function SurvivorBot:effigyFacing(root, monsters)
+	local here = root.Position
+	local floorY = self.maze.floorY
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { self.maze.model }
+	local function clear(at)
+		local from = Vector3.new(here.X, floorY + EYE, here.Z)
+		local offset = Vector3.new(at.X, floorY + EYE, at.Z) - from
+		local hit = workspace:Raycast(from, offset, params)
+		return hit == nil or not hit.Instance.CanCollide
+	end
+	local now = workspace:GetServerTimeNow()
+	local watch, watchD
+	for _, model in CollectionService:GetTagged("Effigy") do
+		local pivot = model:GetAttribute("Pivot")
+		if model.Name ~= "WeepingEffigy" or typeof(pivot) ~= "CFrame" then continue end
+		local to = (pivot.Position - here) * Vector3.new(1, 0, 1)
+		if to.Magnitude < 0.5 then continue end
+		local petrifyAt = model:GetAttribute("PetrifyAt")
+		if petrifyAt and now - petrifyAt < (model:GetAttribute("PetrifyWarning") or 1) and to.Magnitude <= EFFIGY_DREAD and clear(pivot.Position) then
+			return -to.Unit                               -- don't be looking at him when he bursts out
+		end
+		if to.Magnitude <= EFFIGY_WATCH and (not watchD or to.Magnitude < watchD) and clear(pivot.Position) then
+			watch, watchD = to.Unit, to.Magnitude
+		end
+	end
+	if not watch then return nil end
+	for _, monster in monsters or {} do
+		if monster.pos and ((monster.pos - here) * Vector3.new(1, 0, 1)).Magnitude <= EFFIGY_SAFE then return nil end
+	end
+	return watch
+end
+
 ---------------------------------------------------------------- thinking
 function SurvivorBot:Step(dt, monsters)
 	local character = self.Character
@@ -276,15 +319,20 @@ function SurvivorBot:Step(dt, monsters)
 
 	-- collecting a relic: face it, as a player does (Controls), so its eyes stay on it
 	local collecting = self.relic and self.relic.collector == self and not self.relic.collected
-	humanoid.AutoRotate = not collecting
+	-- (or an effigy: kept frozen by looking at it, or a cracking one looked away from)
+	local face = not collecting and self:effigyFacing(root, monsters) or nil
+	humanoid.AutoRotate = not collecting and not face
 	if collecting then
 		local flat = (self.relic.center - root.Position) * Vector3.new(1, 0, 1)
 		if flat.Magnitude >= 0.5 then root.CFrame = CFrame.lookAt(root.Position, root.Position + flat) end
+	elseif face then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
 	end
 
 	-- speed: the same rules as players (Movement). Walking, a bot faces the way it goes, so it
-	-- never pays the facing penalty; the run animation's direction is handled the same way too.
-	local speed, angle = Movement.walkSpeed(self, humanoid, root, { collecting = collecting })
+	-- never pays the facing penalty (unless it's watching an effigy: then it pays, as a player
+	-- would); the run animation's direction is handled the same way too.
+	local speed, angle = Movement.walkSpeed(self, humanoid, root, { collecting = collecting, aiming = face ~= nil })
 	humanoid.WalkSpeed = speed
 	Movement.setRunBackwards(humanoid, angle > Movement.BACKWARDS_FROM)
 

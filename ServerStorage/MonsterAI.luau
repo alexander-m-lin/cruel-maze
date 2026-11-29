@@ -570,6 +570,32 @@ brains.Stonecarver = function(self, targets)
 	if ways >= 3 then return Abilities.useMonster(self, "Secondary", self.facing) end
 end
 
+-- ...and Petrify (E) to the effigy of its own nearest a survivor it can see (its side's sight
+-- counts, as for chasing), when that effigy is closer to them than it is (an ambush or a cut-off)
+local PETRIFY_NEAR = 30             -- studs: the effigy at most this far from the survivor...
+local PETRIFY_GAIN = 25             -- ...and at least this much closer to them than the monster
+local carve = brains.Stonecarver
+brains.Stonecarver = function(self, targets)
+	local effigies = Abilities.effigies()
+	if effigies and Abilities.ready(self, "Ultimate") then
+		local seen = self:visibleSurvivors(targets)
+		local best, bestD
+		for _, s in seen do
+			local mine = (s.at - self.pos).Magnitude
+			for _, e in effigies.list do
+				if e.owner ~= self or not e.active or e.petrifying then continue end
+				local d = (e.pos - s.at).Magnitude
+				if d <= PETRIFY_NEAR and mine - d >= PETRIFY_GAIN and (not bestD or d < bestD) then best, bestD = e, d end
+			end
+		end
+		if best then
+			local toward = (best.pos - self.pos) * Vector3.new(1, 0, 1)
+			if Abilities.useMonster(self, "Ultimate", toward.Magnitude > 0.1 and toward.Unit or self.facing, best.pos) then return true end
+		end
+	end
+	return carve(self, targets)
+end
+
 -- THE MINOTAUR'S CHARGE and CRUSH for an AI monster (HeroAbilities.Minotaur runs them, as for a
 -- player's; here the server moves the body itself). The same body attributes as a player's
 -- (PlayerMonster), so everyone's computer draws it the same way.
@@ -650,6 +676,33 @@ function MonsterAI:stepLeap(now)
 		self.leap = nil
 		self.detectTimer = 0 -- choose a fresh chase target from the landing spot
 	end
+end
+
+-- STONECARVER'S PETRIFY for an AI monster (HeroAbilities.Stonecarver runs it; the same body
+-- attributes as a player's, see PlayerMonster): held for the warning, then put at the effigy
+function MonsterAI:PetrifyStart(to, def)
+	self.path = {}
+	self.castUntil = os.clock() + def.warning + 30          -- (held until it arrives or is called off)
+	local now = workspace:GetServerTimeNow()
+	self.model:SetAttribute("PetrifyTo", to)
+	self.model:SetAttribute("PetrifyWarning", def.warning)
+	self.model:SetAttribute("PetrifyAt", now)
+	self:publish(os.clock())
+end
+
+function MonsterAI:PetrifyArrive(to, facing, def)
+	self.pos = Vector3.new(to.X, self.pos.Y, to.Z)
+	self.facing = facing
+	self.path = {}
+	self.detectTimer = 0
+	self.castUntil = os.clock() + def.recovery
+	self.model:SetAttribute("PetrifyArrive", workspace:GetServerTimeNow())
+	self:publish(os.clock())
+end
+
+function MonsterAI:PetrifyCancel()
+	self.castUntil = nil
+	if self.model then self.model:SetAttribute("PetrifyCancel", workspace:GetServerTimeNow()) end
 end
 
 -- Stand still for `seconds` (casting)

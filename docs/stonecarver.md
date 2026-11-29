@@ -4,9 +4,53 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 
 ## Where it stands (2026-11-28)
 
-Playable: `HeroData/Stonecarver`, `HeroAbilities/Stonecarver`, body `ServerStorage.StonecarverRig` (concept B, kinematic joints, 1.25x). **Shatter** is an ordinary auto-targeted catch (AutoCatch) with the stand-in's walk and kill (MonsterAnimate): no execution or breakup yet. **Carve** is done: `ServerStorage/Effigies` (body `ServerStorage.EffigyRig`), posed by `EffigyAnimate`; the AI Stonecarver carves toward survivors it sees, else at junctions. **Petrify** is not built (E answers "Not yet").
+**Built and tried in the sandbox:**
+- **His abilities:**
+  - `HeroData/Stonecarver` and `HeroAbilities/Stonecarver`.
+  - Body: `ServerStorage.StonecarverRig` (concept B, kinematic joints, 1.25x), animated by `HeroVisuals/Stonecarver`.
+- **Shatter:**
+  - An auto-targeted catch, then the execution (`kill` in HeroData).
+  - He shoves them onto their back, crouches over them with the chisel at their head and raises the hammer.
+  - At the strike (1.1 s) they shatter (`Victims.shatter`), and the pieces fly away from him.
+  - Checked with a dummy: the pose in a frozen frame, then the pieces.
+- **Carve:**
+  - `ServerStorage/Effigies`, body `ServerStorage.EffigyRig` (in `MaterialService`'s `EffigyMarble`), posed by `EffigyAnimate`.
+  - Checked: chase, freeze, touch.
+  - The monster side gets a mark over each effigy (a stone diamond, with an eye while watched; a BillboardGui on top of the fog) and a minimap dot (white while watched).
+- **Petrify:**
+  - Targeted. Hold E for a ring on the effigy nearest the aim.
+  - The effigy locks and cracks for 0.8 s: a red outline, a red eye growing at its `CrackEye`, floor cracks and a loud crack. Survivors within 45 studs see it through the fog (`ThreatRange`).
+  - He shudders and crumbles where he stands. A stun calls it off; the cooldown is spent anyway.
+  - Then he's at the effigy, which bursts into its pieces, and survivors within 35 studs who have him in their cone, in a clear line, are stunned for 3 s.
+  - Checked: the teleport, the effigy consumed, a dummy facing it stunned, and the eye and the burst.
+- **AI Stonecarver:**
+  - Carves toward a survivor it sees, else at junctions (2 effigies in 25 s in the sandbox).
+  - Petrifies to its own effigy nearest a survivor it sees, when that effigy is 25+ studs closer to them than it is. It did so once in the sandbox.
+- **Survivor bots:**
+  - A bot faces an effigy within 30 studs in a clear line when no monster is within 35, paying the facing-rule slowdown.
+  - It faces away from one cracking within 45.
 
-Still to do: Shatter's execution and breakup; Petrify; his own animation (HeroVisuals.Stonecarver: heavy, deliberate; the tools' grip); the "being watched" cue for the monster side and the Maze Master; his effigies marked through the fog and on the minimap; sounds; survivor bots watching effigies (within 30 studs); the effigy's baked marble texture.
+**Notable:**
+- **The hammer and chisel were oversized** (the user's call).
+  - `ScaleTo` grew them about 2.3x more than the body: they were welded on after the avatar had been scaled.
+  - They're now cut to 40% about the grip (the chisel to 26%) in `StonecarverRig` and `ModelConcepts.StonecarverAvatarB`.
+  - The hammer is about 3 studs long on his 13.8-stud body.
+  - If the rig is rebuilt from the avatar, re-check the tools' sizes in play.
+- **Petrify's stun skips encrypted survivors and those in sanctuaries,** as Crush's does. The spec didn't say.
+- **The capture counts when he catches them,** 0.3 s before the knockdown finishes.
+
+**Not covered or not checked:**
+- **Sounds are placeholders:** the game's own sounds re-pitched (`StoneStep`, `ShatterStrike`, `ShatterBreak`, `CarveScrape`, `EffigyCrack`, `PetrifyCrumble`, `PetrifyBurst` in `Sounds`). He needs his own: a stone scrape, a chisel ring, crumbling.
+- **The effigy's texture is a generated MaterialVariant** (Studio's material generator: worn grey marble, 4 studs per tile), not the baked texture planned. Its cracks are only the sculpt's geometry, and there's no painted crack in the face (the red eye just appears at `CrackEye`).
+- **Not seen on screen:**
+  - the monster side's marks (screenshots don't show BillboardGuis)
+  - the Petrify aim ring (needs E held)
+  - the victim's raised hand (the test dummy is blocky)
+  - a cracking effigy through the fog to a survivor
+  - survivor bots watching effigies
+- **The tools' grip is as modelled:** the hammer and chisel are held across the fist, pointing forward. The walk carries them low; there's no grip animation beyond the arm poses.
+- **`MatchTest:Invoke("monsterAbility", ...)` is broken.** It checks `monster.Devour`, which AI monsters no longer have, so every monster answers "not an AI monster". This predates Stonecarver.
+- **Performance is unchecked:** each effigy is about 20,000 triangles, and a Stonecarver can have 3.
 
 ## Decisions (2026-11-27)
 

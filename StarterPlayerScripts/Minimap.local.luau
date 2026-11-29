@@ -48,6 +48,8 @@ local DOT_SELF     = Color3.fromRGB(255, 255, 255)
 local DOT_ALLY     = Color3.fromRGB(80, 220, 235)
 local DOT_RELIC    = Color3.fromRGB(255, 205, 80)
 local DOT_MONSTER  = Color3.fromRGB(255, 50, 50)
+local DOT_EFFIGY   = Color3.fromRGB(170, 166, 158)   -- Stonecarver's effigies (the monster side's, always)
+local DOT_WATCHED  = Color3.fromRGB(240, 240, 255)   -- ...one a survivor is watching
 local FALSE_RELIC_OUTLINE = Color3.fromRGB(255, 40, 30)
 
 ---------------------------------------------------------------- the frame
@@ -303,6 +305,17 @@ local function drawDots(half)
 			end
 		elseif monster:GetAttribute("VisibleToMe") then
 			dot(monster:GetPivot().Position, DOT_MONSTER, 10, half)
+		end
+	end
+	-- Stonecarver's effigies: always, for the monster side (brighter while a survivor watches one);
+	-- survivors, while they see one
+	for _, effigy in CollectionService:GetTagged("Effigy") do
+		local pivot = effigy:GetAttribute("Pivot")
+		if effigy.Name ~= "WeepingEffigy" or typeof(pivot) ~= "CFrame" then continue end
+		if monsterSide then
+			dot(pivot.Position, effigy:GetAttribute("Watched") and DOT_WATCHED or DOT_EFFIGY, 8, half, true)
+		elseif effigy:GetAttribute("VisibleToMe") then
+			dot(pivot.Position, DOT_EFFIGY, 8, half, true)
 		end
 	end
 	-- survivor bots: teammates for survivors; for the monster side, enemies while seen

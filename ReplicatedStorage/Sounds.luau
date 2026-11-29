@@ -57,6 +57,15 @@ local Sounds = {
 	CrushLeap      = { id = 9113635074, volume = 1.2, range = 120 },                   -- Crush: a snort as he leaps
 	CrushSlam      = { id = 9113525391, volume = 1.6, range = 180, speed = 0.7 },      -- ...landing: a huge body slam, pitched down...
 	CrushRubble   = { id = 9118588165, volume = 1.0, range = 140, speed = 0.8 },       -- ...and the floor cracking
+	-- Stonecarver (HeroVisuals.Stonecarver, EffigyAnimate). PLACEHOLDERS: the game's other sounds,
+	-- re-pitched, until he has his own (a stone scrape, a chisel ring, crumbling).
+	StoneStep      = { id = 9113524237, volume = 0.4, range = 70, speed = 0.45 },      -- each heavy step (a thump, pitched well down)
+	ShatterStrike  = { id = 9119072660, volume = 1.0, range = 120, speed = 0.75 },     -- the hammer on the chisel (a clang)
+	ShatterBreak   = { id = 9125393230, volume = 1.0, range = 120, speed = 1.4, stopAfter = 1.2 },  -- ...and the body shattering (rocks)
+	CarveScrape    = { id = 9118588165, volume = 0.8, range = 90, speed = 1.3 },       -- an effigy carved (rubble, higher)
+	EffigyCrack    = { id = 9118588165, volume = 1.3, range = 200, speed = 0.6 },      -- Petrify: the effigy cracking (heard far: a warning)
+	PetrifyCrumble = { id = 9118588165, volume = 0.7, range = 90, speed = 1.0 },       -- ...him crumbling where he cast it
+	PetrifyBurst   = { id = 9113525391, volume = 1.4, range = 180, speed = 0.9 },      -- ...and bursting out of the effigy
 
 	-- Background music: plays all the time, on a loop
 	Music          = { id = 138890398994853, volume = 0.1, looped = true },

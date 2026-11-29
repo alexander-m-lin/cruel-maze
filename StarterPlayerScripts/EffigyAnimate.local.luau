@@ -19,6 +19,14 @@
 --    that frame, and nothing moves until it's unwatched. If it was watched only a moment ago (you
 --    glanced away and back), it may instead be found in one of the POSES: it moved while you
 --    weren't looking.
+-- 5. THE MONSTER SIDE'S MARK: over each of Stonecarver's effigies (not the sandbox's concepts), for
+--    monsters and the Maze Master, a small stone diamond drawn on top of everything (fog, walls),
+--    with an open eye above it while a survivor is watching it.
+-- 6. PETRIFY ("PetrifyAt", "PetrifyWarning" from the server): it shudders harder and harder in the
+--    pose it was in, its cracks glowing red (an outline), a single red eye opening from the crack in
+--    its face (its "CrackEye" attachment), cracks spreading over the floor, and a loud crack heard
+--    far off. When the server removes it (he's burst out of it) it breaks apart into its pieces,
+--    flying outward, gone after a moment. Called off ("PetrifyAt" cleared), it all stops.
 --
 -- Angles: limbs measured from hanging straight down, positive = swung forward (so pi/2 = straight
 -- ahead, pi = straight up). Rotating a joint about X by a adds a to that angle for everything below
@@ -27,6 +35,13 @@
 
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Sounds = require(ReplicatedStorage:WaitForChild("Sounds"))
+local FxKit = require(script.Parent:WaitForChild("FxKit"))
+local player = Players.LocalPlayer
 
 ---------------------------------------------------------------- tuning
 local HUNCH_STAGGER = 0.4     -- waist forward lean (radians) when staggering...
@@ -221,6 +236,7 @@ end
 -- Sets every joint from a pose description P (see POSES; the gait makes one each frame too, with
 -- arm angles worked out already) plus the twitches and tremor.
 local function apply(s, P)
+	s.lastP = P
 	local j, R = s.j, s.rest
 	local L = s.legLength
 	local drop = P.crouch * L
@@ -396,16 +412,230 @@ local function twitches(s, dt)
 	s.tremor = s.t < s.tremorUntil and TREMOR or 0
 end
 
+---------------------------------------------------------------- the monster side's mark
+local RED = Color3.fromRGB(255, 40, 30)
+local marks = Instance.new("Folder")      -- (in the workspace: PlayerGui is emptied on respawn)
+marks.Name = "EffigyMarks"
+marks.Parent = workspace
+
+local function onMonsterSide()
+	local role = player:GetAttribute("Role")
+	return role == Config.Roles.Monster or role == Config.Roles.MazeMaster
+end
+
+local function updateMark(model, s)
+	local want = model.Name == "WeepingEffigy" and onMonsterSide() and model.PrimaryPart ~= nil
+	if not want then
+		if s.mark then s.mark:Destroy() s.mark = nil end
+		return
+	end
+	if not s.mark then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "EffigyMark"
+		gui.Size = UDim2.fromOffset(30, 34)
+		gui.AlwaysOnTop = true
+		gui.LightInfluence = 0
+		gui.Adornee = model.PrimaryPart
+		gui.StudsOffsetWorldSpace = Vector3.new(0, 8.5, 0)
+		local stone = Instance.new("Frame")
+		stone.Name = "Stone"
+		stone.AnchorPoint = Vector2.new(0.5, 1)
+		stone.Position = UDim2.new(0.5, 0, 1, -4)
+		stone.Size = UDim2.fromOffset(10, 10)
+		stone.Rotation = 45
+		stone.BackgroundColor3 = Color3.fromRGB(165, 160, 150)
+		stone.BorderSizePixel = 0
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(40, 36, 34)
+		stroke.Thickness = 2
+		stroke.Parent = stone
+		stone.Parent = gui
+		local eye = Instance.new("Frame")
+		eye.Name = "Eye"
+		eye.AnchorPoint = Vector2.new(0.5, 0)
+		eye.Position = UDim2.new(0.5, 0, 0, 0)
+		eye.Size = UDim2.fromOffset(26, 13)
+		eye.BackgroundColor3 = Color3.fromRGB(245, 245, 250)
+		eye.BorderSizePixel = 0
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(1, 0)
+		round.Parent = eye
+		local eyeStroke = Instance.new("UIStroke")
+		eyeStroke.Color = Color3.fromRGB(30, 26, 26)
+		eyeStroke.Thickness = 2
+		eyeStroke.Parent = eye
+		local pupil = Instance.new("Frame")
+		pupil.AnchorPoint = Vector2.new(0.5, 0.5)
+		pupil.Position = UDim2.fromScale(0.5, 0.5)
+		pupil.Size = UDim2.fromOffset(8, 8)
+		pupil.BackgroundColor3 = Color3.fromRGB(20, 16, 16)
+		pupil.BorderSizePixel = 0
+		local pupilRound = Instance.new("UICorner")
+		pupilRound.CornerRadius = UDim.new(1, 0)
+		pupilRound.Parent = pupil
+		pupil.Parent = eye
+		eye.Parent = gui
+		gui.Parent = marks
+		s.mark = gui
+	end
+	s.mark.Eye.Visible = model:GetAttribute("Watched") == true
+end
+
+---------------------------------------------------------------- Petrify: the crack, and bursting apart
+local crackFolder = Instance.new("Folder")
+crackFolder.Name = "EffigyCracks"
+crackFolder.Parent = workspace
+
+local function playAt(name, at)
+	local def = Sounds[name]
+	if not def then return end
+	local holder = Instance.new("Attachment")
+	holder.WorldPosition = at
+	holder.Parent = workspace.Terrain
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://" .. def.id
+	sound.Volume = def.volume or 1
+	sound.PlaybackSpeed = def.speed or 1
+	if def.range then
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 10
+		sound.RollOffMaxDistance = def.range
+	end
+	sound.Parent = holder
+	sound:Play()
+	Debris:AddItem(holder, 6)
+end
+
+local function petrifyingSince(model)
+	local at = model:GetAttribute("PetrifyAt")
+	if not at then return nil end
+	local k = workspace:GetServerTimeNow() - at
+	if k > (model:GetAttribute("PetrifyWarning") or 0.8) + 1 then return nil end
+	return k
+end
+
+local function endCrack(s)
+	local c = s.crack
+	if not c then return end
+	for _, thing in { c.eye, c.outline, c.floor } do if thing then thing:Destroy() end end
+	if c.copy then c.copy:Destroy() end
+	s.crack = nil
+end
+
+local function crack(model, s, dt, k)
+	local warning = model:GetAttribute("PetrifyWarning") or 0.8
+	if not s.crack then
+		local c = { cfs = {} }
+		model.Archivable = true
+		c.copy = model:Clone()
+		local attachment = model:FindFirstChild("CrackEye", true)
+		c.attachment = attachment
+		c.scale = model:GetScale()
+		local eye = Instance.new("Part")
+		eye.Name = "CrackEye"
+		eye.Shape = Enum.PartType.Ball
+		eye.Material = Enum.Material.Neon
+		eye.Color = RED
+		eye.Anchored, eye.CanCollide, eye.CanQuery, eye.CanTouch, eye.CastShadow = true, false, false, false, false
+		eye.Size = Vector3.one * 0.05
+		local light = Instance.new("PointLight")
+		light.Color = RED
+		light.Range = 14
+		light.Brightness = 3
+		light.Parent = eye
+		eye.Parent = crackFolder
+		c.eye = eye
+		local outline = Instance.new("Highlight")
+		outline.Adornee = model
+		outline.FillTransparency = 1
+		outline.OutlineColor = RED
+		outline.OutlineTransparency = 1
+		outline.DepthMode = Enum.HighlightDepthMode.Occluded
+		outline.Parent = crackFolder
+		c.outline = outline
+		local floor = FxKit.flat("EffigyFloorCracks", "floor_cracks", crackFolder)
+		FxKit.tint(floor, Color3.fromRGB(30, 20, 18), 1, 1)
+		c.floor = floor
+		s.crack = c
+		if k < 0.5 then playAt("EffigyCrack", model:GetPivot().Position) end   -- (heard through the fog)
+	end
+	local c = s.crack
+	local p = math.clamp(k / warning, 0, 1)
+	local hidden = model:GetAttribute("FogState") == "hidden"
+	c.hidden = hidden
+	-- shuddering in the pose it was caught in
+	s.t += dt
+	s.tremor = 0.04 + 0.14 * p
+	apply(s, s.lastP or POSES[1])
+	-- the eye opening in the crack in its face
+	local at = c.attachment and c.attachment.WorldPosition or (model:GetPivot().Position + Vector3.new(0, 5, 0))
+	c.eye.Size = Vector3.one * (0.08 + 0.42 * math.sqrt(p)) * c.scale
+	c.eye.CFrame = CFrame.new(at)
+	c.eye.Transparency = hidden and 1 or 0
+	c.eye.PointLight.Enabled = not hidden
+	c.outline.OutlineTransparency = hidden and 1 or (1 - 0.85 * p)
+	local pivot = model:GetPivot().Position
+	local m = workspace:FindFirstChild("Maze")
+	local y = (m and m:GetAttribute("FloorY") or 0) + 0.06
+	FxKit.place(c.floor, Vector3.new(pivot.X, y, pivot.Z), 2 + 6 * p)
+	FxKit.tint(c.floor, Color3.fromRGB(30, 20, 18), 1, hidden and 1 or (0.9 - 0.6 * p))
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then c.cfs[part.Name] = part.CFrame end
+	end
+end
+
+-- He's burst out of it: the copy taken when it started cracking, put where its pieces last were,
+-- flies apart
+local function burst(s)
+	local c = s.crack
+	if not c or not c.copy or c.hidden then return end
+	local copy = c.copy
+	c.copy = nil
+	local center = Vector3.zero
+	local n = 0
+	for _, cf in c.cfs do center += cf.Position n += 1 end
+	center = n > 0 and center / n or Vector3.zero
+	for _, d in copy:GetDescendants() do
+		if d:IsA("Motor6D") or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Attachment") then d:Destroy() end
+	end
+	for _, part in copy:GetDescendants() do
+		if not part:IsA("BasePart") then continue end
+		part.CFrame = c.cfs[part.Name] or part.CFrame
+		part.Anchored = false
+		part.CanCollide = part.Name ~= "HumanoidRootPart"
+		part.CanQuery, part.CanTouch = false, false
+		part.Massless = false
+		local out = (part.Position - center) * Vector3.new(1, 0, 1)
+		out = out.Magnitude > 0.1 and out.Unit or Vector3.new(math.random() - 0.5, 0, math.random() - 0.5).Unit
+		part.AssemblyLinearVelocity = out * (14 + math.random() * 14) + Vector3.new(0, 10 + math.random() * 14, 0)
+		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 10
+	end
+	CollectionService:RemoveTag(copy, "Effigy")
+	CollectionService:RemoveTag(copy, "HiddenByFog")
+	copy.Name = "EffigyRubble"
+	copy.Parent = crackFolder
+	Debris:AddItem(copy, 2.5)
+end
+
 ---------------------------------------------------------------- the loop
-CollectionService:GetInstanceAddedSignal("Effigy"):Connect(function(m) task.defer(track, m) end)
-CollectionService:GetInstanceRemovedSignal("Effigy"):Connect(function(m) effigies[m] = nil end)
-for _, m in CollectionService:GetTagged("Effigy") do task.defer(track, m) end
+
 
 RunService.PreSimulation:Connect(function(dt)
 	for model, s in effigies do
 		if not model.Parent then
+			if s.crack then burst(s) end          -- (burst apart for Petrify)
+			endCrack(s)
+			if s.mark then s.mark:Destroy() end
 			effigies[model] = nil
 			continue
+		end
+		updateMark(model, s)
+		local petrify = petrifyingSince(model)
+		if petrify then
+			crack(model, s, dt, petrify)
+			continue
+		elseif s.crack then
+			endCrack(s)                           -- (called off)
 		end
 		-- watched: stop dead, on this frame (or, just glanced at again, be found in a new pose)
 		if model:GetAttribute("Watched") then
@@ -439,3 +669,14 @@ RunService.PreSimulation:Connect(function(dt)
 		apply(s, gait(s, dt))
 	end
 end)
+
+CollectionService:GetInstanceAddedSignal("Effigy"):Connect(function(m) task.defer(track, m) end)
+CollectionService:GetInstanceRemovedSignal("Effigy"):Connect(function(m)
+	local s = effigies[m]
+	if not s then return end
+	effigies[m] = nil
+	if s.crack then burst(s) end              -- (burst apart for Petrify)
+	endCrack(s)
+	if s.mark then s.mark:Destroy() end
+end)
+for _, m in CollectionService:GetTagged("Effigy") do task.defer(track, m) end

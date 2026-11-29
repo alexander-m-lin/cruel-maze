@@ -164,10 +164,12 @@ His sounds: a heavy thump for each hoof as he walks (and faster as he charges), 
 Charge winds up, a bellow as he sets off and a crash of rock at the wall; a snort as he leaps
 and a huge slam where Crush lands. The telegraphs are heard through the fog (fading with distance).
 Stonecarver (a living stone sculptor: an ancient, weathered Greek of dark stone with red eyes,
-hammer and chisel in hand; in progress, see [docs/stonecarver.md](docs/stonecarver.md)):
+hammer and chisel in hand; notes and open items in [docs/stonecarver.md](docs/stonecarver.md)). A heavy,
+deliberate walk, the head turning slowly:
 - **Left click: Shatter** (5 s). Auto-targeted like Tear Asunder: the nearest survivor he can see
-  in front of him within 8 studs, a 0.3-second windup, caught if still within 16 studs in a clear
-  line. For now an ordinary catch with the stand-in's kill (the shattering comes later).
+  in front of him within 8 studs, a 0.3-second windup (hammer up, chisel forward), caught if
+  still within 16 studs in a clear line. He shoves them onto their back, crouches over them with
+  the chisel at their head, raises the hammer and brings it down: they shatter into pieces.
 - **Q: Carve** (20 s). A Weeping Effigy appears just in front of him (pulled back out of walls and
   sanctuaries): a stone zombie a little taller than him that roams the maze in stop-and-go fits
   (20 studs a second overall), hunched, crawling on its club hands or bounding, twitching. It goes
@@ -176,10 +178,18 @@ hammer and chisel in hand; in progress, see [docs/stonecarver.md](docs/stonecarv
   see. Glance away and back and it may be in a new pose. Touching a survivor (frozen or not)
   slows them to 80% and reveals them for 2 seconds (once every 4 seconds per survivor). At most 3
   of his at once (a new one replaces the oldest); they last the round. Unwatched, their sight is
-  the monster side's; his side always sees them. Survivors' abilities hit them as monsters (Flash
-  Grenade, Flourish, The Big One stun; the Whip pulls), but not the EMP.
-- **E: Petrify** - still to come.
-The AI Stonecarver carves toward a survivor it sees, or else at junctions.
+  the monster side's; his side always sees them (marked over the fog, an eye while watched, and
+  on the minimap). Survivors' abilities hit them as monsters (Flash Grenade, Flourish, The Big One
+  stun; the Whip pulls), but not the EMP.
+- **E: Petrify** (60 s). Hold E to pick one of his effigies (the one nearest the aim; without aim,
+  the one nearest the way he faces), any distance, watched or not. It cracks for 0.8 seconds, a
+  red eye opening in its face (survivors within 45 studs see it through the fog; everyone hears
+  it) while he crumbles where he stands (a stun calls it off). Then he bursts out of it - it's
+  gone - and every survivor within 35 studs who has him in their sight cone, in a clear line, is
+  stunned for 3 seconds.
+The AI Stonecarver carves toward a survivor it sees, or else at junctions, and Petrifies to an
+effigy of his much nearer a survivor it can see. Survivor bots keep their eyes on a nearby effigy
+when no monster is close, and look away from a cracking one.
 AI monsters use their hero's left click on whoever they're chasing once they're in range. AI
 monsters also use their Q and E (`Config.AI_MONSTERS_CASTING`, 2: a match's two are different
 heroes). The AI Minotaur charges whenever it's ready and a survivor it can see (its own eyes, a

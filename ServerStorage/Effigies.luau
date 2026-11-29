@@ -10,7 +10,8 @@
 --   effigies:Clear() / :Destroy()
 --   effigies.list                                  -- the effigies (each has pos, facing, active,
 --                                                  -- :Stun(s), :Pull(to, speed): survivors'
---                                                  -- abilities treat them as they treat monsters)
+--                                                  -- abilities treat them as they treat monsters;
+--                                                  -- :Petrify(def, t) / :PetrifyCancel(): Petrify)
 --
 -- AN EFFIGY:
 --   WATCHED: whenever a survivor (bots too; encrypted ones too) has it inside their sight CONE
@@ -130,6 +131,7 @@ function Effigies:Add(owner, at, facing, def, scale)
 	e.bornAt = os.clock()
 	e:publish()
 	model:SetAttribute("Watched", false)
+	if typeof(owner) == "Instance" and owner:IsA("Player") then model:SetAttribute("OwnerUserId", owner.UserId) end
 	model.Parent = workspace
 	table.insert(self.list, e)
 
@@ -141,6 +143,26 @@ function Effigies:Add(owner, at, facing, def, scale)
 	table.sort(mine, function(a, b) return a.bornAt < b.bornAt end)
 	for i = 1, #mine - (def.maxActive or 3) do mine[i]:Destroy() end
 	return e
+end
+
+-- PETRIFY (HeroAbilities.Stonecarver): locked for its master - it stops where it is and cracks
+-- ("PetrifyAt", "PetrifyWarning"; "ThreatRange": survivors this close see it through the fog)
+function Effigy:Petrify(def, serverNow)
+	self.petrifying = true
+	self.path = {}
+	if self.model then
+		self.model:SetAttribute("PetrifyWarning", def.warning)
+		self.model:SetAttribute("ThreatRange", def.threatRange)
+		self.model:SetAttribute("PetrifyAt", serverNow)
+	end
+end
+
+function Effigy:PetrifyCancel()
+	self.petrifying = false
+	if self.model then
+		self.model:SetAttribute("PetrifyAt", nil)
+		self.model:SetAttribute("ThreatRange", nil)
+	end
 end
 
 function Effigy:Destroy()
@@ -271,7 +293,7 @@ function Effigy:Step(dt, survivors)
 		self:publish()
 		return
 	end
-	if watched or now < (self.stunUntil or 0) then
+	if watched or self.petrifying or now < (self.stunUntil or 0) then
 		self:publish()
 		return
 	end

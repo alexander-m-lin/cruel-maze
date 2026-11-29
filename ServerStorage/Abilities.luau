@@ -98,6 +98,11 @@ function ctx.stopOutsideSanctuaries(from, to)
 	return to
 end
 
+-- This match's Stonecarver effigies (Effigies), for the AI's brains (nil outside a match)
+function Abilities.effigies()
+	return ctx.match and ctx.match.effigies or nil
+end
+
 function Abilities.start(parts)
 	if ctx.effects then ctx.effects:Destroy() end
 	ctx.match = parts

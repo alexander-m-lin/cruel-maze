@@ -2,12 +2,13 @@
 -- eyes, hammer in one hand and chisel in the other. He fills the maze with his unfinished work.
 -- His abilities are carried out in ServerStorage.HeroAbilities.Stonecarver (the effigies themselves
 -- in ServerStorage.Effigies); his body is ServerStorage.StonecarverRig (concept B), moved and
--- animated by MonsterAnimate's own gait for now (no HeroVisuals module yet).
+-- animated by StarterPlayerScripts.HeroVisuals.Stonecarver (the effigies by EffigyAnimate).
 --
--- Shatter (left click, auto-targeted) is his catch: for now an ordinary catch with the stand-in's
--- kill (the shattering execution comes later). Carve makes a Weeping Effigy that roams the maze,
--- freezing whenever a survivor looks at it, slowing and revealing those it touches. Petrify (E) is
--- still to come. The full spec and the decisions: docs/stonecarver.md.
+-- Shatter (left click, auto-targeted) is his catch, ending in an execution: knocked onto their
+-- back, a chisel to the head, the hammer, and they shatter. Carve makes a Weeping Effigy that roams
+-- the maze, freezing whenever a survivor looks at it, slowing and revealing those it touches.
+-- Petrify (E) takes him to one of his effigies, stunning those looking at him as he bursts out.
+-- The full spec and the decisions: docs/stonecarver.md.
 
 return {
 	name = "Stonecarver",
@@ -17,6 +18,17 @@ return {
 	rigScale = 1.25,           -- (as the Minotaur: he looms; his effigies are scaled the same)
 	lunge = false,             -- no stand-in lunge: Shatter is the catch
 
+	-- SHATTER's execution, in seconds from the catch (the capture counts at the knockdown). The
+	-- server holds the victim (and him) this long; HeroVisuals.Stonecarver draws it.
+	kill = {
+		KNOCK = 0.3,     -- shoved onto their back on the floor before him (one hand reaching up)
+		CHISEL = 0.55,   -- he bends over them, the chisel set against their head...
+		RAISE = 0.85,    -- ...the hammer raised high...
+		STRIKE = 1.1,    -- ...and brought down: they shatter into pieces
+		RELEASE = 1.1,   -- (the server removes the body just after this)
+		DONE = 1.5,      -- he moves again
+	},
+	DEBRIS_TIME = 2,           -- seconds the pieces lie about
 	abilities = {
 		-- AUTO-TARGETED (left click), as Tear Asunder: the nearest survivor he can see in front of
 		-- him within `range`; `windup`, then caught if still within catchRange in a clear line.
@@ -47,10 +59,21 @@ return {
 			contactCooldown = 4,    -- seconds before the same survivor can be touched again
 			bodyRadius = 2.5,       -- studs: how wide it is, for walls and corners
 		},
-		-- (to come: teleport to an effigy and stun those looking at him as he bursts out)
+		-- He picks one of his effigies (hold E to aim: the one nearest the aimed point is marked; E
+		-- with no aim takes the one nearest the way he faces), watched or not, any distance. It
+		-- cracks for `warning` seconds (a red eye opening in its face; survivors within threatRange
+		-- see it through the fog, everyone hears it), while he stands crumbling where he cast it (a
+		-- stun calls it off). Then he bursts out of it - the effigy is gone - and every survivor
+		-- within stunRange who has him in their sight cone, in a clear line (not in a sanctuary, not
+		-- encrypted), is stunned for `stun`. He can't move for `recovery`.
 		Ultimate = {
 			id = "Petrify", name = "Petrify", cooldown = 60,
-			notYet = true,
+			targeted = true,        -- (AbilityControls sends the point under the mouse)
+			warning = 0.8,          -- seconds
+			threatRange = 45,       -- studs: survivors this close see the cracking effigy through the fog
+			stunRange = 35,         -- studs
+			stun = 3,               -- seconds
+			recovery = 0.4,         -- seconds
 		},
 	},
 }

@@ -8,6 +8,8 @@
 --                               -- Devour's steps (HeroAbilities.FearEater runs them)
 --   monster:ChargeWindup / ChargeGo / ChargeEnd, LeapStart, Trample(survivor, kill)
 --                               -- the Minotaur's Charge and Crush (HeroAbilities.Minotaur runs them)
+--   monster:PetrifyStart(to, def) / PetrifyArrive(to, facing, def) / PetrifyCancel()
+--                               -- Stonecarver's Petrify (HeroAbilities.Stonecarver runs it)
 --   monster:Stun(seconds)       -- can't move, lunge or catch for a while
 --   monster:Pull(to, speed)     -- their character dragged to `to` (Pull); -> seconds
 --   monster:Destroy()
@@ -266,6 +268,39 @@ function PlayerMonster:LeapStart(from, to, def)
 	model:SetAttribute("LeapRecovery", def.recovery)
 	model:SetAttribute("LeapAt", now)
 	self:publish()
+end
+
+-- PETRIFY (Stonecarver): held where he cast it for the warning (crumbling: "PetrifyAt",
+-- "PetrifyTo", "PetrifyWarning" on the body), then his character is put at `to` facing `facing`
+-- ("PetrifyArrive") and held for def.recovery. A stun meanwhile calls it off ("PetrifyCancel").
+function PlayerMonster:PetrifyStart(to, def)
+	local now = workspace:GetServerTimeNow()
+	self.player:SetAttribute("CastingUntil", now + def.warning + 0.5)
+	local model = self.model
+	model:SetAttribute("PetrifyTo", to)
+	model:SetAttribute("PetrifyWarning", def.warning)
+	model:SetAttribute("PetrifyAt", now)
+	self:publish()
+end
+
+function PlayerMonster:PetrifyArrive(to, facing, def)
+	local now = workspace:GetServerTimeNow()
+	local character = self.player.Character
+	if character then
+		local at = Vector3.new(to.X, self.maze.floorY + 4, to.Z)
+		character:PivotTo(CFrame.lookAt(at, at + facing))
+		SpeedCheck.moved(self.player)
+	end
+	self.pos = Vector3.new(to.X, self.maze.floorY, to.Z)
+	self.facing = facing
+	self.player:SetAttribute("CastingUntil", now + def.recovery)
+	self.model:SetAttribute("PetrifyArrive", now)
+	self:publish()
+end
+
+function PlayerMonster:PetrifyCancel()
+	self.player:SetAttribute("CastingUntil", nil)
+	if self.model then self.model:SetAttribute("PetrifyCancel", workspace:GetServerTimeNow()) end
 end
 
 -- LIVING NIGHTMARE (HeroAbilities.FearEater): for def.duration seconds their character is in the

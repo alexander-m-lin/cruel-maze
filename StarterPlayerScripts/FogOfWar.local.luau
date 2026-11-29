@@ -524,9 +524,17 @@ local function updateHiddenObjects(visibleNow, eyes)
 	-- side - the survivors' characters
 	local objects = {}
 	local sheltered = {}    -- survivors in a sanctuary: always hidden from the monster side
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	for _, obj in CollectionService:GetTagged("HiddenByFog") do
 		-- monster bodies (and Stonecarver's effigies) are on the monster side: always shown to it
 		objects[obj] = mySide == "monsters" and (CollectionService:HasTag(obj, "Monster") or CollectionService:HasTag(obj, "Effigy"))
+		-- a threat shown through the fog to survivors near it ("ThreatRange": an effigy cracking for
+		-- Stonecarver's Petrify)
+		local threat = obj:GetAttribute("ThreatRange")
+		if threat and myRoot then
+			local ok, pivot = pcall(obj.GetPivot, obj)
+			if ok and ((pivot.Position - myRoot.Position) * Vector3.new(1, 0, 1)).Magnitude <= threat then objects[obj] = true end
+		end
 	end
 	if mySide == "monsters" then
 		local now = workspace:GetServerTimeNow()
