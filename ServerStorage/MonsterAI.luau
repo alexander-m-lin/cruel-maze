@@ -217,7 +217,7 @@ end
 -- (Devour, Tear Asunder) catches only with it (it dashes at you once you're in range); otherwise it
 -- catches anyone who gets within CATCH_DIST, like the stand-in.
 -- options.castsAbilities: also uses its hero's Secondary and Ultimate, if the AI has a brain for
--- them (MonsterAI.BRAINS: Fear Eater, the Minotaur, Stonecarver's Carve; see castAbilities).
+-- them (MonsterAI.BRAINS: Fear Eater, the Minotaur, Stonecarver; see castAbilities).
 function MonsterAI.new(maze, options)
 	options = options or {}
 	local self = setmetatable({}, MonsterAI)
@@ -546,46 +546,19 @@ brains.Minotaur = function(self, targets)
 	end
 end
 
--- STONECARVER: Carve (Q) toward a survivor it can see (an effigy in their way, freezing them into
--- watching it), or else at a junction (three or more ways out) as it passes the middle of the cell,
--- so the effigies set off from where routes meet. (Petrify: not yet.)
-brains.Stonecarver = function(self, targets)
-	if not Abilities.ready(self, "Secondary") then return end
-	local seen = self:visibleSurvivors(targets)
-	if #seen > 0 then
-		local nearest, nearestD
-		for _, s in seen do
-			local d = (s.at - self.pos).Magnitude
-			if not nearestD or d < nearestD then nearest, nearestD = s, d end
-		end
-		local toward = (nearest.at - self.pos) * Vector3.new(1, 0, 1)
-		return Abilities.useMonster(self, "Secondary", toward.Magnitude > 0.1 and toward.Unit or self.facing)
-	end
-	local cx, cz = self:cellOf(self.pos)
-	if (self.pos - self:centerOf(cx, cz)).Magnitude > 3 then return end
-	local walls, ways = self.maze.walls, 0
-	for _, d in DIRS do
-		if walls[cx + d[1]] and walls[cx + d[1]][cz + d[2]] and not walls[cx][cz][d[3]] then ways += 1 end
-	end
-	if ways >= 3 then return Abilities.useMonster(self, "Secondary", self.facing) end
-end
-
--- ...and Petrify (E) to the effigy of its own nearest a survivor it can see (its side's sight
--- counts, as for chasing), when that effigy is closer to them than it is (an ambush or a cut-off)
-local PETRIFY_NEAR = 30             -- studs: the effigy at most this far from the survivor...
-local PETRIFY_GAIN = 25             -- ...and at least this much closer to them than the monster
-local carve = brains.Stonecarver
+-- STONECARVER: Petrify (E) to his effigy that's been watched longest, once a survivor has kept
+-- it in sight for PETRIFY_WATCHED seconds (whoever's looking is the one he bursts out in front of);
+-- else Carve (Q) whenever it's ready, just ahead of him. (Shatter: tryDevour, at anyone in range.)
+local PETRIFY_WATCHED = 2           -- seconds an effigy of his has been watched without a break
 brains.Stonecarver = function(self, targets)
 	local effigies = Abilities.effigies()
 	if effigies and Abilities.ready(self, "Ultimate") then
-		local seen = self:visibleSurvivors(targets)
-		local best, bestD
-		for _, s in seen do
-			local mine = (s.at - self.pos).Magnitude
-			for _, e in effigies.list do
-				if e.owner ~= self or not e.active or e.petrifying then continue end
-				local d = (e.pos - s.at).Magnitude
-				if d <= PETRIFY_NEAR and mine - d >= PETRIFY_GAIN and (not bestD or d < bestD) then best, bestD = e, d end
+		local now = os.clock()
+		local best, since
+		for _, e in effigies.list do
+			if e.owner ~= self or not e.active or e.petrifying or not e.watchedSince then continue end
+			if now - e.watchedSince >= PETRIFY_WATCHED and (not since or e.watchedSince < since) then
+				best, since = e, e.watchedSince
 			end
 		end
 		if best then
@@ -593,7 +566,9 @@ brains.Stonecarver = function(self, targets)
 			if Abilities.useMonster(self, "Ultimate", toward.Magnitude > 0.1 and toward.Unit or self.facing, best.pos) then return true end
 		end
 	end
-	return carve(self, targets)
+	if Abilities.ready(self, "Secondary") then
+		return Abilities.useMonster(self, "Secondary", self.facing)
+	end
 end
 
 -- THE MINOTAUR'S CHARGE and CRUSH for an AI monster (HeroAbilities.Minotaur runs them, as for a
@@ -1045,6 +1020,7 @@ end
 -- same way as for a player).
 function MonsterAI:tryDevour(targets)
 	local def = self.devourDef
+	if def.id == "Shatter" then return self:tryShatter(targets) end
 	if self.mode ~= "chase" or not self.chaseTarget or self.devourToken or not Abilities.ready(self, "Primary") then return end
 	local root = rootOf(self.chaseTarget)
 	if not root then return end
@@ -1054,6 +1030,25 @@ function MonsterAI:tryDevour(targets)
 	if aim.Magnitude > (feared and def.fearedRange or def.range) or not self:canPass(self.pos, target) then return end
 	if aim.Magnitude < 0.1 then aim = self.facing end
 	Abilities.useMonster(self, "Primary", aim.Unit)
+end
+
+-- SHATTER (Stonecarver): whenever anyone is within its range in a clear line, chased or not: at
+-- the nearest (AutoCatch then checks the rest, as for a player's)
+function MonsterAI:tryShatter(targets)
+	local def = self.devourDef
+	if self.devourToken or not Abilities.ready(self, "Primary") then return end
+	local now = os.clock()
+	local best, bestD
+	for _, player in targets do
+		local root = rootOf(player)
+		if not root or (self.graceUntil[player] or 0) > now then continue end
+		local at = Vector3.new(root.Position.X, self.pos.Y, root.Position.Z)
+		local d = (at - self.pos).Magnitude
+		if d <= def.range and (not bestD or d < bestD) and self:canPass(self.pos, at) then best, bestD = at, d end
+	end
+	if not best then return end
+	local aim = best - self.pos
+	Abilities.useMonster(self, "Primary", aim.Magnitude > 0.1 and aim.Unit or self.facing)
 end
 
 -- DEVOUR's steps (HeroAbilities.FearEater runs them). Players' computers draw it from "DevourAt"

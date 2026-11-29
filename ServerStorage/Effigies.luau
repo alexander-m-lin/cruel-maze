@@ -326,6 +326,7 @@ function Effigy:Step(dt, survivors)
 	local watched = self:isWatched(survivors)
 	if watched ~= self.watched then
 		self.watched = watched
+		self.watchedSince = watched and now or nil   -- (os.clock: the AI Stonecarver's Petrify)
 		self.model:SetAttribute("Watched", watched)
 	end
 	self:touch(survivors)

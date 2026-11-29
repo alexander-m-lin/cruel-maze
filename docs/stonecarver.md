@@ -23,9 +23,10 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - He shudders and crumbles where he stands. A stun calls it off; the cooldown is spent anyway.
   - Then he's at the effigy, which bursts into its pieces (moved by script, not physics: loose, they shoved characters about), and survivors within 35 studs who have him in their cone, in a clear line, are stunned for 3 s.
   - Checked: the teleport, the effigy consumed, a dummy facing it stunned, and the eye and the burst.
-- **AI Stonecarver:**
-  - Carves toward a survivor it sees, else at junctions (2 effigies in 25 s in the sandbox).
-  - Petrifies to its own effigy nearest a survivor it sees, when that effigy is 25+ studs closer to them than it is. It did so once in the sandbox.
+- **AI Stonecarver** (reworked 2026-11-29, the user's rules):
+  - Shatters whenever a survivor is within its range (8 studs) in a clear line, chased or not.
+  - Carves whenever Carve is ready, just ahead of him.
+  - Petrifies to his effigy that's been watched without a break for 2+ s (`PETRIFY_WATCHED` in MonsterAI; the longest-watched first). Petrify comes before Carve.
 - **Survivor bots:**
   - A bot faces an effigy within 30 studs in a clear line when no monster is within 35, paying the facing-rule slowdown.
   - It faces away from one cracking within 45.

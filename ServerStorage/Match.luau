@@ -462,6 +462,9 @@ devEvent.OnServerEvent:Connect(function(player, action, value, extra)
 	if not Dev.isDev(player) then return end
 	if action == "role" and (value == nil or (typeof(value) == "string" and Config.ROLE_SLOTS[value])) then
 		player:SetAttribute("DevRole", value)
+	elseif action == "aiMonster" and (value == 1 or value == 2)
+		and (extra == nil or (typeof(extra) == "string" and table.find(Heroes.monsterIds(), extra))) then
+		player:SetAttribute("DevAIMonster" .. value, extra)   -- the next match's AI monster n plays this hero
 	elseif action == "restart" or action == "sandbox" then
 		sandboxNext = action == "sandbox"
 		-- end the match under way (from the lobby there's none: that would end the next one at once)
@@ -665,10 +668,10 @@ local function pickMonsterHero(wanted)
 end
 
 -- An AI monster (a match's empty monster slots, or one the Sandbox panel adds), with the next free
--- monster hero. Up to Config.AI_MONSTERS_CASTING a match whose hero has a Q/E brain
+-- monster hero (or `wanted`, if nobody has it yet: the dev panel's "AI 1"/"AI 2"). Up to Config.AI_MONSTERS_CASTING a match whose hero has a Q/E brain
 -- (MonsterAI.BRAINS: Fear Eater, the Minotaur) use those abilities too. Not yet in `monsters`, and not active.
-local function addAIMonster(startCell)
-	local hero = pickMonsterHero(nil)
+local function addAIMonster(startCell, wanted)
+	local hero = pickMonsterHero(wanted)
 	local casts = MonsterAI.BRAINS[hero] ~= nil and aiMonsterCount < Config.AI_MONSTERS_CASTING
 	if casts then aiMonsterCount += 1 end
 	aiMonsterNumber += 1
@@ -1059,6 +1062,11 @@ local function runCountdown()
 		if role == Roles.MazeMaster then mazeMaster = player end
 	end
 	-- (the Sandbox starts with only its players: no AI monsters)
+	-- the dev panel's picks for the AI monsters (a developer's "DevAIMonster1"/"2"), in order
+	local aiWanted, aiIndex = {}, 0
+	for _, player in Players:GetPlayers() do
+		for n = 1, 2 do aiWanted[n] = aiWanted[n] or (Dev.isDev(player) and player:GetAttribute("DevAIMonster" .. n)) or nil end
+	end
 	local starts = {}
 	for i = 1, sandbox and #monsterPlayers or math.max(Config.MONSTER_COUNT, #monsterPlayers) do
 		local startCell = monsterStartCell(starts)
@@ -1072,7 +1080,8 @@ local function runCountdown()
 				isSafe = function(p) return objectives:IsSafe(p) end })
 			playerMonsters[player] = monster
 		else
-			monster = addAIMonster(startCell)
+			aiIndex += 1
+			monster = addAIMonster(startCell, aiWanted[aiIndex])
 		end
 		monster.active = false
 		table.insert(monsters, monster)

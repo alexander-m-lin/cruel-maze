@@ -188,8 +188,8 @@ deliberate walk, the head turning slowly:
   it) while he crumbles where he stands (a stun calls it off). Then he bursts out of it - it's
   gone - and every survivor within 35 studs who has him in their sight cone, in a clear line, is
   stunned for 3 seconds.
-The AI Stonecarver carves toward a survivor it sees, or else at junctions, and Petrifies to an
-effigy of his much nearer a survivor it can see. Survivor bots keep their eyes on a nearby effigy
+The AI Stonecarver Shatters anyone within range (chased or not), Carves whenever it's ready, and
+Petrifies to an effigy of his that a survivor has kept in sight for 2 seconds. Survivor bots keep their eyes on a nearby effigy
 when no monster is close, and look away from a cracking one.
 AI monsters use their hero's left click on whoever they're chasing once they're in range. AI
 monsters also use their Q and E (`Config.AI_MONSTERS_CASTING`, 2: a match's two are different
