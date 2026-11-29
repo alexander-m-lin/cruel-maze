@@ -26,7 +26,7 @@ wards watching relics and wherever survivors were last seen). One survivor bot a
 its hero's abilities, if it's a hero bots know how to play (Kai so far: scans unseen areas, EMPs wards
 it sees, encrypts when about to be caught).
 Developers (anyone in Studio, and the experience's owner in the published game) also get buttons
-at the bottom left: "Role" forces their role for the next match, "New match" ends this one and
+at the bottom left: "Role" forces their role for the next match, "AI 1" / "AI 2" pick the heroes its AI monsters play (Auto: the usual pick), "New match" ends this one and
 starts another straight away, and "Doors" opens the doors panel. "Sandbox" starts the **sandbox**
 instead: a 9 x 9 test maze (an open square with a wall jutting in, a door in it, a crushing wall in
 a short corridor, one relic, one false relic and one sanctuary, wrapped round the top corner by
