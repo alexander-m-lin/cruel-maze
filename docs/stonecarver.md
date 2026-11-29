@@ -71,7 +71,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 
 **Effigies**
 - Speed 20 (survivors 24 forward, 19.2 sideways, 10.8 backwards): watching while backing off loses ground on purpose.
-- Chase using what the effigy itself sees, Revealed survivors, and (changed 2026-11-28) the monster side's sight: they chase survivors their side sees within 120 studs, and roaming they hunt down the side's sightings from the last 15 s.
+- Chase using what the effigy itself sees, Revealed survivors, and (changed 2026-11-28) the monster side's sight: they chase survivors their side sees within 120 studs, and roaming they hunt down the side's sightings from the last 15 s. With nothing to hunt they roam to cells away from the other effigies (and where those are heading) and the monsters, so they spread out.
 - Vision when unwatched: a monster's cone (110°, 80 studs) the way it walks, plus the 12-stud ring.
 - "Being watched" is shown to the whole monster side and the Maze Master (shared vision), not only Stonecarver.
 - Survivors pass through them (no body-blocking: the maze never truly traps). Per-survivor contact cooldown 4 s.

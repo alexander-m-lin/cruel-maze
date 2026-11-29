@@ -23,7 +23,10 @@
 --     (options.sideSees: other monsters, wards, crushing walls, other effigies), within
 --     Config.REVEALED_CHASE_RANGE; otherwise it searches where it last saw them. Roaming, it hunts:
 --     it goes to search where the monster side last saw a survivor, if that was in the last
---     HUNT_MEMORY seconds (the nearest such sighting it hasn't searched yet), then roams. Routes are planned over the maze's
+--     HUNT_MEMORY seconds (the nearest such sighting it hasn't searched yet), then roams: to a cell
+--     away from the other effigies and the monsters (it weighs up ROAM_CHOICES random cells and
+--     takes the one furthest from all of them and from where the other effigies are heading), so
+--     they spread out and cover the maze. Routes are planned over the maze's
 --     cells like an AI monster's (MonsterAI's findPath / canPass, round closed doors, never into
 --     a sanctuary). It moves in stop-and-go fits (EffigyGait), its "Style" attribute naming the
 --     gait of each go.
@@ -48,6 +51,7 @@ local REPLAN_EVERY = 2      -- seconds: a roaming route is planned afresh this o
 local TURN_SPEED = 10       -- how quickly it turns to face where it's going
 local SIDE_EVERY = 0.25     -- seconds between checks of what the monster side sees
 local HUNT_MEMORY = 15      -- seconds a sighting by the monster side is worth hunting down
+local ROAM_CHOICES = 12     -- random cells weighed up when choosing where to roam
 
 local Effigies = {}
 Effigies.__index = Effigies
@@ -71,6 +75,7 @@ function Effigies.new(maze, objectives, options)
 	self.objectives = objectives
 	self.survivors = options.survivors
 	self.sideSees = options.sideSees       -- (position, survivor) -> can the monster side see it?
+	self.monsters = options.monsters or {} -- (the match's monsters: roaming effigies spread out from them)
 	self.spotted = {}        -- [survivor] = true while the monster side sees them
 	self.sightings = {}      -- [survivor] = { at = floor position, time = os.clock() }: last seen by the side
 	self.sideTimer = 0
@@ -272,6 +277,39 @@ function Effigy:touch(survivors)
 	end
 end
 
+---------------------------------------------------------------- roaming
+-- Where to roam: of ROAM_CHOICES random cells it may enter, the one furthest (in cells) from the
+-- other effigies (where they are and where they're heading) and the monsters
+function Effigy:pickRoamCell(cx, cz)
+	local maze, m = self.maze, self.manager
+	local others = {}
+	for _, e in m.list do
+		if e ~= self and e.active then
+			table.insert(others, { self:cellOf(e.pos) })
+			if e.roamGoal then table.insert(others, e.roamGoal) end
+		end
+	end
+	for _, monster in m.monsters do
+		if monster.pos then table.insert(others, { self:cellOf(monster.pos) }) end
+	end
+	local bestX, bestZ, bestScore
+	for _ = 1, ROAM_CHOICES do
+		local tx, tz
+		for _ = 1, 20 do
+			tx, tz = math.random(maze.n), math.random(maze.n)
+			if not self.isBlocked(tx, tz) and (tx ~= cx or tz ~= cz) then break end
+		end
+		local nearest = math.huge
+		for _, c in others do
+			nearest = math.min(nearest, math.abs(c[1] - tx) + math.abs(c[2] - tz))
+		end
+		-- (alone in the maze, any of them will do: a little randomness breaks ties)
+		local score = math.min(nearest, maze.n * 2) + math.random() * 0.5
+		if not bestScore or score > bestScore then bestX, bestZ, bestScore = tx, tz, score end
+	end
+	return bestX, bestZ
+end
+
 ---------------------------------------------------------------- every frame
 function Effigy:publish()
 	local model = self.model
@@ -360,11 +398,8 @@ function Effigy:Step(dt, survivors)
 				if #self.path == 0 and self.mode == "search" then self.mode = "roam" end
 			end
 			if self.mode == "roam" and #self.path == 0 then
-				local tx, tz
-				for _ = 1, 20 do
-					tx, tz = math.random(maze.n), math.random(maze.n)
-					if not self.isBlocked(tx, tz) and (tx ~= cx or tz ~= cz) then break end
-				end
+				local tx, tz = self:pickRoamCell(cx, cz)
+				self.roamGoal = { tx, tz }
 				self.path = self:findPath(cx, cz, tx, tz)
 				self.replanAt = now + REPLAN_EVERY
 			end
