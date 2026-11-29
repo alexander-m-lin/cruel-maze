@@ -68,6 +68,7 @@ local Encrypt = require(ServerStorage.Encrypt)
 local BotAbilities = require(ServerStorage.BotAbilities)
 local Scoreboard = require(ServerStorage.Scoreboard)
 local EffigyGait = require(ServerStorage.EffigyGait)
+local Effigies = require(ServerStorage.Effigies)
 
 local States, Roles = Config.States, Config.Roles
 
@@ -134,6 +135,7 @@ local monsterHeroesTaken = {}    -- [monster hero id] = how many monsters have i
 local doors = nil        -- this match's doors (see Doors)
 local crushers = nil     -- this match's crushing walls (see Crushers)
 local wards = nil        -- the Maze Master's wards, floating eyes (see WardEyes)
+local effigies = nil     -- Stonecarver's Weeping Effigies (see Effigies)
 local mazeMasterTools = nil  -- the Maze Master's tools (see MazeMaster): a person's, or the AI's
 local mazeMasterAI = nil     -- the AI working them when nobody is the Maze Master (see MazeMasterAI)
 local respawns = {}      -- [survivor] = the pending respawn for this capture
@@ -421,6 +423,7 @@ local function monsterSideSees(position, survivor)
 		if monster.pos and monster.facing and objectives:CanSee(monster.pos, monster.facing, spot) then return true end
 	end
 	if wards and wards:Sees(position) then return true end
+	if effigies and effigies:Sees(position) then return true end   -- (an effigy nobody's watching)
 	for _, crusher in crushers and crushers.list or {} do
 		if wards:clearLine(crusher.center, position, maze.S / 2 + Config.CRUSHER_VISION + SIGHT_SLACK) then return true end
 	end
@@ -523,6 +526,8 @@ local function cleanUp()
 	crushers = nil
 	if wards then wards:Destroy() end
 	wards = nil
+	if effigies then effigies:Destroy() end
+	effigies = nil
 	if mazeMasterTools then mazeMasterTools:Destroy() end
 	mazeMasterTools = nil
 	mazeMasterAI = nil
@@ -730,7 +735,7 @@ end
 --   "ready"                           your abilities are ready again
 --   "autoReady"                       toggles "AutoReady" on you: every cooldown 1 s (until the next match)
 --   "lives"                           your lives back (and back in the start sanctuary if you were out)
---   "clear"                           every bot and AI monster gone
+--   "clear"                           every bot, AI monster and effigy gone
 --   "hero"                            switch to the next survivor hero (a survivor) or monster hero
 --                                     (a monster: a new body where you stand), abilities ready
 sandboxAction = function(player, action, at)
@@ -946,6 +951,7 @@ sandboxAction = function(player, action, at)
 		Abilities.resetCooldowns(player)
 		return true, "You're " .. Heroes.get(next).name
 	elseif action == "clear" then
+		if effigies then effigies:Clear() end
 		for i = #monsters, 1, -1 do
 			local monster = monsters[i]
 			if not playerMonsters[monster.player] then
@@ -1078,6 +1084,8 @@ local function runCountdown()
 	crushers = Crushers.new(maze, { onCrush = function(player) onCaught(player, nil) end, survivors = survivorsInMatch,
 		monsters = monsters })
 	wards = WardEyes.new(maze, objectives)
+	effigies = Effigies.new(maze, objectives, { survivors = survivorsInMatch })
+	doors.onChanged = function() effigies:MazeChanged() end   -- (effigies plan routes over the walls too)
 	if Config.WARD_FIELD and not sandbox then wards:Scatter(Config.WARD_FIELD_BY_QUADRANT) end   -- (the ward field)
 	if Config.MONSTERS_KNOW_RELICS and not sandbox then
 		-- the monster side knows where every relic is from the start (so the ward field's luck doesn't decide it)
@@ -1189,7 +1197,15 @@ local function runPlaying()
 		monsterOf = function(player) return playerMonsters[player] end,
 		mazeChanged = function()
 			for _, bot in bots do bot.replanAt = 0 end
+			if effigies then effigies:MazeChanged() end
 		end,
+		-- what survivors' abilities hit: the monsters and Stonecarver's effigies (Effigies)
+		bodies = function()
+			local list = table.clone(monsters)
+			for _, effigy in effigies and effigies.list or {} do table.insert(list, effigy) end
+			return list
+		end,
+		effigies = effigies,
 		doors = doors, crushers = crushers, wards = wards })
 	for _, player in Players:GetPlayers() do applySpeed(player) end
 
@@ -1400,6 +1416,7 @@ function Match.run()
 		if mazeMasterAI then safely("Maze Master AI", mazeMasterAI.Step, mazeMasterAI, dt) end
 		if state == States.Results or (state == States.Playing and not canPlay()) then return end
 		for _, bot in bots do safely("survivor bot", bot.Step, bot, dt, monsters) end
+		if effigies and state == States.Playing then safely("effigies", effigies.Step, effigies, dt) end
 		if #monsters == 0 then return end
 		local targets = huntable()
 		for _, monster in monsters do safely("monster", monster.Step, monster, dt, targets) end

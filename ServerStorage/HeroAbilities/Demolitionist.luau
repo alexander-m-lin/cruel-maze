@@ -39,7 +39,7 @@ local function canFinish(ctx, match, cast)
 end
 
 local function blast(ctx, at, def)
-	for _, monster in ctx.match.monsters do
+	for _, monster in ctx.match.bodies and ctx.match.bodies() or ctx.match.monsters do   -- (effigies too)
 		if monster.active and monster.pos then
 			local offset = (monster.pos - at) * Vector3.new(1, 0, 1)
 			if offset.Magnitude <= def.stunRadius and not ctx.wallBetween(at, monster.pos) then
@@ -67,7 +67,7 @@ local function monsterContact(match, from, to, def, rays)
 	local lengthSquared = flatTravel:Dot(flatTravel)
 	local radius = def.monsterContactRadius + def.projectileRadius
 	local best, first
-	for _, monster in match.monsters do
+	for _, monster in match.bodies and match.bodies() or match.monsters do   -- (effigies too)
 		if not monster.active or not monster.pos then continue end
 		local t = lengthSquared > 0 and math.clamp((monster.pos - from):Dot(flatTravel) / lengthSquared, 0, 1) or 0.5
 		if first and t >= first then continue end
@@ -251,7 +251,7 @@ local function knockAway(ctx, at, def)
 	local function inReach(pos)
 		return ((pos - at) * flat).Magnitude <= def.stunRadius and not ctx.wallBetween(at, pos)
 	end
-	for _, monster in match.monsters do
+	for _, monster in match.bodies and match.bodies() or match.monsters do   -- (effigies too)
 		if monster.active and monster.pos and inReach(monster.pos) then
 			local to = ctx.stopOutsideSanctuaries(monster.pos, landing(monster.pos))
 			local seconds = monster:Pull(to, def.knockSpeed) or 0

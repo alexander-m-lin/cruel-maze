@@ -14,7 +14,7 @@ local handlers = {}
 function handlers.Whip(ctx, cast)
 	local match, user, root, aim, def = ctx.match, cast.user, cast.root, cast.aim, cast.def
 	local maze = match.maze
-	local hit = WhipHit.trace(maze, match.objectives, match.monsters, root.Position, aim, def, ctx.rayParams)
+	local hit = WhipHit.trace(maze, match.objectives, match.bodies and match.bodies() or match.monsters, root.Position, aim, def, ctx.rayParams)
 	local tip = hit.tip
 	ctx.fx:FireAllClients("Whip", user.UserId, Vector3.new(tip.X, maze.floorY, tip.Z), hit.kind)
 	-- what happens once the lash gets there
@@ -94,7 +94,7 @@ function handlers.Flourish(ctx, cast)
 		end
 		local root = ctx.rootOf(user)
 		if ctx.match ~= match or not root or user:GetAttribute("Seized") then return end
-		for _, monster in match.monsters do
+		for _, monster in match.bodies and match.bodies() or match.monsters do   -- (effigies too)
 			if monster.pos and ((monster.pos - root.Position) * Vector3.new(1, 0, 1)).Magnitude <= def.range then
 				match.stun(monster, def.stun)
 			end

@@ -2,6 +2,12 @@
 
 The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bot runs). The user's spec is first, as given. The decisions taken with the user follow it; **where they differ, the decisions win.**
 
+## Where it stands (2026-11-28)
+
+Playable: `HeroData/Stonecarver`, `HeroAbilities/Stonecarver`, body `ServerStorage.StonecarverRig` (concept B, kinematic joints, 1.25x). **Shatter** is an ordinary auto-targeted catch (AutoCatch) with the stand-in's walk and kill (MonsterAnimate): no execution or breakup yet. **Carve** is done: `ServerStorage/Effigies` (body `ServerStorage.EffigyRig`), posed by `EffigyAnimate`; the AI Stonecarver carves toward survivors it sees, else at junctions. **Petrify** is not built (E answers "Not yet").
+
+Still to do: Shatter's execution and breakup; Petrify; his own animation (HeroVisuals.Stonecarver: heavy, deliberate; the tools' grip); the "being watched" cue for the monster side and the Maze Master; his effigies marked through the fog and on the minimap; sounds; survivor bots watching effigies (within 30 studs); the effigy's baked marble texture.
+
 ## Decisions (2026-11-27)
 
 **Process:** the models come first, built together: concepts in `ServerStorage.ModelConcepts` (viewed with the sandbox's "Concepts"), refined, then rigged. Abilities after.

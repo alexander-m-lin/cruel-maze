@@ -160,6 +160,23 @@ slow, heavy stomp; his chase boost tops out at +15% instead of +20%), so the Cha
   landing shakes his screen, and the screen of anyone within 40 studs of it. He has
   to land somewhere he could stand: an aim inside a wall or a sanctuary snaps to the nearest spot
   clear of it, and the aiming target shows that spot.
+Stonecarver (a living stone sculptor: an ancient, weathered Greek of dark stone with red eyes,
+hammer and chisel in hand; in progress, see [docs/stonecarver.md](docs/stonecarver.md)):
+- **Left click: Shatter** (5 s). Auto-targeted like Tear Asunder: the nearest survivor he can see
+  in front of him within 8 studs, a 0.3-second windup, caught if still within 16 studs in a clear
+  line. For now an ordinary catch with the stand-in's kill (the shattering comes later).
+- **Q: Carve** (20 s). A Weeping Effigy appears just in front of him (pulled back out of walls and
+  sanctuaries): a stone zombie a little taller than him that roams the maze in stop-and-go fits
+  (20 studs a second overall), hunched, crawling on its club hands or bounding, twitching. It goes
+  after survivors it sees itself (a survivor's cone and ring) or who are revealed. Any survivor
+  with it in their sight cone (not the ring), in a clear line, freezes it dead: it doesn't move or
+  see. Glance away and back and it may be in a new pose. Touching a survivor (frozen or not)
+  slows them to 80% and reveals them for 2 seconds (once every 4 seconds per survivor). At most 3
+  of his at once (a new one replaces the oldest); they last the round. Unwatched, their sight is
+  the monster side's; his side always sees them. Survivors' abilities hit them as monsters (Flash
+  Grenade, Flourish, The Big One stun; the Whip pulls), but not the EMP.
+- **E: Petrify** - still to come.
+The AI Stonecarver carves toward a survivor it sees, or else at junctions.
 His sounds: a heavy thump for each hoof as he walks (and faster as he charges), a snort as the
 Charge winds up, a bellow as he sets off and a crash of rock at the wall; a snort as he leaps
 and a huge slam where Crush lands. The telegraphs are heard through the fog (fading with distance).
@@ -235,10 +252,10 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `ServerStorage/SpeedCheck.luau` | ServerStorage (ModuleScript) | Server-side speed check: pulls back characters moving faster than allowed |
 | `ServerStorage/MazeMasterAI.luau` | ServerStorage (ModuleScript) | The AI Maze Master: uses the Maze Master's tools, knowing only what the monster side sees |
 | `ReplicatedStorage/Heroes.luau` | ReplicatedStorage (ModuleScript) | The list of heroes (loads each one's `HeroData`); how to add one |
-| `ReplicatedStorage/HeroData/<Hero>.luau` | ReplicatedStorage › HeroData (ModuleScripts) | One per hero: who they are and their abilities' numbers (Sara, Kai, FearEater, Minotaur) |
+| `ReplicatedStorage/HeroData/<Hero>.luau` | ReplicatedStorage › HeroData (ModuleScripts) | One per hero: who they are and their abilities' numbers (Sara, Kai, FearEater, Minotaur, Stonecarver) |
 | `ReplicatedStorage/Protection.luau` | ReplicatedStorage (ModuleScript) | Who can't be caught right now: Flourish (deflecting) and Encrypt (encrypted) |
 | `ServerStorage/Abilities.luau` | ServerStorage (ModuleScript) | Hero abilities on the server, for survivors, monster players and AI monsters alike: checks, cooldowns, calling the hero's handlers |
-| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's Whip and the Hacker's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge, Crush and Thundering Steps) |
+| `ServerStorage/HeroAbilities/<Hero>.luau` | ServerStorage › HeroAbilities (ModuleScripts) | One per hero: what each ability does (the Raider's Whip and the Hacker's Scanner and EMP; Fear Eater's Devour; the Minotaur's Charge, Crush and Thundering Steps; Stonecarver's Shatter and Carve) |
 | `ServerStorage/AutoCatch.luau` | ServerStorage (ModuleScript) | An auto-targeted catch (Devour, Tear Asunder): pick the target, the windup, the lunge, the catch |
 | `ServerStorage/Encrypt.luau` | ServerStorage (ModuleScript) | The Hacker's Encrypt: the circuit indicator and its decoys, cell to cell |
 | `StarterPlayerScripts/HeroVisuals/<Hero>.luau` | StarterPlayerScripts › HeroVisuals (ModuleScripts) | One per hero: how they look on players' computers. FearEater: his floating, the Devour lunge and kill. Minotaur: his stomp and Thundering Steps' dust, Tear Asunder and its kill, the Charge (lane, gallop, impact, trampled survivors) and Crush (leap, ring, shockwave), Crush's aiming preview |
@@ -272,6 +289,9 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `StarterPlayerScripts/SpawnPicker.local.luau` | StarterPlayer › StarterPlayerScripts | The map for choosing a sanctuary after being caught |
 | `StarterPlayerScripts/RelicEffects.local.luau` | StarterPlayer › StarterPlayerScripts | Reaching for a relic with a beam of light while collecting it |
 | `StarterPlayerScripts/MonsterAnimate.local.luau` | StarterPlayer › StarterPlayerScripts | Moves monsters smoothly; a hero monster is posed by its `HeroVisuals` module, the stand-in here (walk, chase, kill) |
+| `StarterPlayerScripts/EffigyAnimate.local.luau` | StarterPlayer › StarterPlayerScripts | Moves and poses Stonecarver's Weeping Effigies (stop-and-go gaits, twitches, frozen when watched) |
+| `ServerStorage/Effigies.luau` | ServerStorage (ModuleScript) | Stonecarver's Weeping Effigies: placing, roaming and chasing, frozen by survivors' gaze, slowing and revealing on touch |
+| `ServerStorage/EffigyGait.luau` | ServerStorage (ModuleScript) | An effigy's stop-and-go pace and the gait of each go |
 | `StarterPlayerScripts/DoorView.local.luau` | StarterPlayer › StarterPlayerScripts | Draws each door as your team last saw it, and its warning rumble (shaking, dust) |
 | `StarterPlayerScripts/MonsterControls.local.luau` | StarterPlayer › StarterPlayerScripts | A monster player held still for Devour's (or Tear Asunder's) windup and carried through its lunge, carried along the Minotaur's Charge and through Crush's leap, and the stand-in's left-click lunge |
 | `StarterPlayerScripts/MazeMasterUI.local.luau` | StarterPlayer › StarterPlayerScripts | The Maze Master's controls: outlined targets (doors, crushing walls, survivors) to click, the hover name or cooldown clock, and the ward / false relic placement buttons |

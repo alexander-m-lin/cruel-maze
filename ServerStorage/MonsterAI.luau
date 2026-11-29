@@ -217,7 +217,7 @@ end
 -- (Devour, Tear Asunder) catches only with it (it dashes at you once you're in range); otherwise it
 -- catches anyone who gets within CATCH_DIST, like the stand-in.
 -- options.castsAbilities: also uses its hero's Secondary and Ultimate, if the AI has a brain for
--- them (MonsterAI.BRAINS: Fear Eater, the Minotaur; see castAbilities).
+-- them (MonsterAI.BRAINS: Fear Eater, the Minotaur, Stonecarver's Carve; see castAbilities).
 function MonsterAI.new(maze, options)
 	options = options or {}
 	local self = setmetatable({}, MonsterAI)
@@ -544,6 +544,30 @@ brains.Minotaur = function(self, targets)
 			return Abilities.useMonster(self, "Secondary", (best.at - self.pos).Unit)
 		end
 	end
+end
+
+-- STONECARVER: Carve (Q) toward a survivor it can see (an effigy in their way, freezing them into
+-- watching it), or else at a junction (three or more ways out) as it passes the middle of the cell,
+-- so the effigies set off from where routes meet. (Petrify: not yet.)
+brains.Stonecarver = function(self, targets)
+	if not Abilities.ready(self, "Secondary") then return end
+	local seen = self:visibleSurvivors(targets)
+	if #seen > 0 then
+		local nearest, nearestD
+		for _, s in seen do
+			local d = (s.at - self.pos).Magnitude
+			if not nearestD or d < nearestD then nearest, nearestD = s, d end
+		end
+		local toward = (nearest.at - self.pos) * Vector3.new(1, 0, 1)
+		return Abilities.useMonster(self, "Secondary", toward.Magnitude > 0.1 and toward.Unit or self.facing)
+	end
+	local cx, cz = self:cellOf(self.pos)
+	if (self.pos - self:centerOf(cx, cz)).Magnitude > 3 then return end
+	local walls, ways = self.maze.walls, 0
+	for _, d in DIRS do
+		if walls[cx + d[1]] and walls[cx + d[1]][cz + d[2]] and not walls[cx][cz][d[3]] then ways += 1 end
+	end
+	if ways >= 3 then return Abilities.useMonster(self, "Secondary", self.facing) end
 end
 
 -- THE MINOTAUR'S CHARGE and CRUSH for an AI monster (HeroAbilities.Minotaur runs them, as for a

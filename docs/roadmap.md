@@ -88,7 +88,7 @@ Balancing matchups with people continues in Phase 5 and after, as an ongoing tra
 
 **Polish budget:** none. Feel issues found in the remaining runs go on a list for Phase 5.
 
-**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters; a third monster, Stonecarver, is being built (models first; spec and decisions in [stonecarver.md](stonecarver.md)), and the bot-v-bot runs wait for him. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left: the bot-v-bot runs and the human session per monster.
+**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters; a third monster, Stonecarver, is being built (spec and decisions in [stonecarver.md](stonecarver.md); playable with Shatter as a plain catch and Carve with its effigies, Petrify and his own animation still to come), and the bot-v-bot runs wait for him. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left: the bot-v-bot runs and the human session per monster.
 
 **System decisions:**
 - **Controls:** survivors collect relics with left click and use abilities on right click, Q and E. A monster's catch is on left click and its abilities on Q and E.

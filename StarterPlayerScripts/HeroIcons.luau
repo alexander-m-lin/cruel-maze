@@ -34,6 +34,9 @@ local HIDE = Color3.fromRGB(96, 58, 38)
 local HORN = Color3.fromRGB(232, 214, 176)
 local BRONZE = Color3.fromRGB(176, 122, 58)
 local PURPLE = Color3.fromRGB(150, 84, 220)
+local STONE = Color3.fromRGB(92, 88, 84)
+local STONE_DARK = Color3.fromRGB(58, 55, 52)
+local EMBER = Color3.fromRGB(255, 40, 30)
 local PUPIL = Color3.fromRGB(28, 12, 40)
 
 -- drawn here: [hero id] = function(icon)
@@ -59,6 +62,14 @@ local DRAWN = {
 		layer(icon, 6, 4, 12, 15, HIDE, 5)              -- head
 		layer(icon, 6, 6, 12, 3, BRONZE, 1)             -- helm band
 		layer(icon, 8, 14, 8, 6, Color3.fromRGB(70, 42, 28), 3)   -- muzzle
+	end,
+	-- Stonecarver: a bearded stone head with red eyes
+	Stonecarver = function(icon)
+		layer(icon, 5, 1, 14, 15, STONE, 6)              -- head
+		layer(icon, 6, 11, 12, 10, STONE_DARK, 5)        -- beard
+		layer(icon, 7, 7, 4, 2, EMBER, 1)                -- eyes
+		layer(icon, 13, 7, 4, 2, EMBER, 1)
+		layer(icon, 11, 3, 1, 7, STONE_DARK, 0)          -- a crack down the brow
 	end,
 }
 

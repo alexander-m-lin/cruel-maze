@@ -26,7 +26,7 @@ local Heroes = {}
 
 Heroes.SLOTS = { "Primary", "Secondary", "Ultimate" }
 Heroes.KEYS = { Primary = "RMB", Secondary = "Q", Ultimate = "E" }   -- (a monster's Primary: "LMB")
-Heroes.ORDER = { "Sara", "Kai", "Demolitionist", "FearEater", "Minotaur" }
+Heroes.ORDER = { "Sara", "Kai", "Demolitionist", "FearEater", "Minotaur", "Stonecarver" }
 
 Heroes.list = {}
 local folder = script.Parent:WaitForChild("HeroData")

@@ -26,7 +26,9 @@
 -- or when it's close with no wall between (then the fog clears in a small circle around it).
 --
 -- TEAMS: survivors share sight with each other. Monsters and the Maze Master are one team: they
--- share the sight of every monster, the AI ones too, plus the Maze Master's WARDS (all round each
+-- share the sight of every monster, the AI ones too, and of Stonecarver's EFFIGIES while nobody's
+-- watching them (each one's cone and ring; they're always shown to the monster side), plus the
+-- Maze Master's WARDS (all round each
 -- floating eye), every CRUSHING WALL (its cell and a little past it each way), and a small ring
 -- round every REVEALED survivor. The Maze Master has no eyes of their own, but knows the whole
 -- layout (all of it shows as explored), how every door stands, and where every relic is (relics
@@ -523,8 +525,8 @@ local function updateHiddenObjects(visibleNow, eyes)
 	local objects = {}
 	local sheltered = {}    -- survivors in a sanctuary: always hidden from the monster side
 	for _, obj in CollectionService:GetTagged("HiddenByFog") do
-		-- monster bodies are on the monster side: always shown to it
-		objects[obj] = mySide == "monsters" and CollectionService:HasTag(obj, "Monster")
+		-- monster bodies (and Stonecarver's effigies) are on the monster side: always shown to it
+		objects[obj] = mySide == "monsters" and (CollectionService:HasTag(obj, "Monster") or CollectionService:HasTag(obj, "Effigy"))
 	end
 	if mySide == "monsters" then
 		local now = workspace:GetServerTimeNow()
@@ -749,14 +751,17 @@ local function teammates()
 	return list
 end
 
--- Bots whose eyes count for your side: the AI monsters (bodies with no player) for the monster
--- side, the survivor bots for survivors
+-- Bots whose eyes count for your side: the AI monsters (bodies with no player) and Stonecarver's
+-- effigies while nobody's watching them for the monster side, the survivor bots for survivors
 local function botMonsters()
 	local list = {}
 	local side = sideOf(player:GetAttribute("Role"))
 	if side == "monsters" then
 		for _, model in CollectionService:GetTagged("Monster") do
 			if not model:GetAttribute("OwnerUserId") then table.insert(list, model) end
+		end
+		for _, model in CollectionService:GetTagged("Effigy") do
+			if model:GetAttribute("Pivot") and not model:GetAttribute("Watched") then table.insert(list, model) end
 		end
 	elseif side == "survivors" then
 		for _, model in CollectionService:GetTagged("SurvivorBot") do

@@ -137,6 +137,7 @@ function Doors:mazeChanged()
 	for _, monster in self.monsters do
 		if monster.MazeChanged then monster:MazeChanged() end
 	end
+	if self.onChanged then self.onChanged() end   -- (Stonecarver's effigies: Match sets it)
 end
 
 local function setPassable(self, door, passable)
