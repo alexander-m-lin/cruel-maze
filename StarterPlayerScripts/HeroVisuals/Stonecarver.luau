@@ -8,9 +8,10 @@
 --              Chasing ("Mode" chase), he leans in with the hammer cocked at his shoulder.
 --   SHATTER  - ("DevourAt"/"DevourGo", as Devour) the windup raises the hammer high, the chisel
 --              forward; the lunge drives the chisel arm ahead.
---   THE KILL - ("KillStart"/"KillVictim") he shoves them onto their back on the floor before him
---              (lying head toward him, one hand reaching up), bends over them with the chisel set
---              against their head, raises the hammer high and brings it down: a clang, and they
+--   THE KILL - ("KillStart"/"KillVictim") he knocks them face down on the floor before him, head
+--              away from him; they look up, push themselves up a little on the left arm and reach
+--              out along the floor with the right, trembling. He bends over them with the chisel
+--              set against the back of their head, raises the hammer high and brings it down: a clang, and they
 --              shatter into pieces (Victims.shatter) flying away from him, gone after DEBRIS_TIME.
 --   CARVE    - ("Carve" from the server) a burst of stone dust where the effigy appears, a scrape.
 --   PETRIFY  - ("PetrifyAt" on his body) he shudders where he stands, crumbling: grit pouring off
@@ -57,7 +58,11 @@ local SINK         = 0.035  -- (of the leg's length) how far he sinks onto each 
 local ARM_SWING    = 0.12   -- radians the arms swing (heavy, the tools held)
 local REACH_EASE   = 3      -- how quickly the chase pose comes and goes
 local SHATTER_SPEED = 22    -- how fast the pieces fly
-local VICTIM_BACK  = 0.55   -- studs from the floor to a lying victim's root (their back's thickness)
+local VICTIM_BACK  = 0.55   -- studs from the floor to a lying victim's root (their body's thickness)
+-- The victim, face down: after the knock they rise into this over PRONE_RISE seconds, then hold
+local PRONE_RISE  = 0.3
+local PRONE_ARCH  = 0.4     -- radians their upper body is pushed up off the floor (at the waist)
+local PRONE_TWIST = 0.2     -- radians their upper body turns, the reaching (right) shoulder ahead
 -- THE KILL's pose, bent over them (limb angles from hanging straight down, + forward)
 local KILL_STOOP = 1.15        -- radians his torso bends forward
 local KILL_CROUCH = 0.42       -- (of the leg's length) how low he gets
@@ -393,20 +398,67 @@ function animate.pose(model, s, dt)
 end
 
 ---------------------------------------------------------------- the victim
--- Lying on their back on the floor before him, head toward him with the chisel's tip on it, one
--- hand reaching up; at the strike they shatter, the pieces flying away from him.
-local function lyingFrame(model, mt, v)
+-- Knocked face down on the floor before him, head away from him with the chisel's tip on the back
+-- of it; they look up, push up on the left arm and reach out along the floor with the right. At the
+-- strike they shatter, the pieces flying away from him.
+-- `rise` (0..1): how far they've pushed up (their head moves back and up as they do, so their root
+-- is set back to keep the head under the chisel).
+local function lyingFrame(model, mt, v, rise)
 	local pivot = model:GetPivot()
 	local ahead = pivot.LookVector * Vector3.new(1, 0, 1)
 	ahead = ahead.Magnitude > 0.01 and ahead.Unit or Vector3.new(0, 0, -1)
 	local tip = chiselTip(mt) or (pivot.Position + ahead * 3)
-	local head = Vector3.new(tip.X, floorY(), tip.Z)
-	-- their head is v.headUp studs up their body from their root: lying, that's toward him
-	local at = head + ahead * v.headUp + Vector3.new(0, VICTIM_BACK, 0)
-	-- their front faces up (so their back vector points down), their head toward him
-	local up, back = -ahead, -Vector3.yAxis
-	return CFrame.fromMatrix(at, up:Cross(back), up, back), ahead
+	-- (the chisel's tip on the back of their head: its centre half the head's depth further on)
+	local head = Vector3.new(tip.X, floorY(), tip.Z) + ahead * v.headBack
+	-- their head is v.headUp studs up their body from their root: lying, that's away from him
+	local reach = v.headUp * (v.waist and math.cos(PRONE_ARCH * rise) or 1)
+	local at = head - ahead * reach + Vector3.new(0, VICTIM_BACK, 0)
+	-- their front faces down (so their back vector points up), their head away from him
+	local up, back = ahead, Vector3.yAxis
+	local frame = CFrame.fromMatrix(at, up:Cross(back), up, back)
+	if not v.waist then frame *= CFrame.Angles(PRONE_ARCH * rise, 0, 0) end   -- (no waist: tip it all)
+	return frame, ahead
 end
+
+-- The face-down pose (amount 0..1 of the way into it; rise 0..1 of the push up and the reach; k for
+-- the tremble). Joint angles as Victims': about X a limb swings forward (+, here toward the floor),
+-- an upright torso or head tips back (+, here up off the floor); the left limb goes out with -.
+-- Worked out each frame into v.pose, and set just before physics (posing, below): an avatar's
+-- Animator writes its joints after the render step, so angles set then never show.
+local function pronePose(v, amount, rise, k)
+	local j = v.joints
+	v.pose = {}
+	local function set(joint, cf) if joint then v.pose[joint] = { cf, amount } end end
+	local arch = PRONE_ARCH * rise
+	local shake = math.sin(k * 31) * 0.04 * rise
+	-- (twisted a little, the reaching shoulder leading; the head turned back to look ahead)
+	set(v.waist, CFrame.Angles(arch, 0, PRONE_TWIST * rise))
+	-- looking up: the head lifted back off the floor, toward the way they face
+	set(j.Neck, CFrame.Angles(lerp(0.2, 1.05, rise) - arch * 0.5, 0, -PRONE_TWIST * rise))
+	-- the left arm pushing them up: the upper arm straight down under the shoulder, the forearm flat
+	-- on the floor ahead
+	set(j.LeftShoulder, CFrame.Angles(lerp(0.4, math.pi / 2 - arch, rise), 0, lerp(-0.5, -0.2, rise)))
+	set(j.LeftElbow, CFrame.Angles(lerp(0.3, 1.45, rise), 0, 0))
+	-- the right arm stretched out past their head, just off the floor, trembling
+	set(j.RightShoulder, CFrame.Angles(lerp(0.4, math.pi - arch - 0.35, rise) + shake, 0, lerp(0.5, 0.15, rise) + shake * 0.5))
+	set(j.RightElbow, CFrame.Angles(lerp(0.3, 0.05, rise), 0, 0))
+	-- legs out behind them, a little apart, one knee bent with the shin lifted
+	set(j.LeftHip, CFrame.Angles(0, 0, -0.12))
+	set(j.RightHip, CFrame.Angles(0.05, 0, 0.1))
+	set(j.LeftKnee, CFrame.Angles(-0.15, 0, 0))
+	set(j.RightKnee, CFrame.Angles(-0.7, 0, 0))
+end
+
+local posing = {}   -- victim -> the monster's state (while it's still his victim)
+RunService.PreSimulation:Connect(function()
+	for v, mt in posing do
+		if mt.victim ~= v or not v.character.Parent then
+			posing[v] = nil
+		elseif v.pose then
+			for joint, set in v.pose do joint.Transform = joint.Transform:Lerp(set[1], set[2]) end
+		end
+	end
+end)
 
 local function updateVictim(model, mt)
 	local killStart = model:GetAttribute("KillStart")
@@ -417,9 +469,12 @@ local function updateVictim(model, mt)
 		if root then
 			character.Archivable = true
 			local head = character:FindFirstChild("Head")
+			local waist = character:FindFirstChild("Waist", true)
 			mt.victim = { character = character, root = root, from = root.CFrame, copy = character:Clone(),
 				start = killStart, joints = Victims.joints(character),
-				headUp = head and math.max(0.5, root.CFrame:PointToObjectSpace(head.Position).Y) or 1.6 }
+				waist = waist and (waist:IsA("Motor6D") or waist:IsA("AnimationConstraint")) and waist or nil,
+				headUp = head and math.max(0.5, root.CFrame:PointToObjectSpace(head.Position).Y) or 1.6,
+				headBack = head and head.Size.Z / 2 or 0.6 }
 		end
 	end
 	local v = mt.victim
@@ -432,17 +487,13 @@ local function updateVictim(model, mt)
 			v.hidden = hidden
 			Victims.hide(v.character, hidden)
 		end
-		local lying, ahead = lyingFrame(model, mt, v)
+		local rise = smooth((k - K.KNOCK) / PRONE_RISE)
+		local lying, ahead = lyingFrame(model, mt, v, rise)
 		v.root.CFrame = v.from:Lerp(lying, smooth(k / K.KNOCK))
 		v.away = ahead
 		if v.joints then
-			-- limp on their back, one hand reaching up toward him, trembling
-			Victims.limp(v.joints, smooth(k / K.KNOCK), true)
-			local reach = smooth((k - K.KNOCK) / 0.2)
-			local arm = v.joints.RightShoulder
-			if arm and reach > 0 then
-				arm.Transform = arm.Transform:Lerp(CFrame.Angles(1.55 + math.sin(k * 30) * 0.05, 0, 0.15), reach)
-			end
+			pronePose(v, smooth(k / K.KNOCK), rise, k)
+			posing[v] = mt
 		end
 		return
 	end

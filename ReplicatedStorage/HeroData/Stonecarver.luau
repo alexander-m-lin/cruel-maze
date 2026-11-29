@@ -21,8 +21,8 @@ return {
 	-- SHATTER's execution, in seconds from the catch (the capture counts at the knockdown). The
 	-- server holds the victim (and him) this long; HeroVisuals.Stonecarver draws it.
 	kill = {
-		KNOCK = 0.3,     -- shoved onto their back on the floor before him (one hand reaching up)
-		CHISEL = 0.55,   -- he bends over them, the chisel set against their head...
+		KNOCK = 0.3,     -- knocked face down before him (then they push up a little and reach out)
+		CHISEL = 0.55,   -- he bends over them, the chisel set against the back of their head...
 		RAISE = 0.85,    -- ...the hammer raised high...
 		STRIKE = 1.1,    -- ...and brought down: they shatter into pieces
 		RELEASE = 1.1,   -- (the server removes the body just after this)

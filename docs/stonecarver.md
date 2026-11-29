@@ -10,7 +10,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - Body: `ServerStorage.StonecarverRig` (concept B, kinematic joints, 1.25x), animated by `HeroVisuals/Stonecarver`.
 - **Shatter:**
   - An auto-targeted catch, then the execution (`kill` in HeroData).
-  - He shoves them onto their back, crouches over them with the chisel at their head and raises the hammer.
+  - He knocks them face down, head away from him; they look up, push up a little on the left arm and reach out along the floor with the right. He crouches over them with the chisel at the back of their head and raises the hammer.
   - At the strike (1.1 s) they shatter (`Victims.shatter`), and the pieces fly away from him.
   - Checked with a dummy: the pose in a frozen frame, then the pieces.
 - **Carve:**

@@ -168,8 +168,8 @@ hammer and chisel in hand; notes and open items in [docs/stonecarver.md](docs/st
 deliberate walk, the head turning slowly:
 - **Left click: Shatter** (5 s). Auto-targeted like Tear Asunder: the nearest survivor he can see
   in front of him within 8 studs, a 0.3-second windup (hammer up, chisel forward), caught if
-  still within 16 studs in a clear line. He shoves them onto their back, crouches over them with
-  the chisel at their head, raises the hammer and brings it down: they shatter into pieces.
+  still within 16 studs in a clear line. He knocks them face down (they look up, push up on one arm
+  and reach out with the other), crouches over them with the chisel at the back of their head, raises the hammer and brings it down: they shatter into pieces.
 - **Q: Carve** (20 s). A Weeping Effigy appears just in front of him (pulled back out of walls and
   sanctuaries): a stone zombie a little taller than him that roams the maze in stop-and-go fits
   (20 studs a second overall), hunched, crawling on its club hands or bounding, twitching. It goes
