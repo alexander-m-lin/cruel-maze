@@ -26,7 +26,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 - **AI Stonecarver** (reworked 2026-11-29, the user's rules):
   - Shatters whenever a survivor is within its range (8 studs) in a clear line, chased or not.
   - Carves whenever Carve is ready, just ahead of him.
-  - Petrifies to his effigy that's been watched without a break for 2+ s (`PETRIFY_WATCHED` in MonsterAI; the longest-watched first). Petrify comes before Carve.
+  - Petrifies to his effigy that's been watched without a break for 2+ s (`PETRIFY_WATCHED` in MonsterAI; the longest-watched first), once someone watching it is within Petrify's 35-stud stun range (not encrypted, not in a sanctuary). Watching counts from 80 studs, so without that it burst out where nobody could be stunned. Petrify comes before Carve.
 - **Survivor bots:**
   - A bot faces an effigy within 30 studs in a clear line when no monster is within 35, paying the facing-rule slowdown.
   - It faces away from one cracking within 45.

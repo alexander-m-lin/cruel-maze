@@ -546,18 +546,21 @@ brains.Minotaur = function(self, targets)
 	end
 end
 
--- STONECARVER: Petrify (E) to his effigy that's been watched longest, once a survivor has kept
--- it in sight for PETRIFY_WATCHED seconds (whoever's looking is the one he bursts out in front of);
+-- STONECARVER: Petrify (E) to his effigy that's been watched longest, once it's been watched for
+-- PETRIFY_WATCHED seconds and someone watching it is near enough to be stunned (within its
+-- stunRange, not encrypted or in a sanctuary: watching counts from much further, VIEW_RANGE);
 -- else Carve (Q) whenever it's ready, just ahead of him. (Shatter: tryDevour, at anyone in range.)
 local PETRIFY_WATCHED = 2           -- seconds an effigy of his has been watched without a break
 brains.Stonecarver = function(self, targets)
 	local effigies = Abilities.effigies()
+	local petrifyDef = Heroes.get("Stonecarver").abilities.Ultimate
 	if effigies and Abilities.ready(self, "Ultimate") then
 		local now = os.clock()
 		local best, since
 		for _, e in effigies.list do
 			if e.owner ~= self or not e.active or e.petrifying or not e.watchedSince then continue end
-			if now - e.watchedSince >= PETRIFY_WATCHED and (not since or e.watchedSince < since) then
+			if now - e.watchedSince >= PETRIFY_WATCHED and e.watcherDistance and e.watcherDistance <= petrifyDef.stunRange
+				and (not since or e.watchedSince < since) then
 				best, since = e, e.watchedSince
 			end
 		end

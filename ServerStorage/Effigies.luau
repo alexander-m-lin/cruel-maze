@@ -233,13 +233,22 @@ local function present(survivor)
 	return not survivor:GetAttribute("Seized") and not survivor:GetAttribute("Respawning")
 end
 
+-- (and, second, how far off is the nearest watcher Petrify could stun: not encrypted, not in a
+-- sanctuary; nil if none)
 function Effigy:isWatched(survivors)
 	local m = self.manager
+	local watched, nearest = false, nil
 	for _, survivor in survivors do
 		local root = present(survivor) and rootOf(survivor)
-		if root and m:inSight(root.Position, root.CFrame.LookVector, self.pos, false) then return true end
+		if root and m:inSight(root.Position, root.CFrame.LookVector, self.pos, false) then
+			watched = true
+			if not Protection.encrypted(survivor) and not m.objectives:IsSafe(root.Position) then
+				local d = flat(root.Position - self.pos).Magnitude
+				if not nearest or d < nearest then nearest = d end
+			end
+		end
 	end
-	return false
+	return watched, nearest
 end
 
 -- who it can see now (its own eyes, or revealed): the nearest
@@ -323,7 +332,8 @@ function Effigy:Step(dt, survivors)
 	if not (self.active and self.model) then return end
 	local now = os.clock()
 
-	local watched = self:isWatched(survivors)
+	local watched, watcherDistance = self:isWatched(survivors)
+	self.watcherDistance = watcherDistance      -- (the AI Stonecarver's Petrify)
 	if watched ~= self.watched then
 		self.watched = watched
 		self.watchedSince = watched and now or nil   -- (os.clock: the AI Stonecarver's Petrify)
