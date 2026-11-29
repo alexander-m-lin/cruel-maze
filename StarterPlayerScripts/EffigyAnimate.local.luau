@@ -1,0 +1,434 @@
+-- Moves and animates every Weeping Effigy's body on this computer (models tagged "Effigy").
+--
+-- 1. MOVEMENT. The server publishes where an effigy is in its "Pivot" attribute (it moves in fits and
+--    starts: ServerStorage.EffigyGait); the body is shown INTERP_DELAY in the past, slid between
+--    updates, as MonsterAnimate does for monsters. Its speed is measured from that, for the gait.
+-- 2. THE GAIT (procedural: every joint's angle worked out each frame). A stone zombie that moves on
+--    arms and legs: it switches, every few seconds, between a hunched STAGGER (long arms dangling and
+--    swinging) and a CRAWL (bent low, the club hands planting on the floor and pulling it along in a
+--    diagonal walk), sometimes a BOUND (both hands plant, the legs hop through). Each step's reach and
+--    lift is a little different, the right leg (the shorter one) drags its toes, and it lurches
+--    deeper when it surges forward. Feet and planted hands are placed by inverse kinematics, so they
+--    stay put on the floor as the stride advances with distance travelled.
+-- 3. TWITCHES. Every fraction of a second a joint snaps (in a frame or two) to an odd angle and holds
+--    it a moment before snapping back: the head most often, then shoulders, elbows, wrists, the
+--    waist, now and then the whole body. Now and then a tremor shakes it all for a moment.
+-- 4. WATCHED (its "Watched" attribute, set by the server): it stops dead, mid-stride, mid-twitch, on
+--    that frame, and nothing moves until it's unwatched. If it was watched only a moment ago (you
+--    glanced away and back), it may instead be found in one of the POSES: it moved while you
+--    weren't looking.
+--
+-- Angles: limbs measured from hanging straight down, positive = swung forward (so pi/2 = straight
+-- ahead, pi = straight up). Rotating a joint about X by a adds a to that angle for everything below
+-- it, so an upright torso tips *back* for a positive angle: the hunch is a negative waist angle.
+-- The side view used below is (forward, up) in the body's own frame (forward = its LookVector).
+
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+
+---------------------------------------------------------------- tuning
+local HUNCH_STAGGER = 0.4     -- waist forward lean (radians) when staggering...
+local HUNCH_CRAWL = 1.1       -- ...and crawling
+local CROUCH = 0.3            -- how low the crawl crouches (of the leg's length)
+local REACH = 0.32            -- how far the legs swing (radians), at its set speed
+local LIFT = 0.13             -- how high a stepping foot lifts (of the leg's length)
+local ARM_LIFT = 0.12         -- ...and a crawling hand (of the arm's length)
+local ARM_AHEAD = 0.12        -- crawling hands plant this far ahead of the shoulders (of the arm's length)
+local LIMP = 0.5              -- the right foot lifts this much less, and scuffs its toes
+local STEP_VARY = 0.3         -- each step's reach varies by up to this much (0.3 = 30%)
+local STYLE_EVERY = { 1.2, 3.5 }    -- seconds between changes of gait
+local TWITCH_EVERY = { 0.08, 0.7 }  -- seconds between twitches
+local TWITCH_HOLD = { 0.05, 1.1 }   -- how long a twitch holds (mostly short)
+local TWITCH_SNAP = 40        -- how fast a twitch snaps to its angle and back (higher = jerkier)
+local TREMOR_EVERY = { 2, 7 } -- seconds between tremors
+local TREMOR = 0.07           -- how hard a tremor shakes the joints (radians)
+local SNAP_GLANCE = 1.5       -- watched again within this many seconds of being watched...
+local SNAP_CHANCE = 0.6       -- ...and it may be found in a new pose, this often
+local INTERP_DELAY = 0.08
+
+-- What snaps where, how often (weight) and how far at most (pitch, yaw, roll)
+local TWITCHES = {
+	{ "Neck", 4, Vector3.new(0.7, 1.2, 0.8) },
+	{ "Waist", 1.3, Vector3.new(0.3, 0.45, 0.3) },
+	{ "LeftShoulder", 1.4, Vector3.new(0.8, 0.4, 0.5) },
+	{ "RightShoulder", 1.4, Vector3.new(0.8, 0.4, 0.5) },
+	{ "LeftElbow", 1, Vector3.new(0.9, 0.2, 0.2) },
+	{ "RightElbow", 1, Vector3.new(0.9, 0.2, 0.2) },
+	{ "LeftWrist", 1, Vector3.new(1.0, 0.5, 0.5) },
+	{ "RightWrist", 1, Vector3.new(1.0, 0.5, 0.5) },
+	{ "Root", 0.6, Vector3.new(0.12, 0.3, 0.15) },
+	{ "LeftHip", 0.4, Vector3.new(0.35, 0.2, 0.15) },
+	{ "RightHip", 0.4, Vector3.new(0.35, 0.2, 0.15) },
+}
+local TWITCH_TOTAL = 0
+for _, t in TWITCHES do TWITCH_TOTAL += t[2] end
+
+-- THE POSES it can be caught in. hunch/crouch as the gait's (crouch: of the leg's length); feet:
+-- (forward of the hip, lift) in leg lengths; arms: { upper arm, forearm, out to the side } as limb
+-- angles; neck and waist: (pitch: + = back, yaw, roll)
+local POSES = {
+	{ -- reaching for you, head cocked
+		hunch = 0.6, crouch = 0.12, footL = Vector2.new(0.22, 0), footR = Vector2.new(-0.2, 0),
+		armL = { -0.3, 0.3, 0.25 }, armR = { 2.3, 2.5, 0.2 },
+		neck = Vector3.new(0.9, -0.7, 0.7), waist = Vector2.new(0.5, 0.15),
+	},
+	{ -- clawing at its own head, crouched
+		hunch = 1.0, crouch = 0.3, footL = Vector2.new(0.15, 0), footR = Vector2.new(-0.12, 0),
+		armL = { 2.9, 3.4, 0.35 }, armR = { 2.5, 2.0, 0.45 },
+		neck = Vector3.new(-0.3, 0.3, -0.9), waist = Vector2.new(-0.3, -0.2),
+	},
+	{ -- lunging along the floor, looking up at you sideways
+		hunch = 1.4, crouch = 0.42, footL = Vector2.new(-0.3, 0), footR = Vector2.new(0.25, 0),
+		armL = { 1.3, 1.1, 0.1 }, armR = { -0.2, 0.3, 0.3 },
+		neck = Vector3.new(1.4, 1.2, 0.4), waist = Vector2.new(0.4, 0.3),
+	},
+	{ -- twisted and splayed, one foot raised
+		hunch = 0.3, crouch = 0.15, footL = Vector2.new(0.05, 0), footR = Vector2.new(0.12, 0.18),
+		armL = { 0.4, 1.3, 1.3 }, armR = { 0.2, -0.4, 1.0 },
+		neck = Vector3.new(0.2, -1.3, -0.8), waist = Vector2.new(0.8, -0.3),
+	},
+	{ -- head thrown back, arms held out ahead
+		hunch = 0.2, crouch = 0.08, footL = Vector2.new(0.1, 0), footR = Vector2.new(-0.08, 0),
+		armL = { 1.3, 1.5, 0.05 }, armR = { 1.0, 1.7, 0.1 },
+		neck = Vector3.new(1.5, 0.2, 0.8), waist = Vector2.new(0, 0.25),
+	},
+}
+
+---------------------------------------------------------------- helpers
+local function lerp(a, b, t) return a + (b - a) * t end
+local function rand(range) return lerp(range[1], range[2], math.random()) end
+local function ang(v: Vector2) return math.atan2(v.X, -v.Y) end           -- limb angle of a direction
+local function dir(a) return Vector2.new(math.sin(a), -math.cos(a)) end    -- direction of a limb angle
+local function rot(v: Vector2, a)                                          -- turn by a joint angle
+	return Vector2.new(v.X * math.cos(a) - v.Y * math.sin(a), v.Y * math.cos(a) + v.X * math.sin(a))
+end
+
+-- Two-bone reach from origin toward target (lengths a then b): the angles of the two bones.
+-- bend +1 = the middle joint forward (a knee), -1 = backward (an elbow)
+local function ik(origin: Vector2, target: Vector2, a, b, bend)
+	local d = target - origin
+	local dist = math.clamp(d.Magnitude, math.abs(a - b) + 1e-3, a + b - 1e-3)
+	local first = ang(d) + bend * math.acos(math.clamp((a * a + dist * dist - b * b) / (2 * a * dist), -1, 1))
+	local mid = origin + dir(first) * a
+	return first, ang(target - mid)
+end
+
+-- foot (or crawling hand) relative to its hip: planted for the first half of the cycle, sliding back
+-- from +reach to -reach as the body goes forward, then arcing forward through the air
+local function stepAt(phase, reach)
+	if phase < 0.5 then return reach * (1 - 4 * phase), 0 end
+	local q = (phase - 0.5) / 0.5
+	return -reach * math.cos(math.pi * q), math.sin(math.pi * q)
+end
+
+---------------------------------------------------------------- per-effigy state
+local effigies = {}
+
+local function track(model)
+	if effigies[model] then return end
+	local j = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("Motor6D") then j[d.Name] = d end
+	end
+	for _, name in { "Root", "Waist", "Neck", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow",
+		"LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" } do
+		if not j[name] then
+			-- (its parts may still be arriving: try again shortly)
+			if model.Parent then task.delay(0.5, track, model) end
+			return
+		end
+	end
+	for _, name in { "LeftFoot", "RightFoot", "LeftHand", "RightHand" } do
+		if not model:FindFirstChild(name, true) then
+			if model.Parent then task.delay(0.5, track, model) end
+			return
+		end
+	end
+	for _, m in j do m.Transform = CFrame.identity end
+
+	-- the rest pose, side view, in the body's own frame
+	local pivot = model:GetPivot()
+	local function side(p: Vector3)
+		local o = pivot:PointToObjectSpace(p)
+		return Vector2.new(-o.Z, o.Y)
+	end
+	local function at(name) local m = j[name] return side((m.Part0.CFrame * m.C0).Position) end
+	local function bottom(part) return side(part.Position - Vector3.new(0, part.Size.Y / 2, 0)) end
+	local floor = math.min(bottom(model:FindFirstChild("LeftFoot", true)).Y, bottom(model:FindFirstChild("RightFoot", true)).Y)
+	local R = { floor = floor, waist = at("Waist"), root = at("Root") }
+	for _, sd in { "Left", "Right" } do
+		local s, e = at(sd .. "Shoulder"), at(sd .. "Elbow")
+		local tip = bottom(model:FindFirstChild(sd .. "Hand", true))
+		local h, k, a = at(sd .. "Hip"), at(sd .. "Knee"), at(sd .. "Ankle")
+		R[sd] = {
+			shoulder = s, upper = (e - s).Magnitude, fore = (tip - e).Magnitude,
+			upperRest = ang(e - s), foreRest = ang(tip - e),
+			hip = h, thigh = (k - h).Magnitude, shin = (a - k).Magnitude,
+			thighRest = ang(k - h), shinRest = ang(a - k), ankleUp = a.Y - floor,
+		}
+	end
+
+	effigies[model] = {
+		model = model, j = j, rest = R, samples = {},
+		legLength = R.Left.thigh + R.Left.shin,
+		armLength = R.Left.upper + R.Left.fore,
+		t = math.random() * 10, phase = math.random(), speed = 0, lastSpeed = 0, lurch = 0,
+		crawl = 0, crawlTo = 0, bound = 0, boundTo = 0, styleAt = 0,
+		offsets = { legL = 0, legR = 0.5, armL = 0.5, armR = 0 },
+		steps = {}, lastPhase = {},
+		twitch = {}, twitchAt = 0, tremorAt = rand(TREMOR_EVERY), tremorUntil = 0,
+		tilt = (math.random() < 0.5 and -1 or 1) * rand({ 0.2, 0.45 }),
+		frozen = false, unwatchedAt = -100,
+	}
+	local s = effigies[model]
+	local function record()
+		local cf = model:GetAttribute("Pivot")
+		if typeof(cf) ~= "CFrame" then return end
+		table.insert(s.samples, { t = os.clock(), cf = cf })
+		if #s.samples > 20 then table.remove(s.samples, 1) end
+	end
+	record()
+	model:GetAttributeChangedSignal("Pivot"):Connect(record)
+end
+
+local function smoothPivot(s)
+	local samples = s.samples
+	local n = #samples
+	if n == 0 then return nil end
+	local at = os.clock() - INTERP_DELAY
+	if at >= samples[n].t then return samples[n].cf end
+	for i = n - 1, 1, -1 do
+		local a, b = samples[i], samples[i + 1]
+		if at >= a.t then
+			if (b.cf.Position - a.cf.Position).Magnitude > 20 then return b.cf end
+			return a.cf:Lerp(b.cf, (at - a.t) / (b.t - a.t))
+		end
+	end
+	return samples[1].cf
+end
+
+---------------------------------------------------------------- posing
+-- Sets every joint from a pose description P (see POSES; the gait makes one each frame too, with
+-- arm angles worked out already) plus the twitches and tremor.
+local function apply(s, P)
+	local j, R = s.j, s.rest
+	local L = s.legLength
+	local drop = P.crouch * L
+	local tw = s.twitch
+	local function off(name)
+		local t = tw[name]
+		local v = t and t.now or Vector3.zero
+		if s.tremor > 0 then
+			v += Vector3.new(math.noise(s.t * 31, #name), math.noise(s.t * 29, #name + 7), math.noise(s.t * 33, #name + 13)) * s.tremor
+		end
+		return v
+	end
+	local function set(name, pitch, yaw, roll)
+		local o = off(name)
+		j[name].Transform = CFrame.Angles(pitch + o.X, yaw + o.Y, roll + o.Z)
+	end
+
+	-- body: the root drops (bending the legs), the waist hunches forward
+	local o = off("Root")
+	j.Root.Transform = CFrame.new(0, -drop, 0) * CFrame.Angles(o.X, o.Y, (P.rootRoll or 0) + o.Z)
+	set("Waist", -P.hunch, P.waist.X, P.waist.Y)
+	set("Neck", P.neck.X, P.neck.Y, P.neck.Z)
+
+	-- legs: each foot where P says, by IK from its hip (knee forward); the ankle keeps the foot flat
+	for _, sd in { "Left", "Right" } do
+		local r = R[sd]
+		local foot = P["foot" .. sd:sub(1, 1)]
+		local hip = r.hip + Vector2.new(0, -drop)
+		local target = Vector2.new(hip.X + foot.X * L, R.floor + r.ankleUp + foot.Y * L)
+		local thigh, shin = ik(hip, target, r.thigh, r.shin, 1)
+		local hipA = thigh - r.thighRest
+		local kneeA = shin - thigh + r.thighRest - r.shinRest
+		local spread = (sd == "Left" and -1 or 1) * (P.spread or 0.05)
+		set(sd .. "Hip", hipA, 0, spread)
+		set(sd .. "Knee", kneeA, 0, 0)
+		set(sd .. "Ankle", -(hipA + kneeA) - (sd == "Right" and (P.scuff or 0) or 0), 0, -spread)
+	end
+
+	-- arms: world limb angles -> joint angles (the shoulder hangs from the hunched torso)
+	for _, sd in { "Left", "Right" } do
+		local r = R[sd]
+		local arm = P["arm" .. sd:sub(1, 1)]
+		local upper, fore, out = arm[1], arm[2], arm[3]
+		local shoulderA = upper + P.hunch - r.upperRest
+		local elbowA = fore - upper + r.upperRest - r.foreRest
+		local side = sd == "Left" and -1 or 1
+		set(sd .. "Shoulder", shoulderA, 0, side * out)
+		set(sd .. "Elbow", math.max(elbowA, -0.15), 0, 0)
+		if j[sd .. "Wrist"] then set(sd .. "Wrist", arm[4] or 0, 0, 0) end
+	end
+end
+
+local function shoulderAt(s, sd, hunch, crouch)
+	local R = s.rest
+	local waist = R.waist + Vector2.new(0, -crouch * s.legLength)
+	return waist + rot(R[sd].shoulder - R.waist, -hunch)
+end
+
+---------------------------------------------------------------- the gait
+local function gait(s, dt)
+	local speed = s.speed
+	local L, A = s.legLength, s.armLength
+	local move = math.clamp(speed / 5, 0, 1)
+
+	-- the style: stagger (0) .. crawl (1), and sometimes bounding
+	if s.t >= s.styleAt then
+		s.styleAt = s.t + rand(STYLE_EVERY)
+		local r = math.random()
+		s.crawlTo = r < 0.4 and 1 or r < 0.65 and 0.55 or 0.05
+		s.boundTo = (s.crawlTo == 1 and math.random() < 0.35) and 1 or 0
+	end
+	s.crawl += (s.crawlTo - s.crawl) * math.min(1, dt * 3)
+	s.bound += (s.boundTo - s.bound) * math.min(1, dt * 3)
+	local crawl = s.crawl
+
+	-- a surge forward lurches it deeper, a stall rocks it back
+	local accel = (speed - s.lastSpeed) / math.max(dt, 1e-3)
+	s.lastSpeed = speed
+	s.lurch += (math.clamp(accel * 0.012, -0.2, 0.4) - s.lurch) * math.min(1, dt * 8)
+
+	-- the stride advances with distance travelled
+	local pace = math.clamp(speed / 20, 0, 1.5)
+	local reach = L * math.sin(REACH * lerp(0.75, 1.25, pace / 1.5)) * move
+	local stride = math.max(1.5, 4 * reach)
+	s.phase = (s.phase + dt * speed / stride) % 1
+
+	-- each limb's place in the cycle: a diagonal walk (left arm with the right leg), or bounding
+	-- (both hands together, then both feet); changes of gait shuffle the limbs into place
+	local targets = {
+		legL = lerp(0, 0.5, s.bound), legR = 0.5,
+		armL = lerp(0.5, 0, s.bound), armR = 0,
+	}
+	local phases = {}
+	for limb, target in targets do
+		s.offsets[limb] += (target - s.offsets[limb]) * math.min(1, dt * 6)
+		local p = (s.phase + s.offsets[limb]) % 1
+		-- a new step: its own reach and lift
+		if not s.steps[limb] or (s.lastPhase[limb] < 0.5 and p >= 0.5) then
+			s.steps[limb] = { reach = 1 + (math.random() * 2 - 1) * STEP_VARY, lift = rand({ 0.5, 1.4 }) }
+		end
+		s.lastPhase[limb] = p
+		phases[limb] = p
+	end
+
+	-- feet
+	local function foot(limb, limp)
+		local step = s.steps[limb]
+		local x, up = stepAt(phases[limb], reach * step.reach)
+		return Vector2.new(x / L, up * LIFT * step.lift * move * (1 - limp))
+	end
+	local footL, footR = foot("legL", 0), foot("legR", LIMP)
+	-- the body sinks so a planted, straight leg still reaches the floor, and crouches to crawl
+	local planted = math.max(phases.legL < 0.5 and math.abs(footL.X) or 0, phases.legR < 0.5 and math.abs(footR.X) or 0)
+	local crouch = math.max(crawl * CROUCH, 1 - math.sqrt(math.max(0, 1 - planted * planted))) + 0.02 * crawl
+	local hunch = lerp(HUNCH_STAGGER, HUNCH_CRAWL, crawl) + s.lurch
+
+	-- arms: crawling, each hand plants on the floor ahead of its shoulder and pulls back (IK, elbow
+	-- back); staggering, they dangle and swing, lagging behind the body
+	local function arm(limb, sd)
+		local r = s.rest[sd]
+		local step = s.steps[limb]
+		local p = phases[limb]
+		local sh = shoulderAt(s, sd, hunch, crouch)
+		local x, up = stepAt(p, reach * step.reach)
+		local target = Vector2.new(sh.X + ARM_AHEAD * A + x, s.rest.floor + 0.25 + up * ARM_LIFT * A * step.lift * move)
+		local upperIK, foreIK = ik(sh, target, r.upper, r.fore, -1)
+		local swing = math.sin(p * math.pi * 2 + math.pi / 2) * 0.28 * move
+		local upperD = swing + 0.05
+		local foreD = upperD + 0.18 + math.sin(p * math.pi * 2 - 0.6) * 0.2 * move
+		local out = lerp(0.06, 0.16, crawl)
+		local wrist = lerp(math.sin(p * math.pi * 2 - 1.2) * 0.3 * move, -0.25, crawl)
+		return { lerp(upperD, upperIK, crawl), lerp(foreD, foreIK, crawl), out, wrist }
+	end
+
+	local p = s.phase * math.pi * 2
+	return {
+		hunch = hunch, crouch = crouch, footL = footL, footR = footR,
+		armL = arm("armL", "Left"), armR = arm("armR", "Right"),
+		spread = lerp(0.04, 0.1, crawl),
+		scuff = LIMP * 0.5 * footR.Y / math.max(LIFT * 0.5, 1e-3),
+		rootRoll = math.sin(p) * 0.07 * move,
+		waist = Vector2.new(-math.sin(p) * 0.18 * move, -math.sin(p) * 0.05 * move),
+		-- the head looks ahead from the hunch (tipped back), cocked to one side, wandering
+		neck = Vector3.new(hunch * 0.75 + math.noise(s.t * 0.4, 1) * 0.3, math.noise(s.t * 0.3, 2) * 0.5, s.tilt + math.noise(s.t * 0.5, 3) * 0.2),
+	}
+end
+
+local function twitches(s, dt)
+	local busy = s.speed < 8 and 0.5 or 1     -- stalled, it twitches more
+	if s.t >= s.twitchAt then
+		s.twitchAt = s.t + rand(TWITCH_EVERY) * busy
+		local r = math.random() * TWITCH_TOTAL
+		for _, t in TWITCHES do
+			r -= t[2]
+			if r <= 0 then
+				local m = t[3]
+				local hold = TWITCH_HOLD[1] + (TWITCH_HOLD[2] - TWITCH_HOLD[1]) * math.random() ^ 2
+				s.twitch[t[1]] = {
+					now = s.twitch[t[1]] and s.twitch[t[1]].now or Vector3.zero,
+					to = Vector3.new((math.random() * 2 - 1) * m.X, (math.random() * 2 - 1) * m.Y, (math.random() * 2 - 1) * m.Z),
+					untilT = s.t + hold,
+				}
+				break
+			end
+		end
+	end
+	for name, t in s.twitch do
+		local goal = s.t < t.untilT and t.to or Vector3.zero
+		t.now = t.now:Lerp(goal, math.min(1, dt * TWITCH_SNAP))
+		if s.t >= t.untilT and t.now.Magnitude < 0.01 then s.twitch[name] = nil end
+	end
+	if s.t >= s.tremorAt then
+		s.tremorAt = s.t + rand(TREMOR_EVERY)
+		s.tremorUntil = s.t + rand({ 0.3, 0.9 })
+	end
+	s.tremor = s.t < s.tremorUntil and TREMOR or 0
+end
+
+---------------------------------------------------------------- the loop
+CollectionService:GetInstanceAddedSignal("Effigy"):Connect(function(m) task.defer(track, m) end)
+CollectionService:GetInstanceRemovedSignal("Effigy"):Connect(function(m) effigies[m] = nil end)
+for _, m in CollectionService:GetTagged("Effigy") do task.defer(track, m) end
+
+RunService.PreSimulation:Connect(function(dt)
+	for model, s in effigies do
+		if not model.Parent then
+			effigies[model] = nil
+			continue
+		end
+		-- watched: stop dead, on this frame (or, just glanced at again, be found in a new pose)
+		if model:GetAttribute("Watched") then
+			if not s.frozen then
+				s.frozen = true
+				if os.clock() - s.unwatchedAt < SNAP_GLANCE and math.random() < SNAP_CHANCE then
+					s.twitch = {}
+					s.tremor = 0
+					apply(s, POSES[math.random(#POSES)])
+				end
+			end
+			continue
+		end
+		if s.frozen then
+			s.frozen = false
+			s.unwatchedAt = os.clock()
+		end
+
+		local cf = smoothPivot(s)
+		if cf then
+			if s.shown and dt > 0 then
+				local moved = (cf.Position - s.shown.Position) * Vector3.new(1, 0, 1)
+				local measured = math.min(moved.Magnitude / dt, 60)
+				s.speed += (measured - s.speed) * math.min(1, dt * 10)
+			end
+			s.shown = cf
+			model:PivotTo(cf)
+		end
+		s.t += dt
+		twitches(s, dt)
+		apply(s, gait(s, dt))
+	end
+end)

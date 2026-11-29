@@ -42,6 +42,7 @@ local RunService = game:GetService("RunService")
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
+local CollectionService = game:GetService("CollectionService")
 
 local Config = require(ReplicatedStorage.Config)
 local Net = require(ReplicatedStorage.Net)
@@ -66,6 +67,7 @@ local Protection = require(ReplicatedStorage.Protection)
 local Encrypt = require(ServerStorage.Encrypt)
 local BotAbilities = require(ServerStorage.BotAbilities)
 local Scoreboard = require(ServerStorage.Scoreboard)
+local EffigyGait = require(ServerStorage.EffigyGait)
 
 local States, Roles = Config.States, Config.Roles
 
@@ -718,7 +720,10 @@ end
 --   "ward" / "falseRelic"             the Maze Master's ward or false relic there (their own rules)
 --   "concepts"                        a copy of every model in ServerStorage.ModelConcepts (character
 --                                     models being designed), in a row centred there, each gliding
---                                     round a small square to show every side; "clear" removes them
+--                                     round a small square to show every side; "clear" removes them.
+--                                     One with a "Gait" attribute "Effigy" moves as an effigy would
+--                                     (EffigyAnimate poses it): its own bigger square, at its real
+--                                     speed in lurches, stopping dead while a player faces it
 --   "fearAll"                         every survivor feared (as Instill Fear does)
 --   "freeze"                          AI monsters stop / start again
 --   "ready"                           your abilities are ready again
@@ -768,6 +773,10 @@ sandboxAction = function(player, action, at)
 		local toCamera = Vector3.new(Config.CAMERA_DIRECTION.X, 0, Config.CAMERA_DIRECTION.Z).Unit
 		local across = Vector3.new(-toCamera.Z, 0, toCamera.X)
 		local GAP, SIDE, SPEED, TURN = 9, 6, 8, 6   -- studs between, the square walked (studs), studs/s, turn rate
+		-- an effigy: its square (studs) and how far behind the row, its speed, turn rate, and the
+		-- sight that freezes it (studs, cone degrees: as a survivor's)
+		local EFFIGY_SIDE, EFFIGY_BACK, EFFIGY_SPEED, EFFIGY_TURN = 18, 16, 20, 10
+		local EFFIGY_SIGHT, EFFIGY_CONE = 80, 110
 		local widths, total = {}, 0
 		for i, model in models do
 			local _, size = model:GetBoundingBox()
@@ -793,12 +802,18 @@ sandboxAction = function(player, action, at)
 			local copy = model:Clone()
 			local humanoid = copy:FindFirstChildOfClass("Humanoid")
 			local root = humanoid and copy:FindFirstChild("HumanoidRootPart")
+			local effigy = copy:GetAttribute("Gait") == "Effigy"
 			for _, part in copy:GetDescendants() do
 				if part:IsA("BasePart") then
 					part.Anchored, part.CanCollide, part.CanQuery = root == nil or part == root, false, false
 				end
 			end
-			if root then
+			if effigy then
+				-- moved and posed on each player's computer (EffigyAnimate), from its Pivot attribute
+				if humanoid then humanoid:Destroy() end
+				copy.Parent = holder
+				CollectionService:AddTag(copy, "Effigy")
+			elseif root then
 				-- an AnimationController in place of the Humanoid (whose physics fights the anchored
 				-- root and goes limp), and kinematic joints the animation drives directly
 				humanoid:Destroy()
@@ -826,9 +841,13 @@ sandboxAction = function(player, action, at)
 			table.insert(walkers, {
 				model = copy,
 				boxToPivot = box:ToObjectSpace(copy:GetPivot()),
-				centre = spot + across * (offset + widths[i] / 2) + Vector3.new(0, size.Y / 2, 0),
+				-- an effigy's square is behind the row (further up the screen) and bigger
+				centre = spot + across * (offset + widths[i] / 2) + Vector3.new(0, size.Y / 2, 0)
+					- (effigy and toCamera * EFFIGY_BACK or Vector3.zero),
 				walked = (i - 1) * SIDE * 0.7,   -- not all in step
 				look = toCamera,
+				effigy = effigy,
+				seed = i * 7 + 3,
 			})
 			offset += widths[i] + GAP
 		end
@@ -837,14 +856,41 @@ sandboxAction = function(player, action, at)
 			if not holder.Parent then connection:Disconnect() return end
 			for _, w in walkers do
 				if w.model.Parent ~= holder then continue end
-				w.walked += SPEED * dt
-				local along = w.walked / SIDE
+				local side, speed = SIDE, SPEED
+				if w.effigy then
+					-- stops dead while any player faces it (within the cone and range of a survivor's sight)
+					local watched = false
+					local at = w.pos or w.centre
+					for _, player in Players:GetPlayers() do
+						local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+						if r then
+							local to = (at - r.Position) * Vector3.new(1, 0, 1)
+							local look = r.CFrame.LookVector * Vector3.new(1, 0, 1)
+							if to.Magnitude < EFFIGY_SIGHT and look.Magnitude > 0.01
+								and to.Unit:Dot(look.Unit) > math.cos(math.rad(EFFIGY_CONE / 2)) then
+								watched = true
+							end
+						end
+					end
+					w.model:SetAttribute("Watched", watched)
+					if watched then continue end
+					side = EFFIGY_SIDE
+					speed = EFFIGY_SPEED * EffigyGait.surge(workspace:GetServerTimeNow(), w.seed)
+				end
+				w.walked += speed * dt
+				local along = w.walked / side
 				local edge = math.floor(along) % 4
 				local from, to = corners[edge + 1], corners[(edge + 1) % 4 + 1]
-				local pos = w.centre + from:Lerp(to, along % 1) * (SIDE / 2)
+				local pos = w.centre + from:Lerp(to, along % 1) * (side / 2)
 				local heading = (to - from).Unit
-				w.look = w.look:Lerp(heading, math.min(1, TURN * dt)).Unit
-				w.model:PivotTo(CFrame.lookAt(pos, pos + w.look) * w.boxToPivot)
+				w.look = w.look:Lerp(heading, math.min(1, (w.effigy and EFFIGY_TURN or TURN) * dt)).Unit
+				local cf = CFrame.lookAt(pos, pos + w.look) * w.boxToPivot
+				w.pos = pos
+				if w.effigy then
+					w.model:SetAttribute("Pivot", cf)
+				else
+					w.model:PivotTo(cf)
+				end
 			end
 		end)
 		return true, ("%d concept%s"):format(#models, #models == 1 and "" or "s")
