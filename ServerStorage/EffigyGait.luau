@@ -1,42 +1,53 @@
--- The Weeping Effigy's lurching pace: it doesn't move at a steady speed but in fits, bursts and
--- stalls, so its approach is hard to judge. The server moves an effigy at its speed x surge(t, seed);
--- its body on each player's computer (EffigyAnimate) follows that movement, so the limbs lurch with it.
+-- The Weeping Effigy's stop-and-go: it doesn't move at a steady speed but in random-length cycles.
+-- A STOP: it halts dead (twitching where it stands, limbs left mid-stride). A GO: it lurches off at
+-- a random speed in a random gait, until the next stop. The speeds and lengths average about its set
+-- speed overall. The server moves an effigy at its speed x the multiplier; its "Style" attribute
+-- tells each player's computer (EffigyAnimate) which gait to show.
 --
--- Time is cut into beats of about BEAT seconds (jittered, so there's no steady rhythm). Each beat is
--- one of the PACES, chosen by chance from the effigy's seed and the beat's number (so it's the same
--- answer for the same moment), and the speed moves to the new beat's pace in the first EASE of it:
--- fast, so it lurches rather than accelerates.
+--   local gait = EffigyGait.new(seed)
+--   local multiplier, style = gait:Step(dt)   -- every frame
 
 local EffigyGait = {}
+EffigyGait.__index = EffigyGait
 
-EffigyGait.BEAT = 0.42
-EffigyGait.EASE = 0.3          -- of a beat
--- { multiplier, chance }: the multipliers average about 1, so the effigy keeps its set speed overall
-EffigyGait.PACES = {
-	{ 0.25, 0.25 },   -- stall: nearly stops, twitching
-	{ 1.0, 0.45 },    -- stride
-	{ 1.5, 0.30 },    -- lurch forward
-}
+EffigyGait.STOP = { 0.15, 0.4 }      -- seconds stopped
+EffigyGait.GO = { 0.6, 0.9 }         -- seconds going
+EffigyGait.GO_SPEED = { 0.9, 1.9 }   -- a go's speed, x the set speed (with the stops: about 1 overall)
+EffigyGait.EASE = 0.02               -- seconds to reach a go's speed, or to halt: abrupt
+-- the gaits a go can be in, and how often (see EffigyAnimate)
+EffigyGait.STYLES = { { "stagger", 0.25 }, { "hunch", 0.2 }, { "crawl", 0.35 }, { "bound", 0.2 } }
 
-local function paceOf(seed, beat)
-	local r = Random.new(seed * 100003 + beat):NextNumber()
-	for _, pace in EffigyGait.PACES do
-		r -= pace[2]
-		if r <= 0 then return pace[1] end
-	end
-	return 1
+function EffigyGait.new(seed: number)
+	local self = setmetatable({}, EffigyGait)
+	self.rng = Random.new(seed)
+	self.going = true
+	self.left = 0                    -- (starts a stop on the first step)
+	self.multiplier = 0
+	self.target = 0
+	self.style = "stagger"
+	return self
 end
 
--- The speed multiplier at time t (seconds, e.g. workspace:GetServerTimeNow()) for the effigy with
--- this seed (an integer)
-function EffigyGait.surge(t: number, seed: number): number
-	local warped = t / EffigyGait.BEAT + 0.35 * math.sin(t * 1.7 + seed)
-	local beat = math.floor(warped)
-	local into = (warped - beat) / EffigyGait.EASE
-	local now, before = paceOf(seed, beat), paceOf(seed, beat - 1)
-	local k = math.clamp(into, 0, 1)
-	k = k * k * (3 - 2 * k)
-	return before + (now - before) * k
+function EffigyGait:Step(dt: number): (number, string)
+	self.left -= dt
+	if self.left <= 0 then
+		local rng = self.rng
+		self.going = not self.going
+		if self.going then
+			self.left = rng:NextNumber(EffigyGait.GO[1], EffigyGait.GO[2])
+			self.target = rng:NextNumber(EffigyGait.GO_SPEED[1], EffigyGait.GO_SPEED[2])
+			local r = rng:NextNumber()
+			for _, style in EffigyGait.STYLES do
+				r -= style[2]
+				if r <= 0 then self.style = style[1] break end
+			end
+		else
+			self.left = rng:NextNumber(EffigyGait.STOP[1], EffigyGait.STOP[2])
+			self.target = 0
+		end
+	end
+	self.multiplier += (self.target - self.multiplier) * math.min(1, dt / EffigyGait.EASE)
+	return self.multiplier, self.style
 end
 
 return EffigyGait

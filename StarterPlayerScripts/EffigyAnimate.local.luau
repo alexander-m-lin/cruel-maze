@@ -4,13 +4,15 @@
 --    starts: ServerStorage.EffigyGait); the body is shown INTERP_DELAY in the past, slid between
 --    updates, as MonsterAnimate does for monsters. Its speed is measured from that, for the gait.
 -- 2. THE GAIT (procedural: every joint's angle worked out each frame). A stone zombie that moves on
---    arms and legs: it switches, every few seconds, between a hunched STAGGER (long arms dangling and
---    swinging) and a CRAWL (bent low, the club hands planting on the floor and pulling it along in a
---    diagonal walk), sometimes a BOUND (both hands plant, the legs hop through). Each step's reach and
---    lift is a little different, the right leg (the shorter one) drags its toes, and it lurches
---    deeper when it surges forward. Feet and planted hands are placed by inverse kinematics, so they
---    stay put on the floor as the stride advances with distance travelled.
--- 3. TWITCHES. Every fraction of a second a joint snaps (in a frame or two) to an odd angle and holds
+--    arms and legs, in stop-and-go fits (the server's ServerStorage.EffigyGait). Each go has its own
+--    speed and gait (the "Style" attribute): a hunched STAGGER (long arms dangling and swinging), a
+--    lower HUNCH, a CRAWL (bent low, the club hands planting on the floor and pulling it along in a
+--    diagonal walk) or a BOUND (both hands plant, the legs hop through). In a stop it halts with its
+--    limbs left mid-stride, and only the twitches move. Each step's reach and lift is a little
+--    different, the right leg (the shorter one) drags its toes, and it lurches deeper as a go starts.
+--    Feet and planted hands are placed by inverse kinematics, so they stay put on the floor as the
+--    stride advances with distance travelled.
+-- 3. TWITCHES. Every second or so a joint snaps (in a frame or two) to an odd angle and holds
 --    it a moment before snapping back: the head most often, then shoulders, elbows, wrists, the
 --    waist, now and then the whole body. Now and then a tremor shakes it all for a moment.
 -- 4. WATCHED (its "Watched" attribute, set by the server): it stops dead, mid-stride, mid-twitch, on
@@ -30,18 +32,26 @@ local CollectionService = game:GetService("CollectionService")
 local HUNCH_STAGGER = 0.4     -- waist forward lean (radians) when staggering...
 local HUNCH_CRAWL = 1.1       -- ...and crawling
 local CROUCH = 0.3            -- how low the crawl crouches (of the leg's length)
-local REACH = 0.32            -- how far the legs swing (radians), at its set speed
+local REACH = 0.5             -- how far the legs swing (radians), at its set speed: long, slow strides
 local LIFT = 0.13             -- how high a stepping foot lifts (of the leg's length)
 local ARM_LIFT = 0.12         -- ...and a crawling hand (of the arm's length)
 local ARM_AHEAD = 0.12        -- crawling hands plant this far ahead of the shoulders (of the arm's length)
 local LIMP = 0.5              -- the right foot lifts this much less, and scuffs its toes
 local STEP_VARY = 0.3         -- each step's reach varies by up to this much (0.3 = 30%)
-local STYLE_EVERY = { 1.2, 3.5 }    -- seconds between changes of gait
-local TWITCH_EVERY = { 0.08, 0.7 }  -- seconds between twitches
-local TWITCH_HOLD = { 0.05, 1.1 }   -- how long a twitch holds (mostly short)
+-- each gait (the server picks one for each go): how crawled (0 = upright stagger, 1 = on its hands)
+-- and whether it bounds (hands together, then feet together)
+local STYLES = {
+	stagger = { crawl = 0.05, bound = 0 },
+	hunch = { crawl = 0.55, bound = 0 },
+	crawl = { crawl = 1, bound = 0 },
+	bound = { crawl = 1, bound = 1 },
+}
+local STYLE_EASE = 5          -- how fast it changes into a go's gait
+local TWITCH_EVERY = { 0.5, 2.2 }   -- seconds between twitches: rare enough that each one startles
+local TWITCH_HOLD = { 0.25, 1.6 }   -- how long a twitch holds
 local TWITCH_SNAP = 40        -- how fast a twitch snaps to its angle and back (higher = jerkier)
-local TREMOR_EVERY = { 2, 7 } -- seconds between tremors
-local TREMOR = 0.07           -- how hard a tremor shakes the joints (radians)
+local TREMOR_EVERY = { 5, 12 } -- seconds between tremors
+local TREMOR = 0.06           -- how hard a tremor shakes the joints (radians)
 local SNAP_GLANCE = 1.5       -- watched again within this many seconds of being watched...
 local SNAP_CHANCE = 0.6       -- ...and it may be found in a new pose, this often
 local INTERP_DELAY = 0.08
@@ -173,7 +183,7 @@ local function track(model)
 		legLength = R.Left.thigh + R.Left.shin,
 		armLength = R.Left.upper + R.Left.fore,
 		t = math.random() * 10, phase = math.random(), speed = 0, lastSpeed = 0, lurch = 0,
-		crawl = 0, crawlTo = 0, bound = 0, boundTo = 0, styleAt = 0,
+		crawl = 0, bound = 0, pace = 1,
 		offsets = { legL = 0, legR = 0.5, armL = 0.5, armR = 0 },
 		steps = {}, lastPhase = {},
 		twitch = {}, twitchAt = 0, tremorAt = rand(TREMOR_EVERY), tremorUntil = 0,
@@ -273,17 +283,13 @@ end
 local function gait(s, dt)
 	local speed = s.speed
 	local L, A = s.legLength, s.armLength
-	local move = math.clamp(speed / 5, 0, 1)
+	-- always in mid-stride: stopped, the limbs stay where they were (the stride just doesn't advance)
+	local move = 1
 
-	-- the style: stagger (0) .. crawl (1), and sometimes bounding
-	if s.t >= s.styleAt then
-		s.styleAt = s.t + rand(STYLE_EVERY)
-		local r = math.random()
-		s.crawlTo = r < 0.4 and 1 or r < 0.65 and 0.55 or 0.05
-		s.boundTo = (s.crawlTo == 1 and math.random() < 0.35) and 1 or 0
-	end
-	s.crawl += (s.crawlTo - s.crawl) * math.min(1, dt * 3)
-	s.bound += (s.boundTo - s.bound) * math.min(1, dt * 3)
+	-- the gait of this go
+	local style = STYLES[s.model:GetAttribute("Style")] or STYLES.stagger
+	s.crawl += (style.crawl - s.crawl) * math.min(1, dt * STYLE_EASE)
+	s.bound += (style.bound - s.bound) * math.min(1, dt * STYLE_EASE)
 	local crawl = s.crawl
 
 	-- a surge forward lurches it deeper, a stall rocks it back
@@ -292,8 +298,9 @@ local function gait(s, dt)
 	s.lurch += (math.clamp(accel * 0.012, -0.2, 0.4) - s.lurch) * math.min(1, dt * 8)
 
 	-- the stride advances with distance travelled
-	local pace = math.clamp(speed / 20, 0, 1.5)
-	local reach = L * math.sin(REACH * lerp(0.75, 1.25, pace / 1.5)) * move
+	-- (a go's speed sets the stride; stopping keeps the last one)
+	if speed > 4 then s.pace += (math.clamp(speed / 20, 0.5, 2) - s.pace) * math.min(1, dt * 4) end
+	local reach = L * math.sin(REACH * lerp(0.8, 1.3, (s.pace - 0.5) / 1.5))
 	local stride = math.max(1.5, 4 * reach)
 	s.phase = (s.phase + dt * speed / stride) % 1
 
@@ -359,7 +366,7 @@ local function gait(s, dt)
 end
 
 local function twitches(s, dt)
-	local busy = s.speed < 8 and 0.5 or 1     -- stalled, it twitches more
+	local busy = s.speed < 8 and 0.6 or 1     -- stalled, it twitches more
 	if s.t >= s.twitchAt then
 		s.twitchAt = s.t + rand(TWITCH_EVERY) * busy
 		local r = math.random() * TWITCH_TOTAL
@@ -384,7 +391,7 @@ local function twitches(s, dt)
 	end
 	if s.t >= s.tremorAt then
 		s.tremorAt = s.t + rand(TREMOR_EVERY)
-		s.tremorUntil = s.t + rand({ 0.3, 0.9 })
+		s.tremorUntil = s.t + rand({ 0.2, 0.5 })
 	end
 	s.tremor = s.t < s.tremorUntil and TREMOR or 0
 end

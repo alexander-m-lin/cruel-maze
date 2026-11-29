@@ -723,7 +723,8 @@ end
 --                                     round a small square to show every side; "clear" removes them.
 --                                     One with a "Gait" attribute "Effigy" moves as an effigy would
 --                                     (EffigyAnimate poses it): its own bigger square, at its real
---                                     speed in lurches, stopping dead while a player faces it
+--                                     speed in stop-and-go fits (EffigyGait), stopping dead while a
+--                                     player faces it
 --   "fearAll"                         every survivor feared (as Instill Fear does)
 --   "freeze"                          AI monsters stop / start again
 --   "ready"                           your abilities are ready again
@@ -847,7 +848,7 @@ sandboxAction = function(player, action, at)
 				walked = (i - 1) * SIDE * 0.7,   -- not all in step
 				look = toCamera,
 				effigy = effigy,
-				seed = i * 7 + 3,
+				gait = effigy and EffigyGait.new(i * 7 + 3) or nil,
 			})
 			offset += widths[i] + GAP
 		end
@@ -875,7 +876,9 @@ sandboxAction = function(player, action, at)
 					w.model:SetAttribute("Watched", watched)
 					if watched then continue end
 					side = EFFIGY_SIDE
-					speed = EFFIGY_SPEED * EffigyGait.surge(workspace:GetServerTimeNow(), w.seed)
+					local multiplier, style = w.gait:Step(dt)
+					speed = EFFIGY_SPEED * multiplier
+					w.model:SetAttribute("Style", style)
 				end
 				w.walked += speed * dt
 				local along = w.walked / side
