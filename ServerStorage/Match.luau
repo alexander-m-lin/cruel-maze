@@ -1084,7 +1084,7 @@ local function runCountdown()
 	crushers = Crushers.new(maze, { onCrush = function(player) onCaught(player, nil) end, survivors = survivorsInMatch,
 		monsters = monsters })
 	wards = WardEyes.new(maze, objectives)
-	effigies = Effigies.new(maze, objectives, { survivors = survivorsInMatch })
+	effigies = Effigies.new(maze, objectives, { survivors = survivorsInMatch, sideSees = monsterSideSees })
 	doors.onChanged = function() effigies:MazeChanged() end   -- (effigies plan routes over the walls too)
 	if Config.WARD_FIELD and not sandbox then wards:Scatter(Config.WARD_FIELD_BY_QUADRANT) end   -- (the ward field)
 	if Config.MONSTERS_KNOW_RELICS and not sandbox then

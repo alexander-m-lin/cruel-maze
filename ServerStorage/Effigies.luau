@@ -19,8 +19,11 @@
 --     doesn't move and gives no sight. Its body's "Watched" attribute says so (EffigyAnimate
 --     freezes the pose; the monster side is told).
 --   UNWATCHED: it sees as a survivor does (cone and ring, in a clear line) and goes after the
---     nearest survivor it sees, or one who's revealed (within Config.REVEALED_CHASE_RANGE);
---     otherwise it searches where it last saw them, then roams. Routes are planned over the maze's
+--     nearest survivor it sees, or one who's revealed or whom the monster side can see right now
+--     (options.sideSees: other monsters, wards, crushing walls, other effigies), within
+--     Config.REVEALED_CHASE_RANGE; otherwise it searches where it last saw them. Roaming, it hunts:
+--     it goes to search where the monster side last saw a survivor, if that was in the last
+--     HUNT_MEMORY seconds (the nearest such sighting it hasn't searched yet), then roams. Routes are planned over the maze's
 --     cells like an AI monster's (MonsterAI's findPath / canPass, round closed doors, never into
 --     a sanctuary). It moves in stop-and-go fits (EffigyGait), its "Style" attribute naming the
 --     gait of each go.
@@ -43,6 +46,8 @@ local LOSE_AFTER = 3        -- seconds without seeing its quarry before it searc
 local SENSE_EVERY = 0.2     -- seconds between looks round
 local REPLAN_EVERY = 2      -- seconds: a roaming route is planned afresh this often anyway
 local TURN_SPEED = 10       -- how quickly it turns to face where it's going
+local SIDE_EVERY = 0.25     -- seconds between checks of what the monster side sees
+local HUNT_MEMORY = 15      -- seconds a sighting by the monster side is worth hunting down
 
 local Effigies = {}
 Effigies.__index = Effigies
@@ -65,6 +70,10 @@ function Effigies.new(maze, objectives, options)
 	self.maze = maze
 	self.objectives = objectives
 	self.survivors = options.survivors
+	self.sideSees = options.sideSees       -- (position, survivor) -> can the monster side see it?
+	self.spotted = {}        -- [survivor] = true while the monster side sees them
+	self.sightings = {}      -- [survivor] = { at = floor position, time = os.clock() }: last seen by the side
+	self.sideTimer = 0
 	self.list = {}
 	self.touchedAt = {}      -- [survivor] = os.clock() of their last touch (any effigy)
 	self.rayParams = RaycastParams.new()
@@ -237,7 +246,8 @@ function Effigy:look(survivors)
 		local root = present(survivor) and rootOf(survivor)
 		if not root or Protection.encrypted(survivor) or m.objectives:IsSafe(root.Position) then continue end
 		local dist = flat(root.Position - self.pos).Magnitude
-		local revealed = (survivor:GetAttribute("RevealedUntil") or 0) > now and dist <= Config.REVEALED_CHASE_RANGE
+		local revealed = ((survivor:GetAttribute("RevealedUntil") or 0) > now or m.spotted[survivor])
+			and dist <= Config.REVEALED_CHASE_RANGE
 		if (revealed or m:inSight(self.pos, self.facing, root.Position, true)) and (not bestDist or dist < bestDist) then
 			best, bestDist = survivor, dist
 		end
@@ -314,6 +324,23 @@ function Effigy:Step(dt, survivors)
 			self.mode, self.quarry = "search", nil
 			self.path = {}
 		end
+		-- roaming: hunt down the nearest recent sighting by the monster side not searched yet
+		if self.mode == "roam" then
+			local m = self.manager
+			self.searched = self.searched or {}
+			local best, bestD
+			for survivor, sighting in m.sightings do
+				if now - sighting.time > HUNT_MEMORY or (self.searched[survivor] or -1) >= sighting.time then continue end
+				local d = flat(sighting.at - self.pos).Magnitude
+				if not bestD or d < bestD then best, bestD = survivor, d end
+			end
+			if best then
+				local sighting = m.sightings[best]
+				self.searched[best] = sighting.time
+				self.mode, self.targetCell = "search", { self:cellOf(sighting.at) }
+				self.path = {}
+			end
+		end
 	end
 
 	-- DECIDE where to go
@@ -375,6 +402,20 @@ end
 function Effigies:Step(dt)
 	if #self.list == 0 then return end
 	local survivors = self.survivors()
+	-- what the monster side sees (shared by every effigy)
+	self.sideTimer -= dt
+	if self.sideTimer <= 0 and self.sideSees then
+		self.sideTimer = SIDE_EVERY
+		local now = os.clock()
+		table.clear(self.spotted)
+		for _, survivor in survivors do
+			local root = present(survivor) and rootOf(survivor)
+			if root and self.sideSees(root.Position, survivor) then
+				self.spotted[survivor] = true
+				self.sightings[survivor] = { at = Vector3.new(root.Position.X, self.maze.floorY, root.Position.Z), time = now }
+			end
+		end
+	end
 	for i = #self.list, 1, -1 do
 		local e = self.list[i]
 		if not e.active or not e.model or not e.model.Parent then

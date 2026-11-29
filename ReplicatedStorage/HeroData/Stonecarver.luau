@@ -67,7 +67,7 @@ return {
 		-- within stunRange who has him in their sight cone, in a clear line (not in a sanctuary, not
 		-- encrypted), is stunned for `stun`. He can't move for `recovery`.
 		Ultimate = {
-			id = "Petrify", name = "Petrify", cooldown = 60,
+			id = "Petrify", name = "Petrify", cooldown = 30,
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			warning = 0.8,          -- seconds
 			threatRange = 45,       -- studs: survivors this close see the cracking effigy through the fog

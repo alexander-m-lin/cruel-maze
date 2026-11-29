@@ -21,7 +21,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - Targeted. Hold E for a ring on the effigy nearest the aim.
   - The effigy locks and cracks for 0.8 s: a red outline, a red eye growing at its `CrackEye`, floor cracks and a loud crack. Survivors within 45 studs see it through the fog (`ThreatRange`).
   - He shudders and crumbles where he stands. A stun calls it off; the cooldown is spent anyway.
-  - Then he's at the effigy, which bursts into its pieces, and survivors within 35 studs who have him in their cone, in a clear line, are stunned for 3 s.
+  - Then he's at the effigy, which bursts into its pieces (moved by script, not physics: loose, they shoved characters about), and survivors within 35 studs who have him in their cone, in a clear line, are stunned for 3 s.
   - Checked: the teleport, the effigy consumed, a dummy facing it stunned, and the eye and the burst.
 - **AI Stonecarver:**
   - Carves toward a survivor it sees, else at junctions (2 effigies in 25 s in the sandbox).
@@ -71,7 +71,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 
 **Effigies**
 - Speed 20 (survivors 24 forward, 19.2 sideways, 10.8 backwards): watching while backing off loses ground on purpose.
-- Chase using only what the effigy itself sees, plus Revealed survivors; not the rest of the monster side's sight.
+- Chase using what the effigy itself sees, Revealed survivors, and (changed 2026-11-28) the monster side's sight: they chase survivors their side sees within 120 studs, and roaming they hunt down the side's sightings from the last 15 s.
 - Vision when unwatched: a monster's cone (110°, 80 studs) the way it walks, plus the 12-stud ring.
 - "Being watched" is shown to the whole monster side and the Maze Master (shared vision), not only Stonecarver.
 - Survivors pass through them (no body-blocking: the maze never truly traps). Per-survivor contact cooldown 4 s.
@@ -80,7 +80,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 
 **Petrify**
 - In the 0.8 s warning he stays visible where he cast it, crumbling; a stun then cancels it (like the Charge's windup). The cracking effigy (and its red eye) shows through the fog to survivors within about 45 studs, like Crush's ring; the sound carries further.
-- Start with the spec's numbers; Petrify into Shatter is near-certain for anyone caught facing him, which is the point, given the 60 s cooldown.
+- Cooldown 30 s (lowered from the spec's 60 on 2026-11-28). Otherwise the spec's numbers; Petrify into Shatter is near-certain for anyone caught facing him, which is the point, given the 60 s cooldown.
 
 **Bots**
 - Survivor bots: one that sees an effigy within about 30 studs and isn't being chased faces it while backing off or finishing a collect; it turns away from a cracking effigy it can see.

@@ -585,7 +585,12 @@ local function crack(model, s, dt, k)
 end
 
 -- He's burst out of it: the copy taken when it started cracking, put where its pieces last were,
--- flies apart
+-- flies apart. The pieces are moved here, not by physics (anchored, colliding with nothing: big
+-- stone pieces loose in the physics shoved characters about): thrown out and up, falling, bouncing
+-- once or twice on the floor, tumbling to a stop, fading at the end.
+local RUBBLE_TIME = 2.5       -- seconds the pieces last
+local RUBBLE_FADE = 0.6       -- ...fading out over the last of them
+local GRAVITY = 70
 local function burst(s)
 	local c = s.crack
 	if not c or not c.copy or c.hidden then return end
@@ -598,23 +603,53 @@ local function burst(s)
 	for _, d in copy:GetDescendants() do
 		if d:IsA("Motor6D") or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Attachment") then d:Destroy() end
 	end
+	local m = workspace:FindFirstChild("Maze")
+	local floorY = m and m:GetAttribute("FloorY") or 0
+	local pieces = {}
 	for _, part in copy:GetDescendants() do
 		if not part:IsA("BasePart") then continue end
 		part.CFrame = c.cfs[part.Name] or part.CFrame
-		part.Anchored = false
-		part.CanCollide = part.Name ~= "HumanoidRootPart"
-		part.CanQuery, part.CanTouch = false, false
-		part.Massless = false
+		part.Anchored = true
+		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+		if part.Name == "HumanoidRootPart" then continue end
 		local out = (part.Position - center) * Vector3.new(1, 0, 1)
 		out = out.Magnitude > 0.1 and out.Unit or Vector3.new(math.random() - 0.5, 0, math.random() - 0.5).Unit
-		part.AssemblyLinearVelocity = out * (14 + math.random() * 14) + Vector3.new(0, 10 + math.random() * 14, 0)
-		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 10
+		table.insert(pieces, {
+			part = part,
+			v = out * (12 + math.random() * 12) + Vector3.new(0, 10 + math.random() * 12, 0),
+			spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 8,
+			rest = math.min(part.Size.X, part.Size.Y, part.Size.Z) / 2,   -- (lies on its thinnest side)
+		})
 	end
 	CollectionService:RemoveTag(copy, "Effigy")
 	CollectionService:RemoveTag(copy, "HiddenByFog")
 	copy.Name = "EffigyRubble"
 	copy.Parent = crackFolder
-	Debris:AddItem(copy, 2.5)
+	local born = os.clock()
+	local connection
+	connection = RunService.RenderStepped:Connect(function(dt)
+		local age = os.clock() - born
+		if age > RUBBLE_TIME or not copy.Parent then
+			connection:Disconnect()
+			copy:Destroy()
+			return
+		end
+		local fade = math.clamp((age - (RUBBLE_TIME - RUBBLE_FADE)) / RUBBLE_FADE, 0, 1)
+		for _, p in pieces do
+			p.v -= Vector3.new(0, GRAVITY * dt, 0)
+			local cf = p.part.CFrame
+			local at = cf.Position + p.v * dt
+			local ground = floorY + p.rest
+			if at.Y < ground then                       -- on the floor: bounce low, slide, slow
+				at = Vector3.new(at.X, ground, at.Z)
+				p.v = Vector3.new(p.v.X * 0.55, math.max(0, -p.v.Y * 0.3), p.v.Z * 0.55)
+				p.spin *= 0.6
+			end
+			local turn = p.spin * dt
+			p.part.CFrame = CFrame.new(at) * CFrame.Angles(turn.X, turn.Y, turn.Z) * cf.Rotation
+			p.part.LocalTransparencyModifier = fade
+		end
+	end)
 end
 
 ---------------------------------------------------------------- the loop

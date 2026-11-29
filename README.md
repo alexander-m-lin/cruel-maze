@@ -173,7 +173,8 @@ deliberate walk, the head turning slowly:
 - **Q: Carve** (20 s). A Weeping Effigy appears just in front of him (pulled back out of walls and
   sanctuaries): a stone zombie a little taller than him that roams the maze in stop-and-go fits
   (20 studs a second overall), hunched, crawling on its club hands or bounding, twitching. It goes
-  after survivors it sees itself (a survivor's cone and ring) or who are revealed. Any survivor
+  after survivors it sees itself (a survivor's cone and ring), who are revealed, or whom the monster
+  side can see; roaming, it hunts down where its side last saw someone. Any survivor
   with it in their sight cone (not the ring), in a clear line, freezes it dead: it doesn't move or
   see. Glance away and back and it may be in a new pose. Touching a survivor (frozen or not)
   slows them to 80% and reveals them for 2 seconds (once every 4 seconds per survivor). At most 3
@@ -181,7 +182,7 @@ deliberate walk, the head turning slowly:
   the monster side's; his side always sees them (marked over the fog, an eye while watched, and
   on the minimap). Survivors' abilities hit them as monsters (Flash Grenade, Flourish, The Big One
   stun; the Whip pulls), but not the EMP.
-- **E: Petrify** (60 s). Hold E to pick one of his effigies (the one nearest the aim; without aim,
+- **E: Petrify** (30 s). Hold E to pick one of his effigies (the one nearest the aim; without aim,
   the one nearest the way he faces), any distance, watched or not. It cracks for 0.8 seconds, a
   red eye opening in its face (survivors within 45 studs see it through the fog; everyone hears
   it) while he crumbles where he stands (a stun calls it off). Then he bursts out of it - it's
