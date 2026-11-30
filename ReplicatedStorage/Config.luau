@@ -31,22 +31,31 @@ Config.RESULTS_TIME = 6           -- seconds the result is shown before the next
 Config.MONSTER_COUNT = 2          -- monsters per match: players in the Monster role, the rest AI (they spread out when roaming)
 
 -- Relics: survivors win by collecting RELICS_NEEDED of the RELIC_TOTAL in the maze
-Config.RELIC_TOTAL = 9
-Config.RELICS_NEEDED = 6
+Config.RELICS_BY_QUADRANT = { 1, 2, 2, 5 } -- start, flanks, opposite (the top of the map)
+Config.RELIC_TOTAL = Config.RELICS_BY_QUADRANT[1] + Config.RELICS_BY_QUADRANT[2]
+	+ Config.RELICS_BY_QUADRANT[3] + Config.RELICS_BY_QUADRANT[4]
+Config.RELICS_NEEDED = 8
 Config.RELIC_SPACING = 4          -- minimum distance between relics, in maze cells (shrinks a little if they can't fit)
-Config.RELICS_NEAR_START = 1      -- at most this many relics in the start room's quarter of the maze
+Config.RELIC_APPROACH_DEPTH = 5   -- combined steps past the two midlines, within the opposite quadrant
+Config.RELICS_PER_CHOKEPOINT = 3 -- max relics cut off from the start by a single cell (including any on that cell)
 Config.RELIC_COLLECT_TIME = 3     -- seconds a survivor must stay in a relic's cell to collect it (leaving or being caught resets it)
 Config.RELIC_VISION_RADIUS = 30   -- once a survivor has seen a relic, your team keeps seeing this many studs around it until it's collected
 
--- Lives and respawning
-Config.LIVES = 3                  -- per survivor; caught with none left = out for the rest of the match
-Config.RESPAWN_CHOICE_TIME = 6    -- seconds to pick a spawn room after being caught (then your last room is used)
+-- Team captures and respawning
+Config.CAPTURE_LIMIT = 8
+Config.RESPAWN_TIME = 5           -- seconds to pick a sanctuary once the countdown opens
 
--- Spawn rooms: 2x2-cell rooms with 2-3 exits that monsters can never enter. Your team starts with
--- the start room; walking into another one captures it, and you can respawn in any captured room.
--- Each room is in its own quarter of the maze (up to 4 rooms).
-Config.SPAWN_ROOMS = 3            -- including the start room
-Config.SPAWN_ROOM_SPACING = 5     -- minimum distance between rooms, in cells
+-- Sanctuaries: safe blocks of cells with 2-3 exits that monsters can never enter, and where the
+-- monster side can't see survivors at all (not by sight, wards or reveals). Your team
+-- starts with the start sanctuary; walking into another one captures it, and you can respawn in any
+-- captured sanctuary. Each is in its own quarter of the maze (up to 4).
+Config.SANCTUARIES = 3              -- including the start sanctuary
+Config.SANCTUARY_SPACING = 5        -- minimum distance between sanctuaries, in cells
+Config.SANCTUARY_SIZE = 2           -- cells across (2x2)
+Config.START_SANCTUARY_SIZE = 3     -- the start sanctuary: 3x3
+Config.SANCTUARY_EXIT_SPACING = 6   -- walking the maze from the cell just outside one exit to the cell
+                                    -- just outside another takes at least this many steps (cells), even
+                                    -- with every door open, so one camper can't cover two exits
 
 -- Doors: passages that open and close during a match (see MazeLayout.placeDoors and Doors).
 -- The maze is laid out so that everything stays reachable even with every door shut.
@@ -68,14 +77,14 @@ Config.DARK_MANA_ENABLED = false  -- off for now: cooldowns only (the mana code 
 Config.MAZE_MASTER_AI = true
 Config.DARK_MANA_MAX = 100
 Config.DARK_MANA_REGEN = 5        -- per second
-Config.MAZE_MASTER_TOOLS = {      -- cost in dark mana, cooldown in seconds
-	Door       = { cost = 10, cooldown = 1 },    -- open or shut a door (plus DOOR_COOLDOWN on that door)
+Config.MAZE_MASTER_TOOLS = {      -- cost in dark mana, cooldown in seconds (shared by the whole tool)
+	Door       = { cost = 10, cooldown = 0 },    -- open or shut a door (each door then rests DOOR_COOLDOWN)
 	Ward       = { cost = 15, cooldown = 4 },    -- place a ward (a floating eye that watches around it)
-	Haunt      = { cost = 20, cooldown = 15 },   -- haunt a survivor the monster side can see
-	FalseRelic = { cost = 30, cooldown = 5 },    -- place a false relic
-	Crusher    = { cost = 50, cooldown = 30 },   -- set off a crushing wall
+	FalseRelic = { cost = 30, cooldown = 0 },    -- place a false relic (limited: FALSE_RELICS_PER_MATCH)
+	Crusher    = { cost = 50, cooldown = 0 },    -- set off a crushing wall (each then rests CRUSHER_COOLDOWN)
 }
 Config.MAZE_MASTER_DOOR_COOLDOWN = 20   -- a door the Maze Master changed can't be changed again for this long
+Config.MAZE_MASTER_CRUSHER_COOLDOWN = 10   -- a crushing wall the Maze Master set off rests this long
 
 -- False relics: look like relics (but their eyes go out for a moment now and then). A survivor
 -- near one is revealed to the monster side; one who clicks it is revealed and slowed.
@@ -92,24 +101,40 @@ Config.FALSE_RELIC_BLINK_TIME = 0.15    -- ...for this long
 -- stays shown to them. A survivor can destroy one by standing next to it and holding, like
 -- collecting a relic (the monster side is told where).
 Config.WARDS_MAX = 4                    -- at a time: placing another fades the oldest
-Config.WARD_VISION_RADIUS = 22          -- studs (a survivor sees 80 in a cone, 12 all round)
+Config.WARD_VISION_RADIUS = 50          -- studs, line of sight (walls block; about 2.5 cells down a corridor; was 22). A survivor sees 80 in a cone, 12 all round
 Config.WARD_HEIGHT = 4.5                -- studs above the floor the eye floats
 Config.WARD_REACH = 8                   -- a survivor this close (studs, flat) can destroy it...
-Config.WARD_DESTROY_TIME = 1.5          -- ...by staying close this long
+Config.WARD_DESTROY_TIME = 2            -- ...by staying close this long (a bar shows how far along)
+-- THE WARD FIELD (on trial: a match without a Maze Master placing wards). Many wards are scattered
+-- through the maze when it's built, thickest at the top (the far corner from the start) and thinning
+-- toward the bottom. A destroyed ward is gone for the rest of the match: nothing puts it back, and
+-- the Maze Master (player or AI) places none. So that where they fall doesn't decide what the
+-- monster side knows at the start, the monster side knows every relic's place from the start.
+Config.WARD_FIELD = true
+Config.WARD_FIELD_BY_QUADRANT = Config.RELICS_BY_QUADRANT   -- per quadrant (start, flanks, the top): one ward per relic
+Config.WARD_FIELD_SPACING = 2           -- at least this many cells apart (no two in neighbouring cells)
+Config.WARD_FIELD_BOTTOM = 0.1          -- within a quadrant, how likely a cell at the start corner is to get one,
+                                        -- against 1 at the top (so the field thins gradually, not in steps)
+Config.MONSTERS_KNOW_RELICS = true      -- the monster side starts knowing where every relic is
 
--- Haunt: on a survivor the monster side can see right now. For a few seconds they're revealed to
--- the monster side wherever they go, and their vision cone counts as the monster side's sight too.
--- The haunted survivor feels it (a faint purple screen edge and a whisper).
-Config.HAUNT_TIME = 5
+-- Revealed survivors (a false relic, feared...): the monster side sees them wherever they are,
+-- with a small ring of sight round them (smaller than a relic's), and AI monsters go for them
+-- if they're within their usual sight range, walls or not.
+Config.REVEAL_VISION_RADIUS = 10
+-- AI monsters go after a survivor their side can see (revealed, or seen by a ward, another
+-- monster, a crushing wall...) within this many studs, straight line, walls or not (6 cells)
+Config.REVEALED_CHASE_RANGE = 120
 
 -- Crushing walls: pairs of walls along straight corridor cells, built into the maze, that the Maze
 -- Master sets off. They rumble, slam together (killing survivors between), then slide back.
 Config.CRUSHERS = 6                     -- how many per maze
 Config.CRUSHER_SPACING = 3              -- at least this many cells apart (and from doors)
-Config.CRUSHER_WARNING = 2              -- seconds of rumbling
+Config.CRUSHER_WARNING = 1.5              -- seconds of rumbling
 Config.CRUSHER_SLAM_TIME = 0.3
 Config.CRUSHER_HOLD_TIME = 0.4          -- seconds they stay shut
 Config.CRUSHER_RETURN_TIME = 1
+Config.CRUSHED_LINGER = 1.5             -- seconds the crushed body stays in place before the spectator camera takes over
+Config.CRUSHER_STUN = 1                 -- seconds a monster caught between them is stunned
 Config.CRUSHER_VISION = 6               -- the monster side always sees a crushing wall's cell and this many studs past it each way
 
 -- Match states, in the order they run. The server publishes the current one (see Match).
@@ -137,12 +162,29 @@ Config.ROLE_SLOTS = { Survivor = 3, Monster = 2, MazeMaster = 1 }
 Config.DEV_USER_IDS = {}
 Config.SURVIVOR_BOTS = true       -- fill empty survivor slots with bots (SurvivorBot)
 
+-- Heroes (ReplicatedStorage.Heroes has their abilities). Until there's a character select, every
+-- survivor plays the first one and every monster the second. A STUNNED monster can't move, lunge or catch (abilities and crushing
+-- walls stun).
+Config.DEFAULT_SURVIVOR_HERO = "Sara"
+Config.DEFAULT_MONSTER_HERO = "FearEater"   -- every monster, AI or player (nil or an unknown id: the stand-in)
+Config.AI_MONSTERS_CASTING = 2    -- this many AI monsters a match also use their hero's Q and E (the rest only catch;
+                                  -- a match's monsters are different heroes, so 2 = both, one set each)
+Config.AI_SURVIVORS_CASTING = 3   -- every survivor bot casts (the Raider, Hacker and Demolitionist all have brains)
+
 -- Monsters played by people
 Config.MONSTER_SPEED = 24         -- walk speed (the facing rule applies, as for survivors)
+-- Chase speed (monster players): while you can see a survivor, you speed up, from nothing to
+-- CHASE_BOOST_MAX over CHASE_BOOST_RAMP seconds. Lose sight of them all for CHASE_BOOST_GRACE
+-- seconds and it starts again from nothing, so breaking line of sight (corners, doors) is how
+-- survivors shake a chase. (AI monsters have their own chase ramp: MonsterAI.)
+Config.CHASE_BOOST_MAX = 0.2        -- +20% speed at most
+Config.CHASE_BOOST_RAMP = 3         -- seconds in sight to reach it
+Config.CHASE_BOOST_GRACE = 1        -- seconds out of sight before it resets
 Config.LUNGE_WINDUP = 0.15        -- seconds crouched before the lunge (you can't move)
 Config.LUNGE_DISTANCE = 12        -- studs the lunge carries you
 Config.LUNGE_TIME = 0.25          -- seconds the lunge takes
-Config.LUNGE_REACH = 5            -- a survivor this close to you during the lunge is caught (studs)
+Config.LUNGE_REACH = 9            -- a survivor this close to you during the lunge is caught (studs;
+                                  -- generous for testing while the monster is a stand-in; was 5)
 Config.LUNGE_COOLDOWN = 1.2       -- seconds before you can lunge again after a miss
 
 return Config

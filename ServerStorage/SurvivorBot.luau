@@ -13,12 +13,24 @@
 --
 -- THE BRAIN (a few times a second):
 --   FLEE    - sees a monster (within FLEE_SIGHT studs, in line of sight): runs to the nearest
---             spawn room (monsters can't follow) and waits there until none has been seen for
---             SAFE_AFTER seconds
+--             sanctuary (monsters can't follow) and waits there until none has been seen for
+--             SAFE_AFTER (+ up to SAFE_JITTER) seconds. It then leaves by an exit picked with
+--             some randomness, favouring ones far from the monster it fled and not the one it
+--             last left by (so it doesn't walk back out into the same monster again and again).
+--             CHASED IN, it doesn't sit there while the monster waits at the door: after DASH_DELAY
+--             (+ up to DASH_JITTER) it slips out by an exit at least DASH_CLEAR from the monster (if
+--             there is one), keeps going unless the monster would reach that exit first, and for
+--             DASH_AVOID seconds flees to other sanctuaries rather than straight back into this one
 --   COLLECT - sees a relic nobody has collected: goes to it and collects it (it can be fooled by a
 --             false relic, like anyone)
+--   WARD    - otherwise, a ward it sees: WARD_CHANCE of the time (decided once per ward) it goes and
+--             destroys it instead of exploring on
 --   ROAM    - otherwise wanders, preferring cells it hasn't been to
 -- Routes are planned over the maze's grid (shut doors block them) and re-planned every few seconds.
+--
+-- ABILITIES: a bot with castsAbilities set (Match: Config.AI_SURVIVORS_CASTING of them) also uses its
+-- hero's abilities, chosen by BotAbilities and carried out by Abilities.use exactly as a player's.
+-- Match gives it the wards (bot.wards) for that.
 
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
@@ -28,13 +40,28 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local Movement = require(ReplicatedStorage.Movement)   -- the same speed rules as players
+local BotAbilities = require(ServerStorage.BotAbilities)
 
 local THINK_EVERY = 0.2
 local REPLAN_EVERY = 3        -- seconds: re-plan the route (doors change)
 local FLEE_SIGHT = 50         -- studs: sees a monster this far, in line of sight
-local SAFE_AFTER = 4          -- seconds without seeing a monster before leaving a spawn room
+local SAFE_AFTER = 4          -- seconds without seeing a monster before leaving a sanctuary...
+local SAFE_JITTER = 4         -- ...plus up to this many more (so it doesn't come out on a beat)
+local EXIT_NOISE = 60         -- studs of randomness when choosing which exit to leave by
+local DASH_DELAY = 0.4        -- seconds inside a sanctuary it was chased into before slipping out...
+local DASH_JITTER = 0.8       -- ...plus up to this many more
+local DASH_CLEAR = 40         -- studs: by an exit whose outside cell is at least this far from the monster
+local DASH_FIRST = 8          -- studs: keeps going out unless the monster is this much nearer the exit
+local DASH_AVOID = 8          -- seconds after slipping out it won't flee back into the same sanctuary
 local EYE = 3
+local WARD_CHANCE = 0.5       -- how often it goes to destroy a ward it sees (when it's not after a relic)
 local DIRS = { {0, -1, "N"}, {1, 0, "E"}, {0, 1, "S"}, {-1, 0, "W"} }
+-- STONECARVER'S EFFIGIES: one within EFFIGY_WATCH studs in a clear line, with no monster within
+-- EFFIGY_SAFE studs, is kept frozen: the bot faces it as it goes (paying the facing rule's price for
+-- backing off). One cracking for Petrify within EFFIGY_DREAD studs it looks away from.
+local EFFIGY_WATCH = 30
+local EFFIGY_SAFE = 35
+local EFFIGY_DREAD = 45
 
 local SurvivorBot = {}
 SurvivorBot.__index = SurvivorBot
@@ -50,6 +77,7 @@ function SurvivorBot.new(maze, objectives, number)
 	self.maze, self.objectives = maze, objectives
 	self.attributes = {}
 	self.visited = {}
+	self.wardChoices = {}      -- [ward] = whether it decided to destroy it (rolled once, when first seen)
 	self.path = {}
 	self.mode = "roam"
 	self.thinkAt, self.replanAt = 0, 0
@@ -71,8 +99,11 @@ function SurvivorBot:FindFirstChild() return nil end
 
 function SurvivorBot:LoadCharacter()
 	if self.Character then self.Character:Destroy() end
-	-- the default avatar
-	local character = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	-- Build the default avatar once. Respawns can clone the ready rig without yielding.
+	if not self.avatarTemplate then
+		self.avatarTemplate = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end
+	local character = self.avatarTemplate:Clone()
 	character.Name = self.DisplayName
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	humanoid.DisplayName = self.DisplayName .. " (bot)"
@@ -84,6 +115,8 @@ function SurvivorBot:LoadCharacter()
 	if root then root:SetNetworkOwner(nil) end     -- the server moves it
 	self.Character = character
 	self.path = {}
+	self.goalPoint = nil
+	self.routePosition = nil
 	self.mode = "roam"
 	self:animate(character)
 	return character
@@ -133,6 +166,7 @@ end
 
 function SurvivorBot:Destroy()
 	if self.Character then self.Character:Destroy() end
+	if self.avatarTemplate then self.avatarTemplate:Destroy() end
 	self.Character = nil
 	self.Parent = nil
 end
@@ -215,12 +249,66 @@ function SurvivorBot:seeRelic(root)
 	return best
 end
 
+-- the nearest ward it can see that it decided to destroy (and nobody else is destroying), or nil
+function SurvivorBot:seeWard(root)
+	local wards = self.wards
+	if not wards then return nil end
+	local best, bestDist
+	for _, ward in wards.list do
+		if ward.collector and ward.collector ~= self then continue end
+		if not self.objectives:CanSee(root.Position, root.CFrame.LookVector, ward) then continue end
+		if self.wardChoices[ward] == nil then self.wardChoices[ward] = math.random() < WARD_CHANCE end
+		if self.wardChoices[ward] then
+			local d = (ward.center - root.Position).Magnitude
+			if not bestDist or d < bestDist then best, bestDist = ward, d end
+		end
+	end
+	return best
+end
+
+---------------------------------------------------------------- Stonecarver's effigies
+-- Which way to face because of an effigy (flat, unit), or nil: away from one cracking for Petrify,
+-- else toward the nearest one it can see within EFFIGY_WATCH when no monster is close
+function SurvivorBot:effigyFacing(root, monsters)
+	local here = root.Position
+	local floorY = self.maze.floorY
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { self.maze.model }
+	local function clear(at)
+		local from = Vector3.new(here.X, floorY + EYE, here.Z)
+		local offset = Vector3.new(at.X, floorY + EYE, at.Z) - from
+		local hit = workspace:Raycast(from, offset, params)
+		return hit == nil or not hit.Instance.CanCollide
+	end
+	local now = workspace:GetServerTimeNow()
+	local watch, watchD
+	for _, model in CollectionService:GetTagged("Effigy") do
+		local pivot = model:GetAttribute("Pivot")
+		if model.Name ~= "WeepingEffigy" or typeof(pivot) ~= "CFrame" then continue end
+		local to = (pivot.Position - here) * Vector3.new(1, 0, 1)
+		if to.Magnitude < 0.5 then continue end
+		local petrifyAt = model:GetAttribute("PetrifyAt")
+		if petrifyAt and now - petrifyAt < (model:GetAttribute("PetrifyWarning") or 1) and to.Magnitude <= EFFIGY_DREAD and clear(pivot.Position) then
+			return -to.Unit                               -- don't be looking at him when he bursts out
+		end
+		if to.Magnitude <= EFFIGY_WATCH and (not watchD or to.Magnitude < watchD) and clear(pivot.Position) then
+			watch, watchD = to.Unit, to.Magnitude
+		end
+	end
+	if not watch then return nil end
+	for _, monster in monsters or {} do
+		if monster.pos and ((monster.pos - here) * Vector3.new(1, 0, 1)).Magnitude <= EFFIGY_SAFE then return nil end
+	end
+	return watch
+end
+
 ---------------------------------------------------------------- thinking
 function SurvivorBot:Step(dt, monsters)
 	local character = self.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not (humanoid and root and humanoid.Health > 0) or self:GetAttribute("Seized") or self:GetAttribute("Out") then return end
+	if not (humanoid and root and humanoid.Health > 0) or self:GetAttribute("Seized") or self:GetAttribute("Respawning") then return end
 	if self.heldAt then                       -- (Studio tests: held in place, see Match's MatchTest "bot")
 		root.AssemblyLinearVelocity = Vector3.zero
 		character:PivotTo(self.heldAt)
@@ -231,15 +319,20 @@ function SurvivorBot:Step(dt, monsters)
 
 	-- collecting a relic: face it, as a player does (Controls), so its eyes stay on it
 	local collecting = self.relic and self.relic.collector == self and not self.relic.collected
-	humanoid.AutoRotate = not collecting
+	-- (or an effigy: kept frozen by looking at it, or a cracking one looked away from)
+	local face = not collecting and self:effigyFacing(root, monsters) or nil
+	humanoid.AutoRotate = not collecting and not face
 	if collecting then
 		local flat = (self.relic.center - root.Position) * Vector3.new(1, 0, 1)
 		if flat.Magnitude >= 0.5 then root.CFrame = CFrame.lookAt(root.Position, root.Position + flat) end
+	elseif face then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
 	end
 
 	-- speed: the same rules as players (Movement). Walking, a bot faces the way it goes, so it
-	-- never pays the facing penalty; the run animation's direction is handled the same way too.
-	local speed, angle = Movement.walkSpeed(self, humanoid, root, { collecting = collecting })
+	-- never pays the facing penalty (unless it's watching an effigy: then it pays, as a player
+	-- would); the run animation's direction is handled the same way too.
+	local speed, angle = Movement.walkSpeed(self, humanoid, root, { collecting = collecting, aiming = face ~= nil })
 	humanoid.WalkSpeed = speed
 	Movement.setRunBackwards(humanoid, angle > Movement.BACKWARDS_FROM)
 
@@ -266,15 +359,33 @@ function SurvivorBot:Step(dt, monsters)
 		if character:GetAttribute("BotMode") ~= self.mode then character:SetAttribute("BotMode", self.mode) end   -- (for testing)
 	end
 
-	-- follow the route, cell centre to cell centre
+	-- Follow the route, counting waypoints crossed between frames during fast pulls.
+	local flat = Vector3.new(1, 0, 1)
+	local at = root.Position * flat
+	local previous = self.routePosition or at
+	local progress = at - previous
+	self.routePosition = at
 	local target = self.goalPoint
-	if self.path[1] then
-		target = self:centerOf(self.path[1][1], self.path[1][2])
-		if ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude < 2.5 then
-			table.remove(self.path, 1)
-			target = self.path[1] and self:centerOf(self.path[1][1], self.path[1][2]) or self.goalPoint
+	while self.path[1] do
+		local waypoint = self:centerOf(self.path[1][1], self.path[1][2])
+		local offset = waypoint * flat - previous
+		local fraction = progress.Magnitude > 0 and math.clamp(offset:Dot(progress) / progress:Dot(progress), 0, 1) or 0
+		if (offset - progress * fraction).Magnitude >= 2.5 then
+			target = waypoint
+			break
 		end
+		table.remove(self.path, 1)
 	end
+
+	-- Defensive casts can react every frame; the whip uses the selected movement target.
+	if self.castsAbilities then
+		local eye = Vector3.new(root.Position.X, self.maze.floorY + EYE, root.Position.Z)
+		BotAbilities.think(self, self:GetAttribute("Hero"), {
+			root = root, eye = eye, monsters = monsters, wards = self.wards, now = now, target = target, collecting = collecting,
+		})
+		if Movement.held(self) then humanoid.WalkSpeed = 0 end
+	end
+
 	if target then humanoid:MoveTo(target + Vector3.new(0, 3, 0)) end
 
 	-- stuck (e.g. a door shut in its face): plan again
@@ -284,19 +395,89 @@ function SurvivorBot:Step(dt, monsters)
 	end
 end
 
+-- the sanctuary that cell (x, z) is in, or nil
+function SurvivorBot:sanctuaryAt(x, z)
+	for _, sanctuary in self.maze.sanctuaries do
+		if sanctuary.cells[x * 1000 + z] then return sanctuary end
+	end
+	return nil
+end
+
+-- Which exit to leave a sanctuary by: each scores how far its outside cell is from the monster it
+-- last fled (if that was recent), plus random noise, minus a lot for the exit it last left by.
+-- With minClear, only exits whose outside cell is at least that far from the monster.
+function SurvivorBot:pickExit(sanctuary, now, minClear)
+	local best, bestScore
+	local threat = now - (self.lastThreatAt or -math.huge) < 30 and self.lastThreatPos or nil
+	for _, exit in sanctuary.exits or {} do
+		if not exit.out then continue end
+		local at = self:centerOf(exit.out[1], exit.out[2])
+		if minClear and threat and ((at - threat) * Vector3.new(1, 0, 1)).Magnitude < minClear then continue end
+		local score = math.random() * EXIT_NOISE
+		if threat then score += ((at - threat) * Vector3.new(1, 0, 1)).Magnitude end
+		if exit == self.lastExit then score -= EXIT_NOISE end
+		if not bestScore or score > bestScore then best, bestScore = exit, score end
+	end
+	return best
+end
+
+-- Head out of a sanctuary by an exit
+function SurvivorBot:leaveBy(exit, cx, cz, now)
+	self.mode = "leave"
+	self.lastExit = exit
+	self.replanAt = now + REPLAN_EVERY * 2
+	self.path = self:search(cx, cz, function(x, z) return x == exit.out[1] and z == exit.out[2] end) or {}
+	local last = self.path[#self.path]
+	self.goalPoint = last and self:centerOf(last[1], last[2]) or nil
+end
+
 function SurvivorBot:think(root, cx, cz, monsters, now)
 	local eye = Vector3.new(root.Position.X, self.maze.floorY + EYE, root.Position.Z)
 	local objectives = self.objectives
 
-	-- 1. FLEE from any monster it sees, to the nearest spawn room
+	-- 1. FLEE from any monster it sees, to the nearest sanctuary
 	local threat = self:seeMonster(eye, monsters)
-	if threat then self.lastThreatAt = now end
+	if threat then
+		if now - (self.lastThreatAt or -math.huge) > 1 then self.waitFor = SAFE_AFTER + math.random() * SAFE_JITTER end
+		self.lastThreatAt = now
+		self.lastThreatPos = threat.pos
+	end
 	local safe = objectives:IsSafe(root.Position)
-	if threat or (self.mode == "flee" and now - self.lastThreatAt < SAFE_AFTER) then
+	-- slipping out of a sanctuary (chased in): a monster it sees only turns it back if it would
+	-- reach the exit first
+	if threat and self.dash and self.mode == "leave" and #self.path > 0 then
+		local out = self:centerOf(self.dash.exit.out[1], self.dash.exit.out[2])
+		local flat = Vector3.new(1, 0, 1)
+		if ((out - threat.pos) * flat).Magnitude > ((out - root.Position) * flat).Magnitude - DASH_FIRST then
+			threat = nil
+		end
+	end
+	if threat or (self.mode == "flee" and now - self.lastThreatAt < (self.waitFor or SAFE_AFTER)) then
+		-- chased into a sanctuary: soon out by an exit well away from the monster, if there is one
+		local sanctuary = safe and self:sanctuaryAt(cx, cz)
+		if sanctuary then
+			if not self.shelteredAt then
+				self.shelteredAt = now
+				self.dashDelay = DASH_DELAY + math.random() * DASH_JITTER
+			end
+			local exit = now - self.shelteredAt >= self.dashDelay and self:pickExit(sanctuary, now, DASH_CLEAR)
+			if exit then
+				self.shelteredAt = nil
+				self.dash = { exit = exit, sanctuary = sanctuary, untilAt = now + DASH_AVOID }
+				self:leaveBy(exit, cx, cz, now)
+				return
+			end
+		else
+			self.shelteredAt = nil
+		end
 		if self.mode ~= "flee" or now >= self.replanAt then
 			self.mode = "flee"
 			self.replanAt = now + 1
-			self.path = self:search(cx, cz, function(x, z) return objectives:IsBlocked(x, z) end) or {}
+			-- (not straight back into a sanctuary it just slipped out of, if there's another)
+			local avoid = self.dash and now < self.dash.untilAt and not safe and self.dash.sanctuary
+			self.path = avoid and self:search(cx, cz, function(x, z)
+				return objectives:IsBlocked(x, z) and not avoid.cells[x * 1000 + z]
+			end) or self:search(cx, cz, function(x, z) return objectives:IsBlocked(x, z) end) or {}
 			local last = self.path[#self.path]
 			self.goalPoint = last and self:centerOf(last[1], last[2]) or nil
 		end
@@ -314,7 +495,12 @@ function SurvivorBot:think(root, cx, cz, monsters, now)
 			return
 		end
 	end
-	local relic = self:seeRelic(root)
+	local hunted = self.huntedRelic
+	if hunted and (hunted.collected or not hunted.model.Parent or (hunted.collector and hunted.collector ~= self)) then
+		self.huntedRelic = nil
+		hunted = nil
+	end
+	local relic = self:seeRelic(root) or hunted
 	if relic and (self.mode ~= "collect" or self.relic ~= relic or now >= self.replanAt) then
 		self.mode = "collect"
 		self.relic = relic
@@ -325,7 +511,44 @@ function SurvivorBot:think(root, cx, cz, monsters, now)
 	end
 	if self.mode == "collect" and self.relic and not self.relic.collected and self.relic.model.Parent then return end
 
-	-- 3. ROAM: head for the nearest cell it hasn't visited (or anywhere, once it's seen it all)
+	-- 3. LEAVE a sanctuary it's sheltering in by a well-picked exit (see FLEE above)
+	if safe and self.mode == "flee" then
+		local sanctuary = self:sanctuaryAt(cx, cz)
+		local exit = sanctuary and self:pickExit(sanctuary, now)
+		if exit then
+			self.shelteredAt = nil
+			self.dash = nil
+			self:leaveBy(exit, cx, cz, now)
+			return
+		end
+	end
+	if not safe then self.shelteredAt = nil end
+	if self.mode == "leave" and #self.path > 0 and now < self.replanAt then return end
+
+	-- 4. WARD: destroy one it sees (if it decided to), standing next to it until it's gone
+	local wards = self.wards
+	local ward = self.mode == "ward" and self.ward
+	if ward and (not table.find(wards.list, ward) or (ward.collector and ward.collector ~= self)) then ward = nil end
+	ward = ward or self:seeWard(root)
+	if ward then
+		if self.mode ~= "ward" or self.ward ~= ward then self.replanAt = 0 end
+		self.mode = "ward"
+		self.ward = ward
+		self.relic = nil
+		if wards:inReach(root, ward) then
+			if ward.collector ~= self then wards:StartDestroying(self, ward.id) end
+			self.path = {}
+			self.goalPoint = root.Position
+		elseif now >= self.replanAt then
+			self.replanAt = now + REPLAN_EVERY
+			self.path = self:search(cx, cz, function(x, z) return x == ward.x and z == ward.z end) or {}
+			self.goalPoint = ward.center
+		end
+		return
+	end
+	self.ward = nil
+
+	-- 5. ROAM: head for the nearest cell it hasn't visited (or anywhere, once it's seen it all)
 	if self.mode ~= "roam" or #self.path == 0 or now >= self.replanAt then
 		self.mode = "roam"
 		self.relic = nil

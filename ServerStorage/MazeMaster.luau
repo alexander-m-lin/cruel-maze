@@ -1,6 +1,6 @@
 -- THE MAZE MASTER's tools, checked and carried out on the server.
 --
---   local mm = MazeMaster.new(player, { maze, doors, crushers, objectives, wards, haunt })
+--   local mm = MazeMaster.new(player, { maze, doors, crushers, objectives, wards })
 --     (player = nil for the AI Maze Master, MazeMasterAI, which uses these same tools)
 --   mm:Step(dt)                 -- every frame: dark mana refills
 --   mm:Use(tool, target)        -- -> ok, message
@@ -10,13 +10,13 @@
 -- on, costs DARK MANA (Config.DARK_MANA_MAX, refilling Config.DARK_MANA_REGEN a second):
 --   Door       target = door id      open or shut it (that door then rests MAZE_MASTER_DOOR_COOLDOWN s)
 --   Ward       target = a position   place a ward (a floating eye, see WardEyes) in that cell
---   Haunt      target = a UserId     haunt that survivor (parts.haunt checks the monster side sees them)
 --   FalseRelic target = a position   place a false relic in that cell (FALSE_RELICS_PER_MATCH a match)
 --   Crusher    target = crusher id   set off that crushing wall
 --
 -- The Maze Master's computer follows along through attributes on the player: DarkMana,
 -- ToolReady<Tool> (server time each tool is ready again), FalseRelicsLeft.
--- Doors get a "RestUntil" attribute (server time) when the Maze Master changes them.
+-- Doors get a "RestUntil" attribute (server time) when the Maze Master changes them, and so do a
+-- crushing wall's slabs when it's set off (MAZE_MASTER_CRUSHER_COOLDOWN).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -25,15 +25,16 @@ local Config = require(ReplicatedStorage.Config)
 local MazeMaster = {}
 MazeMaster.__index = MazeMaster
 
-local ATTRIBUTES = { "DarkMana", "ToolReadyDoor", "ToolReadyWard", "ToolReadyHaunt", "ToolReadyFalseRelic",
+local ATTRIBUTES = { "DarkMana", "ToolReadyDoor", "ToolReadyWard", "ToolReadyFalseRelic",
 	"ToolReadyCrusher", "FalseRelicsLeft" }
 
 function MazeMaster.new(player, parts)
 	local self = setmetatable({}, MazeMaster)
 	self.player = player
 	self.maze, self.doors, self.crushers, self.objectives = parts.maze, parts.doors, parts.crushers, parts.objectives
-	self.wards, self.haunt = parts.wards, parts.haunt
+	self.wards = parts.wards
 	self.mana = Config.DARK_MANA_MAX
+	self.crusherRest = {}        -- [crusher id] = os.clock() when it can be set off again
 	self.readyAt = {}            -- [tool] = os.clock() when it can be used again
 	self.falseRelicsLeft = Config.FALSE_RELICS_PER_MATCH
 	self.active = false          -- the countdown: no tools yet
@@ -76,6 +77,7 @@ function MazeMaster:Use(tool, target)
 		local door = typeof(target) == "number" and self.doors.list[target]
 		if not door then return false, "" end
 		if os.clock() < (door.restUntil or 0) then return false, "That door is resting" end
+		if os.clock() < (door.jamUntil or 0) then return false, "That door is jammed (EMP)" end
 		ok = self.doors:Request(target, not door.open)
 		if ok then
 			door.restUntil = os.clock() + Config.MAZE_MASTER_DOOR_COOLDOWN
@@ -84,14 +86,11 @@ function MazeMaster:Use(tool, target)
 			message = "That door is already moving"
 		end
 	elseif tool == "Ward" then
+		if Config.WARD_FIELD then return false, "The wards are fixed this match" end   -- (the ward field)
 		if typeof(target) ~= "Vector3" then return false, "" end
 		local x, z = self.objectives:CellOf(target)
 		ok = x ~= nil and self.wards:Add(x, z) ~= nil
 		if not ok then message = "Can't place a ward there" end
-	elseif tool == "Haunt" then
-		if typeof(target) ~= "number" then return false, "" end
-		ok, message = self.haunt(target)
-		message = message or ""
 	elseif tool == "FalseRelic" then
 		if self.falseRelicsLeft <= 0 then return false, "No false relics left this match" end
 		if typeof(target) ~= "Vector3" then return false, "" end
@@ -104,8 +103,21 @@ function MazeMaster:Use(tool, target)
 			message = "Can't place one there"
 		end
 	elseif tool == "Crusher" then
-		ok = typeof(target) == "number" and self.crushers:Trigger(target)
-		if not ok then message = "That crushing wall is busy" end
+		if typeof(target) ~= "number" then return false, "" end
+		if os.clock() < (self.crusherRest[target] or 0) then return false, "That crushing wall is resting" end
+		local jammed = self.crushers.list[target]
+		if jammed and os.clock() < (jammed.jamUntil or 0) then return false, "That crushing wall is jammed (EMP)" end
+		ok = self.crushers:Trigger(target)
+		if ok then
+			-- that wall rests (each on its own; the others can still be used)
+			self.crusherRest[target] = os.clock() + Config.MAZE_MASTER_CRUSHER_COOLDOWN
+			local crusher = self.crushers.list[target]
+			for _, slab in crusher and crusher.slabs or {} do
+				slab:SetAttribute("RestUntil", workspace:GetServerTimeNow() + Config.MAZE_MASTER_CRUSHER_COOLDOWN)
+			end
+		else
+			message = "That crushing wall is busy"
+		end
 	end
 
 	if ok then

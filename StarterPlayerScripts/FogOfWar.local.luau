@@ -18,14 +18,21 @@
 -- Line of sight = a FAN of rays from your eyes, spread across the cone. Each ray stops at the first
 -- wall, and every tile it passes over on the way is in view. (The old way, one ray per tile, is
 -- kept as SIGHT_MODE = "tiles" for comparison; it cast about ten times as many rays.)
+-- KAI'S SCANNER: while a survivor's scan is on ("ScanAt".."ScanUntil", see HeroAbilities.Kai), the
+-- survivors see its whole cone, walls or not, as ordinary sight.
+-- KAI'S ENCRYPT: an encrypted survivor ("EncryptedUntil") is never shown to the monster side, even
+-- revealed; his circuit indicators (tagged HiddenByFog) show like any object instead.
 -- Anything tagged "HiddenByFog" (like the monster) is only shown while its tile is in view,
 -- or when it's close with no wall between (then the fog clears in a small circle around it).
 --
 -- TEAMS: survivors share sight with each other. Monsters and the Maze Master are one team: they
--- share the sight of every monster, the AI ones too, plus the Maze Master's WARDS (all round each
--- floating eye), every CRUSHING WALL (its cell and a little past it each way), and HAUNTED
--- survivors' cones (see Haunt in MazeMaster). The Maze Master has no eyes of their own,
--- but knows the whole layout (all of it shows as explored) and how every door stands. Enemies -
+-- share the sight of every monster, the AI ones too, and of Stonecarver's EFFIGIES while nobody's
+-- watching them (each one's cone and ring; they're always shown to the monster side), plus the
+-- Maze Master's WARDS (all round each
+-- floating eye), every CRUSHING WALL (its cell and a little past it each way), and a small ring
+-- round every REVEALED survivor. The Maze Master has no eyes of their own, but knows the whole
+-- layout (all of it shows as explored), how every door stands, and where every relic is (relics
+-- give the monster side no sight: wards are how the Maze Master watches them). Enemies -
 -- monsters for survivors, survivors for the monster team - are hidden unless your team sees them;
 -- your own side is always shown.
 --
@@ -170,11 +177,30 @@ local function tileRange(minV, maxV)
 	return a, b
 end
 
+local function refreshWallTile(tile)
+	local covered = (tile.fixedWalls or 0) > 0
+	for _, door in tile.doorRefs or {} do covered = covered or door.closed end
+	if (tile.onWall or false) == covered then return end
+	tile.onWall = covered
+	if tile.mode == "explored" then
+		if covered then
+			tile.top = tile.top or makeSheet(tile, wallH)
+			tile.top.Position = tile.center + Vector3.new(0, wallH + SHEET / 2 + 0.02, 0)
+		elseif tile.top then
+			tile.top:Destroy()
+			tile.top = nil
+		end
+		applyTransparency(tile)
+	end
+end
+
+local wallRemoved
 local function buildFog(newMaze)
 	if newMaze == maze and fogFolder and fogFolder.Parent then return end -- already built for this maze
 	buildId += 1
 	local myId = buildId
 	ready = false
+	if wallRemoved then wallRemoved:Disconnect() end
 	if fogFolder then fogFolder:Destroy() end
 	table.clear(animating)
 	table.clear(lastVisible)
@@ -287,16 +313,21 @@ local function buildFog(newMaze)
 	end
 	nearBand(bandOuter, outer, SHEET, 0)
 
-	-- Mark which tiles overlap a wall
+	-- Record the tiles each panel or post covers so a breach can uncover them in place.
+	local wallTiles = {}
 	for _, part in maze:GetChildren() do
 		if part.Name == "Wall" then
 			local p, s = part.Position, part.Size
 			local x1, x2 = tileRange(p.X - s.X / 2, p.X + s.X / 2)
 			local z1, z2 = tileRange(p.Z - s.Z / 2, p.Z + s.Z / 2)
+			local covered = {}
+			wallTiles[part] = covered
 			for x = x1, x2 do
 				for z = z1, z2 do
-					tiles[x][z].onWall = true
-					tiles[x][z].fixedWall = true
+					local tile = tiles[x][z]
+					tile.onWall = true
+					tile.fixedWalls = (tile.fixedWalls or 0) + 1
+					table.insert(covered, tile)
 				end
 			end
 		end
@@ -312,38 +343,45 @@ local function buildFog(newMaze)
 			for x = x1, x2 do
 				for z = z1, z2 do
 					local tile = tiles[x][z]
-					if not tile.fixedWall then
-						table.insert(entry.tiles, tile)
-						tile.onWall = entry.closed
-					end
+					table.insert(entry.tiles, tile)
+					tile.doorRefs = tile.doorRefs or {}
+					table.insert(tile.doorRefs, entry)
+					refreshWallTile(tile)
 				end
 			end
 			FogState.doors[part] = entry
 			part:GetAttributeChangedSignal("State"):Connect(function() doorVersion += 1 end)
 		end
 	end
+	wallRemoved = maze.ChildRemoved:Connect(function(part)
+		local door = FogState.doors[part]
+		if door then
+			FogState.doors[part] = nil
+			doorVersion += 1
+			for _, tile in door.tiles do
+				table.remove(tile.doorRefs, table.find(tile.doorRefs, door))
+				refreshWallTile(tile)
+			end
+		end
+		local covered = wallTiles[part]
+		if not covered then return end
+		wallTiles[part] = nil
+		doorVersion += 1
+		for _, tile in covered do
+			tile.fixedWalls -= 1
+			refreshWallTile(tile)
+		end
+	end)
 	ready = true
 	FogState.tiles, FogState.count, FogState.tileSize, FogState.half = tiles, count, TILE, half
 	FogState.visible = {}
 	FogState.maze = maze
 end
 
--- A remembered door changed: its tiles become wall or floor (with or without a wall-top sheet)
+-- A remembered door changed. Fixed panels still cover any overlapping tiles.
 local function rememberDoor(entry, closed)
 	entry.closed = closed
-	for _, tile in entry.tiles do
-		tile.onWall = closed
-		if tile.mode == "explored" then
-			if closed then
-				tile.top = tile.top or makeSheet(tile, wallH)
-				tile.top.Position = tile.center + Vector3.new(0, wallH + SHEET / 2 + 0.02, 0)
-			elseif tile.top then
-				tile.top:Destroy()
-				tile.top = nil
-			end
-			applyTransparency(tile)
-		end
-	end
+	for _, tile in entry.tiles do refreshWallTile(tile) end
 end
 
 local function tileIndex(pos)
@@ -467,15 +505,36 @@ end
 -- Defined after sightFrom (it uses the same fan of rays).
 local revealAround
 
+-- Is this point inside a sanctuary? (The monster side never sees survivors in one.)
+local function inSanctuary(p)
+	local status = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
+	local folder = status and status:FindFirstChild("Sanctuaries")
+	if not folder then return false end
+	for _, info in folder:GetChildren() do
+		local lo, hi = info:GetAttribute("Min"), info:GetAttribute("Max")
+		if lo and hi and p.X >= lo.X and p.X <= hi.X and p.Z >= lo.Z and p.Z <= hi.Z then return true end
+	end
+	return false
+end
+
 -- eyes: the eye positions of you and your teammates (anyone of them can sense it)
 local function updateHiddenObjects(visibleNow, eyes)
 	local mySide = sideOf(player:GetAttribute("Role"))
 	-- Things that can be hidden: anything tagged (the monsters' bodies), and - for the monster
 	-- side - the survivors' characters
 	local objects = {}
+	local sheltered = {}    -- survivors in a sanctuary: always hidden from the monster side
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	for _, obj in CollectionService:GetTagged("HiddenByFog") do
-		-- monster bodies are on the monster side: always shown to it
-		objects[obj] = mySide == "monsters" and CollectionService:HasTag(obj, "Monster")
+		-- monster bodies (and Stonecarver's effigies) are on the monster side: always shown to it
+		objects[obj] = mySide == "monsters" and (CollectionService:HasTag(obj, "Monster") or CollectionService:HasTag(obj, "Effigy"))
+		-- a threat shown through the fog to survivors near it ("ThreatRange": an effigy cracking for
+		-- Stonecarver's Petrify)
+		local threat = obj:GetAttribute("ThreatRange")
+		if threat and myRoot then
+			local ok, pivot = pcall(obj.GetPivot, obj)
+			if ok and ((pivot.Position - myRoot.Position) * Vector3.new(1, 0, 1)).Magnitude <= threat then objects[obj] = true end
+		end
 	end
 	if mySide == "monsters" then
 		local now = workspace:GetServerTimeNow()
@@ -483,11 +542,25 @@ local function updateHiddenObjects(visibleNow, eyes)
 			if other.Character and other:GetAttribute("Role") == Config.Roles.Survivor then
 				-- revealed (by a false relic): shown wherever they are, like a teammate
 				objects[other.Character] = (other:GetAttribute("RevealedUntil") or 0) > now
+				local root = other.Character:FindFirstChild("HumanoidRootPart")
+				if root and inSanctuary(root.Position) then sheltered[other.Character] = true end
+				if (other:GetAttribute("EncryptedUntil") or 0) > now then sheltered[other.Character] = true end
 			end
 		end
 		for _, bot in CollectionService:GetTagged("SurvivorBot") do   -- survivor bots (attributes on the model)
 			objects[bot] = (bot:GetAttribute("RevealedUntil") or 0) > now
+			local root = bot:FindFirstChild("HumanoidRootPart")
+			if root and inSanctuary(root.Position) then sheltered[bot] = true end
+			if (bot:GetAttribute("EncryptedUntil") or 0) > now then sheltered[bot] = true end
 		end
+		-- Kai's circuit indicators: like anything else, but never inside a sanctuary
+		for _, circuit in CollectionService:GetTagged("CircuitIndicator") do
+			local ok, pivot = pcall(circuit.GetPivot, circuit)
+			if ok and inSanctuary(pivot.Position) then sheltered[circuit] = true end
+		end
+	end
+	for _, device in CollectionService:GetTagged("DemolitionDevice") do
+		if device:IsDescendantOf(maze) then objects[device] = mySide == "survivors" end
 	end
 	-- wards: the monster side's own; survivors see one like anything else, and always once spotted
 	local wardInfo = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
@@ -509,7 +582,9 @@ local function updateHiddenObjects(visibleNow, eyes)
 		local tile = tiles[tx] and tiles[tx][tz]
 
 		local state = "hidden"
-		if ally then
+		if sheltered[obj] then
+			state = "hidden"
+		elseif ally then
 			state = "seen"
 		elseif tile and visibleNow[tile] and tile.explored and tile.target > T_EXPLORED + 0.1 then
 			state = "seen"
@@ -535,7 +610,8 @@ local function updateHiddenObjects(visibleNow, eyes)
 					d.Enabled = state ~= "hidden"
 				elseif d:IsA("Humanoid") then
 					-- a player's name tag would give them away
-					d.DisplayDistanceType = state == "hidden" and Enum.HumanoidDisplayDistanceType.None
+					local hideName = state == "hidden" or obj:GetAttribute("CustomSurvivorNameplate")
+					d.DisplayDistanceType = hideName and Enum.HumanoidDisplayDistanceType.None
 						or Enum.HumanoidDisplayDistanceType.Viewer
 				end
 			end
@@ -652,7 +728,12 @@ function revealAround(p, visibleNow)
 end
 
 -- Where a character's eyes are and which way they face (flattened onto the ground)
-local function eyesOf(character)
+local function sharesSight(character)
+	return character ~= nil and (not character:GetAttribute("Respawning") or character:GetAttribute("CaptureVision"))
+end
+
+local function eyesOf(character, shared)
+	if not character or (character:GetAttribute("Respawning") and not (shared and sharesSight(character))) then return nil end
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not (root and humanoid and humanoid.Health > 0) then return nil end
@@ -678,8 +759,8 @@ local function teammates()
 	return list
 end
 
--- Bots whose eyes count for your side: the AI monsters (bodies with no player) for the monster
--- side, the survivor bots for survivors
+-- Bots whose eyes count for your side: the AI monsters (bodies with no player) and Stonecarver's
+-- effigies while nobody's watching them for the monster side, the survivor bots for survivors
 local function botMonsters()
 	local list = {}
 	local side = sideOf(player:GetAttribute("Role"))
@@ -687,8 +768,12 @@ local function botMonsters()
 		for _, model in CollectionService:GetTagged("Monster") do
 			if not model:GetAttribute("OwnerUserId") then table.insert(list, model) end
 		end
+		for _, model in CollectionService:GetTagged("Effigy") do
+			if model:GetAttribute("Pivot") and not model:GetAttribute("Watched") then table.insert(list, model) end
+		end
 	elseif side == "survivors" then
 		for _, model in CollectionService:GetTagged("SurvivorBot") do
+			if not sharesSight(model) then continue end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local humanoid = model:FindFirstChildOfClass("Humanoid")
 			if root and humanoid and humanoid.Health > 0 then table.insert(list, root) end
@@ -697,9 +782,9 @@ local function botMonsters()
 	return list
 end
 
--- RELIC WATCH RINGS: once your team has spotted a relic (the server decides, see Objectives),
--- you keep seeing all around it until it's collected. The Maze Master watches every relic from
--- the start. Each ring's sight is worked out once and
+-- RELIC WATCH RINGS (survivors only): once your team has spotted a relic (the server decides, see
+-- Objectives), you keep seeing all around it until it's collected, so a monster camping it shows.
+-- The monster side gets no rings: it watches relics with wards. Each ring's sight is worked out once and
 -- reused until a door starts or stops moving.
 local relicSight = {}  -- [relic info Configuration] = { seen = {...}, maze = maze }
 
@@ -707,13 +792,9 @@ local function relicRings()
 	local list = {}
 	local status = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
 	local folder = status and status:FindFirstChild("Relics")
-	local role = player:GetAttribute("Role")
-	local mazeMaster = role == Config.Roles.MazeMaster
-	if not folder or (role ~= Config.Roles.Survivor and not mazeMaster) then return list end
+	if not folder or player:GetAttribute("Role") ~= Config.Roles.Survivor then return list end
 	for _, info in folder:GetChildren() do
-		-- survivors: once their team has spotted it; the Maze Master: every relic, from the start
-		-- (false relics included)
-		if (mazeMaster or info:GetAttribute("Discovered")) and not info:GetAttribute("Collected") then
+		if info:GetAttribute("Discovered") and not info:GetAttribute("Collected") then
 			local cached = relicSight[info]
 			if not cached or cached.maze ~= maze or cached.doors ~= doorVersion then
 				local c = info:GetAttribute("Center")
@@ -750,9 +831,11 @@ local function monsterSideEyes()
 	local list = {}
 	if sideOf(player:GetAttribute("Role")) ~= "monsters" then return list end
 	for _, c in fixedSight do c.used = false end
+	local now = workspace:GetServerTimeNow()
 	for _, ward in CollectionService:GetTagged("WardEye") do
 		local center = ward:GetAttribute("Center")
-		if center and ward:IsDescendantOf(maze) then fixedEye(ward, center, Config.WARD_VISION_RADIUS, list) end
+		local disabled = (ward:GetAttribute("DisabledUntil") or 0) > now    -- (Kai's EMP)
+		if center and not disabled and ward:IsDescendantOf(maze) then fixedEye(ward, center, Config.WARD_VISION_RADIUS, list) end
 	end
 	-- crushing walls: their slabs carry their resting spot ("Home"); the pair's middle is the cell
 	local S = maze:GetAttribute("CellSize")
@@ -774,35 +857,119 @@ local function monsterSideEyes()
 	return list
 end
 
--- Haunted survivors (players and bots): for the monster side, their cones count as sight
-local function hauntedSurvivors()
+-- Revealed survivors (a false relic, feared...): for the monster side, a small ring of sight
+-- round each (Config.REVEAL_VISION_RADIUS), so they and the ground round them light up
+local function revealedSurvivors()
 	local list = {}
 	if sideOf(player:GetAttribute("Role")) ~= "monsters" then return list end
 	local now = workspace:GetServerTimeNow()
 	for _, other in Players:GetPlayers() do
-		if other:GetAttribute("Role") == Config.Roles.Survivor and (other:GetAttribute("HauntedUntil") or 0) > now and other.Character then
+		if other:GetAttribute("Role") == Config.Roles.Survivor and (other:GetAttribute("RevealedUntil") or 0) > now and other.Character
+			and (other:GetAttribute("EncryptedUntil") or 0) <= now then
 			table.insert(list, other.Character)
 		end
 	end
 	for _, bot in CollectionService:GetTagged("SurvivorBot") do
-		if (bot:GetAttribute("HauntedUntil") or 0) > now then table.insert(list, bot) end
+		if (bot:GetAttribute("RevealedUntil") or 0) > now and (bot:GetAttribute("EncryptedUntil") or 0) <= now then table.insert(list, bot) end
+	end
+	for i = #list, 1, -1 do                   -- not in a sanctuary
+		local ok, pivot = pcall(list[i].GetPivot, list[i])
+		if not ok or inSanctuary(pivot.Position) then table.remove(list, i) end
 	end
 	return list
 end
 
--- CAPTURED SPAWN ROOMS: your team knows its own rooms. The start room (captured from the start)
--- and every room your team captures are added to your map whole - floor and walls - rather than
--- only the parts someone happened to look at. Remembered, not in view: they show dim until seen.
-local roomsShown = {}  -- [room info Configuration] = the maze it was shown for
+-- KAI'S SCANNER (survivors only): every survivor's scan that's on now, as sight: the whole cone, no
+-- walls in the way. Cheap maths per tile (no rays), worked out once per scan.
+local scanSight = {}   -- [holder] = { at = its ScanAt, seen = {...}, maze }
+local function scans()
+	local list = {}
+	if sideOf(player:GetAttribute("Role")) ~= "survivors" then return list end
+	local now = workspace:GetServerTimeNow()
+	local holders = {}
+	for _, other in Players:GetPlayers() do
+		if other:GetAttribute("Role") == Config.Roles.Survivor then table.insert(holders, other) end
+	end
+	for _, bot in CollectionService:GetTagged("SurvivorBot") do table.insert(holders, bot) end
+	for _, holder in holders do
+		local at, untilT = holder:GetAttribute("ScanAt"), holder:GetAttribute("ScanUntil")
+		local from, dir = holder:GetAttribute("ScanFrom"), holder:GetAttribute("ScanDir")
+		if not (at and untilT and from and dir) or now < at or now >= untilT then
+			scanSight[holder] = nil
+			continue
+		end
+		local cached = scanSight[holder]
+		if not cached or cached.at ~= at or cached.maze ~= maze then
+			local range = holder:GetAttribute("ScanRange") or 70
+			local cos = math.cos(math.rad((holder:GetAttribute("ScanCone") or 90) / 2))
+			local seen = {}
+			local x1, x2 = tileRange(from.X - range, from.X + range)
+			local z1, z2 = tileRange(from.Z - range, from.Z + range)
+			for x = x1, x2 do
+				for z = z1, z2 do
+					local tile = tiles[x][z]
+					local offset = (tile.center - from) * Vector3.new(1, 0, 1)
+					local d = offset.Magnitude
+					if d <= range and (d < 1 or offset.Unit:Dot(dir) >= cos) then see(seen, tile, T_VISIBLE) end
+				end
+			end
+			cached = { at = at, seen = seen, maze = maze }
+			scanSight[holder] = cached
+		end
+		table.insert(list, cached.seen)
+	end
+	for holder in scanSight do
+		if typeof(holder) == "Instance" and not holder.Parent then scanSight[holder] = nil end
+	end
+	return list
+end
 
-local function showCapturedRooms()
+-- Flash explosions use the same occluded sight fans as stationary ward and relic vision.
+local flashSight = {}
+local function flashReveals()
+	local list = {}
+	if sideOf(player:GetAttribute("Role")) ~= "survivors" then return list end
+	local objects = maze:FindFirstChild("AbilityObjects")
+	local now = workspace:GetServerTimeNow()
+	for _, mark in objects and objects:GetChildren() or {} do
+		if mark.Name == "FlashGrenade" and mark:GetAttribute("OwnerUserId") == player.UserId and mark.PrimaryPart then
+			local radius = mark:GetAttribute("TravelRevealRadius")
+			if radius and radius > 0 then
+				local at = mark.PrimaryPart.Position
+				local eye = Vector3.new(at.X, math.max(at.Y, floorY + EYE_HEIGHT), at.Z)
+				table.insert(list, sightFrom(eye, nil, radius))
+			end
+			continue
+		end
+		if mark.Name ~= "FlashReveal" or now >= (mark:GetAttribute("Until") or 0) then continue end
+		local cached = flashSight[mark]
+		if not cached or cached.version ~= doorVersion then
+			local at = mark:GetAttribute("Center")
+			cached = { version = doorVersion,
+				seen = sightFrom(Vector3.new(at.X, floorY + EYE_HEIGHT, at.Z), nil, mark:GetAttribute("Radius")) }
+			flashSight[mark] = cached
+		end
+		table.insert(list, cached.seen)
+	end
+	for mark in flashSight do
+		if not mark.Parent then flashSight[mark] = nil end
+	end
+	return list
+end
+
+-- CAPTURED SANCTUARIES: your team knows its own sanctuaries. The start sanctuary (captured from the start)
+-- and every sanctuary your team captures are added to your map whole - floor and walls - rather than
+-- only the parts someone happened to look at. Remembered, not in view: they show dim until seen.
+local sanctuariesShown = {}  -- [sanctuary info Configuration] = the maze it was shown for
+
+local function showCapturedSanctuaries()
 	local status = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
-	local folder = status and status:FindFirstChild("SpawnRooms")
+	local folder = status and status:FindFirstChild("Sanctuaries")
 	if not folder or player:GetAttribute("Role") ~= Config.Roles.Survivor then return end
-	local reach = maze:GetAttribute("CellSize") + 1.5   -- a 2x2-cell room around its centre, plus its walls
+	local reach = maze:GetAttribute("CellSize") + 1.5   -- a 2x2-cell sanctuary around its centre, plus its walls
 	for _, info in folder:GetChildren() do
-		if info:GetAttribute("Captured") and roomsShown[info] ~= maze then
-			roomsShown[info] = maze
+		if info:GetAttribute("Captured") and sanctuariesShown[info] ~= maze then
+			sanctuariesShown[info] = maze
 			local c = info:GetAttribute("Center")
 			local x1, x2 = tileRange(c.X - reach, c.X + reach)
 			local z1, z2 = tileRange(c.Z - reach, c.Z + reach)
@@ -817,8 +984,41 @@ local function showCapturedRooms()
 			end
 		end
 	end
-	for info in roomsShown do
-		if not info.Parent then roomsShown[info] = nil end   -- an old match's room
+	for info in sanctuariesShown do
+		if not info.Parent then sanctuariesShown[info] = nil end   -- an old match's sanctuary
+	end
+end
+
+-- RELICS THE MONSTER SIDE KNOWS (MonsterDiscovered: all of them from the start, with
+-- Config.MONSTERS_KNOW_RELICS): for a monster player, the relic's cell and its walls count as
+-- explored, as captured sanctuaries do for survivors: the area shows dimly, remembered, the way the
+-- Maze Master sees the whole maze. It's not sight: who's there now stays hidden, as anywhere you
+-- can't see.
+local relicsShown = {}        -- [relic info] = the maze it was shown in
+local function showKnownRelics()
+	local status = game:GetService("ReplicatedStorage"):FindFirstChild("Match")
+	local folder = status and status:FindFirstChild("Relics")
+	if not folder or player:GetAttribute("Role") ~= Config.Roles.Monster then return end
+	local reach = maze:GetAttribute("CellSize") / 2 + 1.5   -- the cell round its centre, plus its walls
+	for _, info in folder:GetChildren() do
+		if info:GetAttribute("MonsterDiscovered") and relicsShown[info] ~= maze then
+			relicsShown[info] = maze
+			local c = info:GetAttribute("Center")
+			local x1, x2 = tileRange(c.X - reach, c.X + reach)
+			local z1, z2 = tileRange(c.Z - reach, c.Z + reach)
+			for x = x1, x2 do
+				for z = z1, z2 do
+					local tile = tiles[x][z]
+					if not tile.explored then
+						reveal(tile)
+						setTarget(tile, T_EXPLORED)
+					end
+				end
+			end
+		end
+	end
+	for info in relicsShown do
+		if not info.Parent then relicsShown[info] = nil end   -- an old match's relic
 	end
 end
 
@@ -841,11 +1041,11 @@ end
 
 local function updateVisibility()
 	if not ready or not (maze and maze.Parent) then return end
-	showCapturedRooms()
+	showCapturedSanctuaries()
+	showKnownRelics()
 	showWholeMap()
-	-- Your own sight, every update (if you have a character: while respawning or out of lives you
-	-- see only through your teammates)
-	local eye, facing = eyesOf(player.Character)
+	-- The animated victim still shares sight until their body is removed.
+	local eye, facing = eyesOf(player.Character, true)
 	local merged = eye and sightFrom(eye, facing) or {}
 	local eyes = { eye }
 
@@ -854,7 +1054,7 @@ local function updateVisibility()
 	local current = {}
 	for _, mate in teammates() do
 		current[mate] = true
-		local mateEye, mateFacing = eyesOf(mate.Character)
+		local mateEye, mateFacing = eyesOf(mate.Character, true)
 		if mateEye then
 			local cached = teamSight[mate]
 			if not cached or cached.maze ~= maze or now - cached.at >= TEAM_UPDATE_EVERY then
@@ -885,15 +1085,16 @@ local function updateVisibility()
 		end
 		table.insert(eyes, botEye)
 	end
-	-- Haunted survivors' sight (for the monster side), refreshed the same way
-	for _, character in hauntedSurvivors() do
-		local hauntedEye, hauntedFacing = eyesOf(character)
-		if hauntedEye then
-			current[character] = true
-			local cached = teamSight[character]
+	-- Rings round revealed survivors (for the monster side), refreshed the same way
+	for _, character in revealedSurvivors() do
+		local revealedEye = eyesOf(character)
+		if revealedEye then
+			local ringKey = "ring:" .. character:GetFullName()
+			current[ringKey] = true
+			local cached = teamSight[ringKey]
 			if not cached or cached.maze ~= maze or now - cached.at >= TEAM_UPDATE_EVERY then
-				cached = { seen = sightFrom(hauntedEye, hauntedFacing), at = now, maze = maze }
-				teamSight[character] = cached
+				cached = { seen = sightFrom(revealedEye, nil, Config.REVEAL_VISION_RADIUS), at = now, maze = maze }
+				teamSight[ringKey] = cached
 			end
 			for tile, t in cached.seen do
 				if not merged[tile] or t > merged[tile] then merged[tile] = t end
@@ -909,6 +1110,16 @@ local function updateVisibility()
 		end
 	end
 	for _, seen in relicRings() do
+		for tile, t in seen do
+			if not merged[tile] or t > merged[tile] then merged[tile] = t end
+		end
+	end
+	for _, seen in flashReveals() do
+		for tile, t in seen do
+			if not merged[tile] or t > merged[tile] then merged[tile] = t end
+		end
+	end
+	for _, seen in scans() do
 		for tile, t in seen do
 			if not merged[tile] or t > merged[tile] then merged[tile] = t end
 		end

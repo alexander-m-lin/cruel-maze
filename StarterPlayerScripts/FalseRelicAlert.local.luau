@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
@@ -44,10 +45,10 @@ label.AnchorPoint = Vector2.new(0.5, 0.5)
 label.Position = UDim2.fromScale(0.5, 0.32)
 label.Size = UDim2.fromOffset(600, 70)
 label.BackgroundTransparency = 1
-label.Font = Enum.Font.GothamBlack
-label.TextSize = 48
+label.FontFace = UIKit.FONT.display
+label.TextSize = 60
 label.TextColor3 = RED
-label.Text = "FALSE RELIC"
+label.Text = "False Relic"
 label.Parent = gui
 local stroke = Instance.new("UIStroke")
 stroke.Color = Color3.new(0, 0, 0)

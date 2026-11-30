@@ -7,18 +7,12 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
-local Net = require(ReplicatedStorage:WaitForChild("Net"))
+local falseIds = require(script.Parent:WaitForChild("FalseRelicIds"))
 local player = Players.LocalPlayer
 
 local RED = Color3.fromRGB(255, 40, 30)
 
-local falseIds = {}     -- [id] = true
-local marked = {}       -- [relic model] = its Highlight
-
-Net.event("FalseRelics").OnClientEvent:Connect(function(ids)
-	table.clear(falseIds)
-	for _, id in ids do falseIds[id] = true end
-end)
+local marked = {}       -- [relic model] = { id, glow, light }
 
 local function monsterSide()
 	local role = player:GetAttribute("Role")
@@ -45,16 +39,14 @@ RunService.Heartbeat:Connect(function()
 			light.Range = 14
 			light.Brightness = 3
 			light.Parent = glow.Adornee
-			marked[model] = glow
+			marked[model] = { id = id, glow = glow, light = light }
 		end
 	end
-	for model, glow in marked do
-		if not model.Parent or not show then
-			glow:Destroy()
-			local light = model:FindFirstChild("FalseGlow", true)
-			if light then light:Destroy() end
+	for model, mark in marked do
+		if not model.Parent or not show or not falseIds[mark.id] then
+			mark.glow:Destroy()
+			mark.light:Destroy()
 			marked[model] = nil
 		end
 	end
-	if not maze then table.clear(falseIds) end
 end)

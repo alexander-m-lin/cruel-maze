@@ -9,11 +9,12 @@
 --   That turns a dead end into a junction and adds loops, so there's more than one way around - and
 --   you can lose the monster by circling.
 -- Every cell is still reachable from every other.
--- Step 3 (MazeLayout): carve spawn rooms, pick relic rooms and door slots. build() then makes the
---   parts: walls, floors, room floors, the barriers monsters can't cross (spawn rooms only), the
+-- Step 3 (MazeLayout): carve sanctuaries, pick relic rooms and door slots. build() then makes the
+--   parts: walls, floors, sanctuary floors, the barriers monsters can't cross (sanctuaries only), the
 --   relics, and the doors (moved by the Doors module).
 
 local MazeLayout = require(game:GetService("ServerStorage").MazeLayout)
+local Config = require(game:GetService("ReplicatedStorage").Config)
 
 local MazeBuilder = {}
 
@@ -147,9 +148,9 @@ function MazeBuilder.generate(n)
 end
 
 -- Looks of the special places
-local ROOM_FLOOR_COLOR     = Color3.fromRGB(96, 104, 110)    -- a spawn room nobody has found yet
-MazeBuilder.ROOM_CAPTURED_COLOR = Color3.fromRGB(70, 150, 160)  -- a spawn room your team has captured
-local ROOM_WARD_COLOR      = Color3.fromRGB(90, 220, 235)    -- barrier across spawn room exits
+local SANCTUARY_FLOOR_COLOR     = Color3.fromRGB(96, 104, 110)    -- a sanctuary nobody has found yet
+MazeBuilder.SANCTUARY_CAPTURED_COLOR = Color3.fromRGB(70, 150, 160)  -- a sanctuary your team has captured
+local SANCTUARY_WARD_COLOR      = Color3.fromRGB(90, 220, 235)    -- barrier across sanctuary exits
 local RELIC_COLOR          = Color3.fromRGB(255, 200, 80)
 
 -- The relic itself: a skull (the model ServerStorage.SkullRelic, Creator Store asset 98498294) sitting
@@ -224,32 +225,96 @@ function MazeBuilder.buildRelic(parent, center, id)
 	local light = Instance.new("PointLight")
 	light.Color, light.Range, light.Brightness = RELIC_COLOR, 16, 2.5   -- the golden glow around it
 	light.Parent = gem
-	local bar = Instance.new("BillboardGui")
-	bar.Name = "Progress"
-	bar.Size = UDim2.fromOffset(70, 10)
-	bar.StudsOffsetWorldSpace = Vector3.new(0, 6, 0)
-	bar.Enabled = false                   -- shown and filled by players' computers (HUD) while someone collects
-	bar.Adornee = gem
-	local back = Instance.new("Frame")
-	back.Size = UDim2.fromScale(1, 1)
-	back.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-	back.BorderSizePixel = 0
-	back.Parent = bar
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = RELIC_COLOR
-	fill.BorderSizePixel = 0
-	fill.Parent = back
-	bar.Parent = relicModel
+	MazeBuilder.buildProgressBar(relicModel, gem, RELIC_COLOR, 6)
 	return relicModel, gem
 end
 
--- Builds the maze in the workspace (replacing any previous one).
--- Returns a maze table (see the end): the layout, plus its spawn rooms and relics.
+-- A progress bar floating `height` studs above `adornee`, named "Progress" in `parent`: hidden
+-- until someone collects a relic (or destroys a ward), then shown and filled by players'
+-- computers (HUD)
+function MazeBuilder.buildProgressBar(parent, adornee, color, height)
+	local bar = Instance.new("BillboardGui")
+	bar.Name = "Progress"
+	bar.Size = UDim2.fromOffset(70, 10)
+	bar.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+	bar.Enabled = false
+	bar.Adornee = adornee
+	bar.Size = UDim2.fromOffset(74, 12)
+	local back = Instance.new("Frame")
+	back.Size = UDim2.fromScale(1, 1)
+	back.BackgroundColor3 = Color3.fromRGB(24, 21, 28)    -- (the UI kit's look: dark stone, a bronze rim)
+	back.BorderSizePixel = 0
+	back.ClipsDescendants = true
+	back.Parent = bar
+	Instance.new("UICorner", back).CornerRadius = UDim.new(0.5, 0)
+	local rim = Instance.new("UIStroke")
+	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	rim.Color = Color3.fromRGB(176, 136, 78)
+	rim.Thickness = 1.5
+	rim.Parent = back
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = color
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(0.5, 0)
+	local lit = Instance.new("UIGradient")
+	lit.Rotation = 90
+	lit.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
+	lit.Parent = fill
+	bar.Parent = parent
+	return bar
+end
+
+-- Plan relics and their routes before creating any instances.
+function MazeBuilder.plan(n, options)
+	local walls, sanctuaryPlans, relicPlans, doorPlans
+	local relicOptions = {
+		relicSpacing = options.relicSpacing or Config.RELIC_SPACING,
+		relicsByQuadrant = options.relicsByQuadrant or Config.RELICS_BY_QUADRANT,
+		relicApproachDepth = options.relicApproachDepth or Config.RELIC_APPROACH_DEPTH,
+		relicsPerChokepoint = options.relicsPerChokepoint or Config.RELICS_PER_CHOKEPOINT,
+	}
+	local doorOptions = {
+		corridors = options.doorCorridors or 0, shortcuts = options.doorShortcuts or 0,
+		spacing = options.doorSpacing or 3, minDetour = options.doorMinDetour or 6,
+		exitSpacing = options.sanctuaryExitSpacing,
+	}
+	-- Retry the layout when the exact relic quotas and door routes cannot coexist.
+	for attempt = 1, 40 do
+		walls = MazeBuilder.generate(n)
+		sanctuaryPlans = MazeLayout.carveSanctuaries(walls, n, options.sanctuaries or 4, options.sanctuarySpacing or 5, {
+			startSize = options.startSanctuarySize, size = options.sanctuarySize, exitSpacing = options.sanctuaryExitSpacing })
+		if attempt <= 10 and #sanctuaryPlans[1].exits < 3 then continue end
+		local blocked = {}      -- cells monsters can't enter
+		for _, sanctuary in sanctuaryPlans do
+			for k in sanctuary.cells do blocked[k] = true end
+		end
+		MazeLayout.connect(walls, n, blocked)
+		relicPlans = MazeLayout.pickRelics(walls, n, sanctuaryPlans, relicOptions)
+		if not relicPlans then continue end
+		for _ = 1, 3 do
+			local doors = MazeLayout.placeDoors(walls, n, sanctuaryPlans, relicPlans, doorOptions)
+			if MazeLayout.relicsAvoidChokepoints(walls, sanctuaryPlans[1], relicPlans, relicOptions.relicsPerChokepoint, doors) then
+				doorPlans = doors
+				break
+			end
+		end
+		if doorPlans then break end
+	end
+	assert(doorPlans, "Could not place the relics within the maze layout constraints")
+	return walls, sanctuaryPlans, relicPlans, doorPlans
+end
+
+-- Builds the maze in the workspace (replacing any previous one) and returns
+-- its layout, sanctuaries and relics.
+-- options.layout: a fixed layout instead of a generated one (the dev Sandbox):
+--   { n, walls, sanctuaries, relics, doors, crushers } in the forms MazeLayout's planners return
 function MazeBuilder.build(options)
 	options = options or {}
-	local n, S, H, T = MazeBuilder.CELLS, MazeBuilder.CELL, MazeBuilder.WALL_H, MazeBuilder.WALL_T
+	local layout = options.layout
+	local n, S, H, T = layout and layout.n or MazeBuilder.CELLS, MazeBuilder.CELL, MazeBuilder.WALL_H, MazeBuilder.WALL_T
 	local base = workspace.Baseplate
 	local y0 = base.Position.Y + base.Size.Y / 2   -- top of the baseplate
 	local half = n * S / 2
@@ -294,22 +359,16 @@ function MazeBuilder.build(options)
 		MazeBuilder.GROUND_COLOR, MazeBuilder.GROUND_MATERIAL)
 	y0 += 1 -- everything else sits on the maze floor
 
-	-- The layout: maze, then spawn rooms, then relic rooms (see MazeLayout)
-	local walls = MazeBuilder.generate(n)
-	local roomPlans = MazeLayout.carveRooms(walls, n, options.spawnRooms or 4, options.roomSpacing or 5)
-	local blocked = {}      -- cells monsters can't enter
-	for _, room in roomPlans do
-		for k in room.cells do blocked[k] = true end
+	-- The layout: a fixed one (the Sandbox), or maze, then sanctuaries, then relic rooms (see MazeLayout)
+	local walls, sanctuaryPlans, relicPlans, doorPlans, crusherPlans
+	if layout then
+		walls, sanctuaryPlans, relicPlans = layout.walls, layout.sanctuaries, layout.relics
+		doorPlans, crusherPlans = layout.doors or {}, layout.crushers or {}
+	else
+		walls, sanctuaryPlans, relicPlans, doorPlans = MazeBuilder.plan(n, options)
+		crusherPlans = MazeLayout.placeCrushers(walls, n, sanctuaryPlans, relicPlans, doorPlans,
+			options.crushers or 0, options.crusherSpacing or 3)
 	end
-	MazeLayout.connect(walls, n, blocked)
-	local relicPlans = MazeLayout.pickRelics(walls, n, roomPlans,
-		options.relics or 9, options.relicSpacing or 4, options.relicsNearStart)
-	local doorPlans = MazeLayout.placeDoors(walls, n, roomPlans, relicPlans, {
-		corridors = options.doorCorridors or 0, shortcuts = options.doorShortcuts or 0,
-		spacing = options.doorSpacing or 3, minDetour = options.doorMinDetour or 6,
-	})
-	local crusherPlans = MazeLayout.placeCrushers(walls, n, roomPlans, relicPlans, doorPlans,
-		options.crushers or 0, options.crusherSpacing or 3)
 	-- isDoor[x][z].E / .S: that side of the cell is a door slot (doors are always on an E or S side)
 	local isDoor = {}
 	for x = 1, n do isDoor[x] = {} for z = 1, n do isDoor[x][z] = {} end end
@@ -328,12 +387,29 @@ function MazeBuilder.build(options)
 		return Vector3.new(i * S - half, y0, j * S - half)
 	end
 	local panelsX, panelsZ = {}, {}   -- [i * 1000 + j] = the wall panel starting at corner (i, j)
+	local wallPanels, wallPosts = {}, {}
+	local sanctuaryCells = {}
+	for _, plan in sanctuaryPlans do
+		for k in plan.cells do sanctuaryCells[k] = true end
+	end
+	local function recordPanel(part, x, z, dir, a, b)
+		local nx, nz = x + dir[1], z + dir[2]
+		wallPanels[part] = {
+			x = x, z = z, dir = dir, ends = { a, b },
+			interior = walls[x] and walls[x][z] and walls[nx] and walls[nx][nz]
+				and not sanctuaryCells[MazeLayout.key(x, z)] and not sanctuaryCells[MazeLayout.key(nx, nz)],
+		}
+	end
 	local function panelX(i, j)   -- from corner (i, j) to (i + 1, j)
-		panelsX[i * 1000 + j] = wall((corner(i, j) + corner(i + 1, j)) / 2, Vector3.new(S, H, T))
+		local part = wall((corner(i, j) + corner(i + 1, j)) / 2, Vector3.new(S, H, T))
+		panelsX[i * 1000 + j] = part
+		recordPanel(part, i + 1, j + 1, MazeLayout.DIRS[1], i * 1000 + j, (i + 1) * 1000 + j)
 		sides[i][j].E, sides[i + 1][j].W = true, true
 	end
 	local function panelZ(i, j)   -- from corner (i, j) to (i, j + 1)
-		panelsZ[i * 1000 + j] = wall((corner(i, j) + corner(i, j + 1)) / 2, Vector3.new(T, H, S))
+		local part = wall((corner(i, j) + corner(i, j + 1)) / 2, Vector3.new(T, H, S))
+		panelsZ[i * 1000 + j] = part
+		recordPanel(part, i + 1, j + 1, MazeLayout.DIRS[4], i * 1000 + j, i * 1000 + j + 1)
 		sides[i][j].S, sides[i][j + 1].N = true, true
 	end
 	for x = 1, n do
@@ -369,7 +445,7 @@ function MazeBuilder.build(options)
 				post.Color = look.post
 				post.Position += Vector3.new(0, 0.2, 0)
 			elseif count > 0 and not straight then
-				wall(corner(i, j), Vector3.new(P, H, P), variants[1])
+				wallPosts[i * 1000 + j] = { part = wall(corner(i, j), Vector3.new(P, H, P), variants[1]), panels = count }
 			end
 		end
 	end
@@ -396,23 +472,23 @@ function MazeBuilder.build(options)
 		return p
 	end
 
-	-- SPAWN ROOMS: a tinted floor, and a barrier across each exit
-	local rooms = {}
-	for _, plan in roomPlans do
-		-- centre of the 2x2 block = the corner shared by its four cells
-		local center = Vector3.new(plan.x * S - half, y0, plan.z * S - half)
+	-- SANCTUARIES: a tinted floor, and a barrier across each exit
+	local sanctuaries = {}
+	for _, plan in sanctuaryPlans do
+		-- the middle of the block of cells
+		local center = Vector3.new((plan.x - 1 + plan.size / 2) * S - half, y0, (plan.z - 1 + plan.size / 2) * S - half)
 		local folder = Instance.new("Model")
-		folder.Name = "SpawnRoom" .. plan.id
+		folder.Name = "Sanctuary" .. plan.id
 		folder.Parent = model
-		local floor = decor("RoomFloor", Vector3.new(2 * S - T, 0.1, 2 * S - T), CFrame.new(center + Vector3.new(0, 0.05, 0)),
-			ROOM_FLOOR_COLOR, Enum.Material.Slate, folder)
+		local floor = decor("SanctuaryFloor", Vector3.new(plan.size * S - T, 0.1, plan.size * S - T), CFrame.new(center + Vector3.new(0, 0.05, 0)),
+			SANCTUARY_FLOOR_COLOR, Enum.Material.Slate, folder)
 		floor.MaterialVariant = MazeBuilder.FLOOR_VARIANT   -- same flagstones, tinted (needs a Slate-based variant)
 		local wards = {}
 		for _, e in plan.exits do
-			table.insert(wards, ward(e[1], e[2], e[3], ROOM_WARD_COLOR, folder))
+			table.insert(wards, ward(e[1], e[2], e[3], SANCTUARY_WARD_COLOR, folder))
 		end
-		table.insert(rooms, { id = plan.id, x = plan.x, z = plan.z, cells = plan.cells, center = center,
-			floor = floor, wards = wards })
+		table.insert(sanctuaries, { id = plan.id, x = plan.x, z = plan.z, size = plan.size, cells = plan.cells, center = center,
+			floor = floor, wards = wards, exits = plan.exits })
 	end
 
 	-- RELICS: a relic on a pedestal (see MazeBuilder.buildRelic)
@@ -487,14 +563,17 @@ function MazeBuilder.build(options)
 			homes = { homeA, homeB }, shuts = { shutA, shutB }, inward = inward })
 	end
 
-	-- Move the spawn pad into the start room (players are moved to their own spots from there)
-	local start = rooms[1].center
+	for part, panel in wallPanels do
+		part:SetAttribute("Breachable", panel.interior == true and not part:GetAttribute("CrusherId"))
+	end
+	-- Move the spawn pad into the start sanctuary (players are moved to their own spots from there)
+	local start = sanctuaries[1].center
 	local spawn = workspace:FindFirstChild("SpawnLocation")
 	if spawn then
 		spawn.Size = Vector3.new(6, 1, 6)
 		spawn.Position = start + Vector3.new(0, 0.5, 0)
 		spawn.Duration = 0
-		spawn.Transparency = 1                -- invisible: the room floor marks the start
+		spawn.Transparency = 1                -- invisible: the sanctuary floor marks the start
 		spawn.CanCollide = false
 		for _, d in spawn:GetChildren() do    -- including its star emblem
 			if d:IsA("Decal") then d.Transparency = 1 end
@@ -515,9 +594,10 @@ function MazeBuilder.build(options)
 	return {
 		model = model,
 		walls = walls,                          -- the layout, for anything that navigates the maze
+		wallPanels = wallPanels, wallPosts = wallPosts,
 		n = n, S = S, half = half, floorY = y0,
-		start = start + Vector3.new(0, 4, 0),   -- the start room's centre (raised to standing height)
-		rooms = rooms,                          -- spawn rooms: { id, x, z, cells, center, floor, wards }
+		start = start + Vector3.new(0, 4, 0),   -- the start sanctuary's centre (raised to standing height)
+		sanctuaries = sanctuaries,                          -- sanctuaries: { id, x, z, cells, center, floor, wards }
 		relics = relics,                        -- relics: { id, x, z, center, model, gem (the skull) }
 		doors = doors,                          -- doors: { id, x, z, d, other, kind, open, part, closedCF, openCF }
 		crushers = crushers,                    -- crushing walls: { id, x, z, along, center, slabs, homes, shuts, inward }

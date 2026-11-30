@@ -5,8 +5,8 @@
 --
 -- FACING: with a mouse, your character always faces the point on the floor under the cursor -
 -- and since the fog's vision cone follows the way you face, the mouse aims where you look.
--- With touch or a gamepad (no mouse to aim), you face the way you're moving, as normal.
--- (Proper touch/gamepad aiming comes later, with mobile controls.)
+-- On a touch screen, the LOOK STICK at the bottom right (TouchLook) does the same while it's pushed;
+-- otherwise (and with a gamepad) you face the way you're moving, as normal.
 --
 -- SPEED: moving a different way from where you face slows you down (cone sizes and speeds are in
 -- Config; the rules themselves are in the Movement module, shared with survivor bots). The server sets your base speed (the player's "BaseSpeed" attribute, e.g. 0 during the
@@ -19,6 +19,8 @@
 -- BACKWARDS RUNNING: when you move away from where you face, the walk/run animation plays in
 -- reverse, so your legs match your movement instead of moonwalking.
 --
+-- PULLED (Sara's whip) or STUNNED: carried along / held still (see Movement.held, Pull).
+--
 -- FALSE RELIC: clicking one slows you to Config.FALSE_RELIC_SLOW for a few seconds ("SlowUntil").
 --
 -- HELD BY A MONSTER (the "Seized" attribute): no control at all until it's over. The same while
@@ -30,6 +32,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))   -- the speed rules (shared with bots)
+local TouchLook = require(script.Parent:WaitForChild("TouchLook"))
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -49,6 +52,18 @@ local function collectingAt()
 	end
 	return nil
 end
+
+local pullHeardAt = nil      -- os.clock() when we heard about the latest pull (see PULLED below)
+
+-- Sliding along a whip (PullStyle "slide"): side-on, right hand toward where you're going,
+-- leaning back from it. (The server's Pull.pose for bots does the same.)
+local function slidePose(direction)
+	local facing = Vector3.yAxis:Cross(direction)
+	return CFrame.lookAt(Vector3.zero, facing) * CFrame.Angles(0, 0, math.rad(14))
+end
+player:GetAttributeChangedSignal("PullAt"):Connect(function()
+	pullHeardAt = player:GetAttribute("PullAt") and os.clock() or nil
+end)
 
 local MOUSE_INPUTS = {
 	[Enum.UserInputType.MouseMovement] = true,
@@ -89,8 +104,35 @@ RunService:BindToRenderStep("FaceMouse", Enum.RenderPriority.Camera.Value + 2, f
 		return
 	end
 
+	-- PULLED (a whip; see Pull on the server): the server says from where to where and for how
+	-- long; your character is yours to move, so it's carried along here. Timed from when the news
+	-- arrives (pulls are short: by the server's clock, a late one would already be over).
+	if pullHeardAt then
+		local k = (os.clock() - pullHeardAt) / math.max(0.01, player:GetAttribute("PullTime") or 0)
+		local from, to = player:GetAttribute("PullFrom"), player:GetAttribute("PullTo")
+		if k >= 0 and k < 1.05 and from and to then
+			local at = from:Lerp(to, math.min(k, 1))
+			local turn = root.CFrame.Rotation
+			local travel = (to - from) * Vector3.new(1, 0, 1)
+			if player:GetAttribute("PullStyle") == "slide" and travel.Magnitude > 0.1 then
+				-- skateboarder style: turned side-on and leaning back (swinging into it quickly)
+				turn = turn:Lerp(slidePose(travel.Unit), math.min(1, k * 5))
+			end
+			root.CFrame = CFrame.new(Vector3.new(at.X, root.Position.Y, at.Z)) * turn
+			root.AssemblyLinearVelocity = Vector3.zero
+			humanoid.WalkSpeed = 0
+			return
+		end
+	end
+	if Movement.held(player) then          -- stunned
+		humanoid.WalkSpeed = 0
+		return
+	end
+
 	local relic = collectingAt()
-	humanoid.AutoRotate = not (aimWithMouse or relic)   -- Roblox turns you toward your movement only when not aiming
+	local stick = not aimWithMouse and TouchLook.direction() or nil
+	local aiming = aimWithMouse or stick ~= nil
+	humanoid.AutoRotate = not (aiming or relic)   -- Roblox turns you toward your movement only when not aiming
 
 	if relic then
 		local flat = (relic - root.Position) * Vector3.new(1, 0, 1)
@@ -103,10 +145,12 @@ RunService:BindToRenderStep("FaceMouse", Enum.RenderPriority.Camera.Value + 2, f
 		if flat and flat.Magnitude >= 0.5 then   -- cursor right on top of you: keep the current facing
 			root.CFrame = CFrame.lookAt(root.Position, root.Position + flat)
 		end
+	elseif stick then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + stick)
 	end
 
-	-- Speed: the shared rules (Movement), with your facing coming from the mouse
-	local speed, angle = Movement.walkSpeed(player, humanoid, root, { aiming = aimWithMouse, collecting = relic ~= nil })
+	-- Speed: the shared rules (Movement), with your facing coming from the mouse or the look stick
+	local speed, angle = Movement.walkSpeed(player, humanoid, root, { aiming = aiming, collecting = relic ~= nil })
 	humanoid.WalkSpeed = speed
 	Movement.setRunBackwards(humanoid, angle > Movement.BACKWARDS_FROM)
 end)

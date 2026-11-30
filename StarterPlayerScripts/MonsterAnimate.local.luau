@@ -2,6 +2,13 @@
 --
 -- (Monsters played by people get the same body and the same treatment: see PlayerMonster.)
 --
+-- A HERO monster (its body has a "Hero" attribute, e.g. Fear Eater) is moved here (1, below) but
+-- posed by its own module, StarterPlayerScripts.HeroVisuals.<hero>, which exports
+--   animate.setup(model, s)      -- once, when the body appears (s: this script's state for it)
+--   animate.pose(model, s, dt)   -- every frame: set the joints (s.targetSpeed, s.mode, s.killStart)
+--   animate.victim(model, s)     -- every frame, after it's in place: carry a victim
+-- Everything below about the gait and the kill is the stand-in monster's.
+--
 -- 1. SMOOTH MOVEMENT. The server publishes where the monster is in a "Pivot" attribute, about 30
 --    times a second. Jumping straight to each update would look jittery (the screen draws 60+
 --    times a second), so we show the monster slightly in the past - INTERP_DELAY seconds - and
@@ -24,6 +31,8 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Characters = require(game:GetService("ReplicatedStorage"):WaitForChild("Characters"))
+local heroVisuals = script.Parent:WaitForChild("HeroVisuals")
+local Victims = require(script.Parent:WaitForChild("Victims"))
 
 ---------------------------------------------------------------- tuning
 local LIMP        = 0.35   -- 0 = even steps, higher = the right foot lifts less and drags its toes
@@ -43,9 +52,6 @@ local FLING       = 1.5    -- how far the arms fling out to the sides at the rip
 local GRIP_HALF   = 1.9    -- when holding someone, each hand is this far from the middle (studs)
 local THROW_SPEED = 18     -- how fast the torn halves are flung apart (studs per second)
 local REMAINS_TIME = 6     -- seconds the pieces lie about
-local UPPER_BODY = { Head = true, UpperTorso = true, LeftUpperArm = true, LeftLowerArm = true,
-	LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true,
-	Torso = true, ["Left Arm"] = true, ["Right Arm"] = true }   -- (R6 names too)
 
 ---------------------------------------------------------------- helpers
 local JOINT_NAMES = { "Root", "Waist", "Neck", "LeftShoulder", "RightShoulder", "LeftElbow",
@@ -82,6 +88,17 @@ local function track(model)
 	end
 	record()
 	model:GetAttributeChangedSignal("Pivot"):Connect(record)
+
+	-- A hero's body is posed by its own module
+	local heroId = model:GetAttribute("Hero")
+	local module = heroId and heroVisuals:FindFirstChild(heroId)
+	local visuals = module and require(module)
+	if visuals and visuals.animate then
+		s.animator = visuals.animate
+		s.animator.setup(model, s)
+		monsters[model] = s
+		return
+	end
 
 	-- Rigs get animated limbs; the fallback orb is only moved
 	local joints = findJoints(model)
@@ -338,67 +355,10 @@ local function flail(v, k)
 	set("Neck", CFrame.Angles(0, wave(22, 0) * 0.7 * power, 0))
 end
 
--- The rip: swap the body for a copy posed exactly the same, split it at the waist, and throw the
--- halves apart the way the arms fling (top half toward the left hand, legs toward the right).
--- Every joint is undone, so the limbs drift apart from each other as they fly.
+-- The rip: the body torn at the waist, the halves thrown apart the way the arms fling (Victims.tear)
 local function rip(s, v)
-	local copy = v.copy
-	for _, d in copy:GetDescendants() do
-		-- Body joints come in two kinds: classic Motor6Ds, or (newer avatars) AnimationConstraints
-		-- with BallSocketConstraints for ragdolling. Undo them all; only the welds that hold
-		-- accessories on (hats, hair) stay.
-		local joint = d:IsA("Motor6D") or d:IsA("AnimationConstraint") or d:IsA("BallSocketConstraint")
-			or d:IsA("HingeConstraint")
-		if joint or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("IKControl") or d:IsA("Sound") then
-			d:Destroy()
-		end
-	end
-	local humanoid = copy:FindFirstChildOfClass("Humanoid")   -- kept: it's what shows their clothes
-	if humanoid then
-		humanoid.EvaluateStateMachine = false
-		humanoid.RequiresNeck = false
-		humanoid.BreakJointsOnDeath = false
-		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	end
-	local copyRoot = copy:FindFirstChild("HumanoidRootPart")
-	if copyRoot then copyRoot:Destroy() end
-
 	local side = v.side or (s.leftHand.Position - s.rightHand.Position).Unit
-	local parts = {}
-	for _, part in copy:GetDescendants() do
-		if part:IsA("BasePart") then
-			local original = v.character:FindFirstChild(part.Name, true)
-			if original and original:IsA("BasePart") then part.CFrame = original.CFrame end
-			part.CanQuery, part.CanTouch = false, false
-			part.CanCollide = part:FindFirstAncestorOfClass("Accessory") == nil
-			table.insert(parts, part)
-		end
-	end
-	copy.Name = "Remains"
-	copy.Parent = workspace
-	hide(v.character)
-	for _, part in parts do
-		part.Anchored = false
-		if part:FindFirstAncestorOfClass("Accessory") then continue end   -- hats stay welded to the head
-		-- The Humanoid keeps arms and legs from colliding (even in a copy), so they'd fall through
-		-- the floor: give each piece an invisible solid box of its own size, welded on
-		local box = Instance.new("Part")
-		box.Name = "Collider"
-		box.Size, box.CFrame = part.Size, part.CFrame
-		box.Transparency = 1
-		box.CanQuery, box.CanTouch = false, false
-		box.CastShadow = false
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0, weld.Part1 = part, box
-		weld.Parent = box
-		box.Parent = part
-		local away = UPPER_BODY[part.Name] and side or -side
-		local scatter = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 14
-		part.AssemblyLinearVelocity = away * THROW_SPEED * (0.8 + math.random() * 0.5) + scatter
-			+ Vector3.new(0, 8 + math.random() * 10, 0)
-		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 25
-	end
-	Debris:AddItem(copy, REMAINS_TIME)
+	Victims.tear(v.character, v.copy, side, THROW_SPEED, REMAINS_TIME)
 end
 
 local function updateVictim(model, s)
@@ -453,14 +413,17 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		local cf = smoothPivot(s)
 		-- Your own monster body (you're playing a monster): follow your character directly, so it
-		-- never lags behind your controls. (Except mid-kill, when it faces its victim.)
-		if cf and model:GetAttribute("OwnerUserId") == Players.LocalPlayer.UserId and not model:GetAttribute("KillStart") then
+		-- never lags behind your controls. Mid-kill it stays where your character is but faces the
+		-- way the server says (its victim); the server's position lags behind, and mid-dash that
+		-- would make the body jump back as the kill starts.
+		if cf and model:GetAttribute("OwnerUserId") == Players.LocalPlayer.UserId then
 			local character = Players.LocalPlayer.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if root then
 				local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+				if model:GetAttribute("KillStart") or look.Magnitude < 0.01 then look = cf.LookVector end
 				local at = Vector3.new(root.Position.X, cf.Position.Y, root.Position.Z)
-				cf = CFrame.lookAt(at, at + (look.Magnitude > 0.01 and look.Unit or cf.LookVector))
+				cf = CFrame.lookAt(at, at + look.Unit)
 			end
 		end
 		if cf then
@@ -471,13 +434,23 @@ RunService.RenderStepped:Connect(function(dt)
 			s.shown = cf
 			model:PivotTo(cf)
 		end
-		updateVictim(model, s)
+		if s.animator then
+			s.animator.victim(model, s)
+		else
+			updateVictim(model, s)
+		end
 	end
 end)
 
 -- Joint angles. PreSimulation runs after Roblox's own animation step, so they aren't overwritten.
 RunService.PreSimulation:Connect(function(dt)
 	for model, s in monsters do
+		if s.animator and model.Parent then
+			s.mode = model:GetAttribute("Mode")
+			s.killStart = model:GetAttribute("KillStart")
+			s.animator.pose(model, s, dt)
+			continue
+		end
 		if s.joints and model.Parent then
 			s.mode = model:GetAttribute("Mode")
 			s.killStart = model:GetAttribute("KillStart")

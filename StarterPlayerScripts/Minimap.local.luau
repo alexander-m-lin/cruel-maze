@@ -3,14 +3,14 @@
 --   never seen        - dark
 --   seen before       - dim (walls a little lighter than floor)
 --   in view right now - bright (yours and your teammates' sight, and the areas around spotted relics)
---   teal              - spawn rooms your team has captured
+--   teal              - sanctuaries your team has captured
 --   dots              - you (white), teammates (cyan), relics your team has spotted and not yet
 --                       collected (gold), enemies while your team can see them (red)
 -- Teams: survivors, or the monster side (monsters and the Maze Master). On the monster side every
 -- monster is a teammate, survivors are the enemies, and the Maze Master sees every relic.
 --
 -- It's turned to match the camera (the top of the map is the top of your screen), like the spawn
--- room picker. Press M to hide or show it.
+-- sanctuary picker. Press M to hide or show it.
 --
 -- The fog picture comes from the FogOfWar script (through FogState). It's drawn into a small
 -- image one pixel at a time (an EditableImage), refreshed several times a second.
@@ -24,6 +24,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local FogState = require(script.Parent:WaitForChild("FogState"))
+local falseRelicIds = require(script.Parent:WaitForChild("FalseRelicIds"))
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -40,12 +42,15 @@ local SEEN_FLOOR   = { 88, 86, 76, 245 }
 local SEEN_WALL    = { 140, 148, 118, 255 }
 local VIEW_FLOOR   = { 185, 180, 156, 255 }
 local VIEW_WALL    = { 235, 240, 205, 255 }
-local ROOM_SEEN    = { 48, 112, 120, 250 }     -- a spawn room your team has captured...
-local ROOM_VIEW    = { 80, 178, 190, 255 }     -- ...and while it's in view
+local SANCTUARY_SEEN    = { 48, 112, 120, 250 }     -- a sanctuary your team has captured...
+local SANCTUARY_VIEW    = { 80, 178, 190, 255 }     -- ...and while it's in view
 local DOT_SELF     = Color3.fromRGB(255, 255, 255)
 local DOT_ALLY     = Color3.fromRGB(80, 220, 235)
 local DOT_RELIC    = Color3.fromRGB(255, 205, 80)
 local DOT_MONSTER  = Color3.fromRGB(255, 50, 50)
+local DOT_EFFIGY   = Color3.fromRGB(170, 166, 158)   -- Stonecarver's effigies (the monster side's, always)
+local DOT_WATCHED  = Color3.fromRGB(240, 240, 255)   -- ...one a survivor is watching
+local FALSE_RELIC_OUTLINE = Color3.fromRGB(255, 40, 30)
 
 ---------------------------------------------------------------- the frame
 local gui = Instance.new("ScreenGui")
@@ -57,7 +62,7 @@ gui.Parent = player:WaitForChild("PlayerGui")
 local frame = Instance.new("Frame")
 frame.Name = "Map"
 frame.AnchorPoint = Vector2.new(1, 0)
-frame.Position = UDim2.new(1, -16, 0, 16)
+frame.Position = UDim2.new(1, -6, 0, 6)      -- (tucked into the corner)
 frame.BackgroundTransparency = 1
 frame.Visible = false
 frame.Parent = gui
@@ -73,10 +78,47 @@ outline.BackgroundTransparency = 1
 outline.ZIndex = 2
 outline.Parent = frame
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(150, 150, 140)
-stroke.Thickness = 1.5
-stroke.Transparency = 0.2
+stroke.Color = UIKit.COLOR.bronze
+stroke.Thickness = 2
+stroke.Transparency = 0
 stroke.Parent = outline
+
+-- set in stone: a dark backing a little bigger than the map, a fine second rim round it, and a gold
+-- stud at each of the diamond's four points
+local DIAMOND = 1 / math.sqrt(2) / 1.04
+local backing = Instance.new("Frame")
+backing.Name = "Backing"
+backing.AnchorPoint = Vector2.new(0.5, 0.5)
+backing.Position = UDim2.fromScale(0.5, 0.5)
+backing.Size = UDim2.fromScale(DIAMOND * 1.06, DIAMOND * 1.06)
+backing.Rotation = 45
+backing.BackgroundColor3 = UIKit.COLOR.stoneDeep
+backing.BackgroundTransparency = 0.15
+backing.BorderSizePixel = 0
+backing.ZIndex = 0
+backing.Parent = frame
+local backingRim = Instance.new("UIStroke")
+backingRim.Color = UIKit.COLOR.bronze
+backingRim.Thickness = 1
+backingRim.Transparency = 0.45
+backingRim.Parent = backing
+for _, at in { Vector2.new(0.5, 0.5 - DIAMOND * 1.06 / math.sqrt(2)), Vector2.new(0.5 + DIAMOND * 1.06 / math.sqrt(2), 0.5),
+	Vector2.new(0.5, 0.5 + DIAMOND * 1.06 / math.sqrt(2)), Vector2.new(0.5 - DIAMOND * 1.06 / math.sqrt(2), 0.5) } do
+	local stud = Instance.new("Frame")
+	stud.Name = "Stud"
+	stud.AnchorPoint = Vector2.new(0.5, 0.5)
+	stud.Position = UDim2.fromScale(at.X, at.Y)
+	stud.Size = UDim2.fromOffset(6, 6)
+	stud.Rotation = 45
+	stud.BackgroundColor3 = UIKit.COLOR.bronze
+	stud.BorderSizePixel = 0
+	stud.ZIndex = 3
+	stud.Parent = frame
+	local studRim = Instance.new("UIStroke")
+	studRim.Color = UIKit.COLOR.outline
+	studRim.Thickness = 1
+	studRim.Parent = stud
+end
 
 local picture = Instance.new("ImageLabel")
 picture.Name = "Fog"
@@ -164,19 +206,19 @@ local function drawFog()
 	if builtFor ~= FogState.tiles then mapPixels() end
 	local visible = FogState.visible
 
-	-- captured spawn rooms: 2x2 cells around each room's centre
-	local rooms = {}
-	local folder = match:FindFirstChild("SpawnRooms")
-	local cell = FogState.maze and FogState.maze:GetAttribute("CellSize") or 20
+	-- captured sanctuaries: the block of cells between each one's corners (Min, Max)
+	local sanctuaries = {}
+	local folder = match:FindFirstChild("Sanctuaries")
 	if folder then
 		for _, info in folder:GetChildren() do
-			if info:GetAttribute("Captured") then table.insert(rooms, info:GetAttribute("Center")) end
+			local lo, hi = info:GetAttribute("Min"), info:GetAttribute("Max")
+			if info:GetAttribute("Captured") and lo and hi then table.insert(sanctuaries, { lo, hi }) end
 		end
 	end
-	local function inRoom(index)
+	local function inSanctuary(index)
 		local x, z = pixelX[index], pixelZ[index]
-		for _, c in rooms do
-			if math.abs(x - c.X) < cell and math.abs(z - c.Z) < cell then return true end
+		for _, b in sanctuaries do
+			if x > b[1].X and x < b[2].X and z > b[1].Z and z < b[2].Z then return true end
 		end
 		return false
 	end
@@ -185,8 +227,8 @@ local function drawFog()
 		local tile = pixelTile[index]
 		if not tile then
 			buffer.writeu32(buf, index * 4, 0)              -- outside the maze: see-through
-		elseif not tile.onWall and #rooms > 0 and inRoom(index) then
-			put(index, visible[tile] and ROOM_VIEW or ROOM_SEEN)
+		elseif not tile.onWall and #sanctuaries > 0 and inSanctuary(index) then
+			put(index, visible[tile] and SANCTUARY_VIEW or SANCTUARY_SEEN)
 		elseif not tile.explored then
 			put(index, NEVER_SEEN)
 		elseif visible[tile] then
@@ -202,7 +244,7 @@ end
 local dots = {}               -- reused each frame: [n] = Frame
 local used = 0
 
-local function dot(worldPos, color, size, half, square)
+local function dot(worldPos, color, size, half, square, outline)
 	used += 1
 	local d = dots[used]
 	if not d then
@@ -214,9 +256,6 @@ local function dot(worldPos, color, size, half, square)
 		corner.CornerRadius = UDim.new(0.5, 0)
 		corner.Parent = d
 		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.new(0, 0, 0)
-		stroke.Thickness = 1
-		stroke.Transparency = 0.3
 		stroke.Parent = d
 		d.Parent = dotLayer
 		dots[used] = d
@@ -227,6 +266,9 @@ local function dot(worldPos, color, size, half, square)
 	d.BackgroundColor3 = color
 	d.Rotation = square and 45 or 0
 	d.UICorner.CornerRadius = UDim.new(square and 0 or 0.5, 0)
+	d.UIStroke.Color = outline or Color3.new(0, 0, 0)
+	d.UIStroke.Thickness = outline and 2 or 1
+	d.UIStroke.Transparency = outline and 0 or 0.3
 	d.Visible = true
 	d.ZIndex = color == DOT_SELF and 4 or 3
 end
@@ -249,7 +291,8 @@ local function drawDots(half)
 			local known = (myRole == Roles.MazeMaster) or (monsterSide and info:GetAttribute("MonsterDiscovered"))
 				or (not monsterSide and info:GetAttribute("Discovered"))
 			if known and not info:GetAttribute("Collected") then
-				dot(info:GetAttribute("Center"), DOT_RELIC, 8, half, true)
+				local outline = monsterSide and falseRelicIds[info:GetAttribute("Id")] and FALSE_RELIC_OUTLINE or nil
+				dot(info:GetAttribute("Center"), DOT_RELIC, 8, half, true, outline)
 			end
 		end
 	end
@@ -262,6 +305,17 @@ local function drawDots(half)
 			end
 		elseif monster:GetAttribute("VisibleToMe") then
 			dot(monster:GetPivot().Position, DOT_MONSTER, 10, half)
+		end
+	end
+	-- Stonecarver's effigies: always, for the monster side (brighter while a survivor watches one);
+	-- survivors, while they see one
+	for _, effigy in CollectionService:GetTagged("Effigy") do
+		local pivot = effigy:GetAttribute("Pivot")
+		if effigy.Name ~= "WeepingEffigy" or typeof(pivot) ~= "CFrame" then continue end
+		if monsterSide then
+			dot(pivot.Position, effigy:GetAttribute("Watched") and DOT_WATCHED or DOT_EFFIGY, 8, half, true)
+		elseif effigy:GetAttribute("VisibleToMe") then
+			dot(pivot.Position, DOT_EFFIGY, 8, half, true)
 		end
 	end
 	-- survivor bots: teammates for survivors; for the monster side, enemies while seen
