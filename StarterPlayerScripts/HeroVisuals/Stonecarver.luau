@@ -511,11 +511,22 @@ function animate.pose(model, s, dt)
 		reachArm(mt, "Left", chiselHand, pole(-1), killBend)
 		if killStrike > 0 and mt.hammerFace then
 			local top = chiselHand * mt.stakeTop
-			local toShoulder = (shoulderAt(mt, "Right") - top) * Vector3.new(1, 0, 1)
+			local shoulder = shoulderAt(mt, "Right")
+			local toShoulder = (shoulder - top) * Vector3.new(1, 0, 1)
 			local away = toShoulder.Magnitude > 0.01 and -toShoulder.Unit or ahead
 			local faceOut = (-Vector3.yAxis + away * math.tan(HAMMER_TILT)).Unit
 			local hammerHand = handFor(top, faceOut, -away, mt.hammerFace, mt.hammerOut, -mt.hammerFace)
-			reachArm(mt, "Right", hammerHand, pole(1), killStrike)
+			-- the blow: the hand carried from where it's raised (the pose above) forward and down
+			-- onto the stake, on a curve whose middle point is above the stake at the raised height
+			-- (over the top, no further out than the stake). Blending the joints' turns instead goes
+			-- the short way round: back and under, as the raised shoulder is turned past half a turn.
+			local raised = worldOf(mt, mt.jointOf[mt.joints.RightWrist].p1)
+			local p0, p2 = raised.Position, hammerHand.Position
+			local over = Vector3.new(p2.X, p0.Y, p2.Z)
+			local t = killStrike
+			local at = p0 * (1 - t) ^ 2 + over * (2 * t * (1 - t)) + p2 * t * t
+			local swung = CFrame.new(at) * raised.Rotation:Lerp(hammerHand.Rotation, killStrike)
+			reachArm(mt, "Right", swung, pole(1), math.min(1, killStrike * 4))
 		end
 	end
 end
