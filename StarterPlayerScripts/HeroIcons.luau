@@ -30,11 +30,9 @@ end
 local CLOAK = Color3.fromRGB(46, 38, 56)
 local CLOAK_DEEP = Color3.fromRGB(8, 6, 12)
 local BONE = Color3.fromRGB(226, 220, 204)
-local GHOST = Color3.fromRGB(190, 240, 255)
 local HIDE = Color3.fromRGB(110, 66, 42)
 local HIDE_LIGHT = Color3.fromRGB(150, 98, 64)
 local HORN = Color3.fromRGB(238, 222, 186)
-local BRONZE = Color3.fromRGB(214, 160, 76)
 local PURPLE = Color3.fromRGB(150, 84, 220)
 local PURPLE_BRIGHT = Color3.fromRGB(205, 150, 255)
 local STONE = Color3.fromRGB(128, 122, 116)
@@ -56,17 +54,15 @@ end
 
 -- drawn here: [hero id] = function(icon)
 local DRAWN = {
-	-- Fear Eater: an empty hood with two pale eyes, bony claws reaching up from below
+	-- Fear Eater: an empty hood, bony claws reaching up from below
 	FearEater = function(icon)
 		outline(layer(icon, 3, 0, 18, 21, CLOAK, 9))      -- hood
 		layer(icon, 4, 1, 5, 12, Color3.fromRGB(64, 54, 78), 3)   -- its lit edge
 		layer(icon, 7, 5, 10, 13, CLOAK_DEEP, 5)          -- the dark inside
-		layer(icon, 9, 9, 2, 3, GHOST, 1)                 -- eyes
-		layer(icon, 13, 9, 2, 3, GHOST, 1)
 		outline(layer(icon, 1, 13, 3, 8, BONE, 1, -12))   -- claws at either side
 		outline(layer(icon, 20, 13, 3, 8, BONE, 1, 12))
 	end,
-	-- the Minotaur: a bull's head, horns sweeping out, a bronze ring through the nose
+	-- the Minotaur: a bull's head, horns sweeping out
 	Minotaur = function(icon)
 		outline(layer(icon, -1, 3, 11, 4, HORN, 2, 38))   -- horns, up and out from the head
 		outline(layer(icon, 14, 3, 11, 4, HORN, 2, -38))
@@ -76,7 +72,6 @@ local DRAWN = {
 		layer(icon, 13, 8, 3, 2, EMBER, 1)
 		layer(icon, 9, 14, 2, 2, INK, 1)                  -- nostrils
 		layer(icon, 13, 14, 2, 2, INK, 1)
-		outline(layer(icon, 10, 17, 4, 4, BRONZE, 2))     -- nose ring
 	end,
 	-- Stonecarver: a weathered stone head with a heavy brow, red eyes and a curled beard
 	Stonecarver = function(icon)
