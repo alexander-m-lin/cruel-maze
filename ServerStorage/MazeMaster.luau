@@ -33,6 +33,7 @@ function MazeMaster.new(player, parts)
 	self.player = player
 	self.maze, self.doors, self.crushers, self.objectives = parts.maze, parts.doors, parts.crushers, parts.objectives
 	self.wards = parts.wards
+	self.wardField = parts.wardField   -- the ward field is out: no placing wards
 	self.mana = Config.DARK_MANA_MAX
 	self.crusherRest = {}        -- [crusher id] = os.clock() when it can be set off again
 	self.readyAt = {}            -- [tool] = os.clock() when it can be used again
@@ -86,7 +87,7 @@ function MazeMaster:Use(tool, target)
 			message = "That door is already moving"
 		end
 	elseif tool == "Ward" then
-		if Config.WARD_FIELD then return false, "The wards are fixed this match" end   -- (the ward field)
+		if self.wardField then return false, "The wards are fixed this match" end   -- (the ward field)
 		if typeof(target) ~= "Vector3" then return false, "" end
 		local x, z = self.objectives:CellOf(target)
 		ok = x ~= nil and self.wards:Add(x, z) ~= nil

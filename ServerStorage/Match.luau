@@ -1095,7 +1095,9 @@ local function runCountdown()
 	wards = WardEyes.new(maze, objectives)
 	effigies = Effigies.new(maze, objectives, { survivors = survivorsInMatch, sideSees = monsterSideSees, monsters = monsters })
 	doors.onChanged = function() effigies:MazeChanged() end   -- (effigies plan routes over the walls too)
-	if Config.WARD_FIELD and not sandbox then wards:Scatter(Config.WARD_FIELD_BY_QUADRANT) end   -- (the ward field)
+	-- the ward field only when the AI is the Maze Master: a person in the role places wards themselves
+	local wardField = Config.WARD_FIELD and not sandbox and mazeMaster == nil
+	if wardField then wards:Scatter(Config.WARD_FIELD_BY_QUADRANT) end
 	if Config.MONSTERS_KNOW_RELICS and not sandbox then
 		-- the monster side knows where every relic is from the start (so the ward field's luck doesn't decide it)
 		for _, relic in maze.relics do
@@ -1105,7 +1107,7 @@ local function runCountdown()
 	end
 	if mazeMaster or Config.MAZE_MASTER_AI then
 		mazeMasterTools = MazeMaster.new(mazeMaster, { maze = maze, doors = doors, crushers = crushers, objectives = objectives,
-			wards = wards })
+			wards = wards, wardField = wardField })
 	end
 	if not mazeMaster and Config.MAZE_MASTER_AI and not sandbox then
 		mazeMasterKey = "mm"

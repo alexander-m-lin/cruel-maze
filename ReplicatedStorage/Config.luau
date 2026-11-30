@@ -110,6 +110,7 @@ Config.WARD_DESTROY_TIME = 2            -- ...by staying close this long (a bar 
 -- toward the bottom. A destroyed ward is gone for the rest of the match: nothing puts it back, and
 -- the Maze Master (player or AI) places none. So that where they fall doesn't decide what the
 -- monster side knows at the start, the monster side knows every relic's place from the start.
+-- Only with the AI as Maze Master: a person playing it places wards as before (no field).
 Config.WARD_FIELD = true
 Config.WARD_FIELD_BY_QUADRANT = Config.RELICS_BY_QUADRANT   -- per quadrant (start, flanks, the top): one ward per relic
 Config.WARD_FIELD_SPACING = 2           -- at least this many cells apart (no two in neighbouring cells)
