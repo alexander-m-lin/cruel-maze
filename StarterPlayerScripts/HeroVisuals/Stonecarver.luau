@@ -10,9 +10,11 @@
 --              forward; the lunge drives the chisel arm ahead.
 --   THE KILL - ("KillStart"/"KillVictim") he knocks them face down on the floor before him, head
 --              away from him; they look up, push themselves up a little on the left arm and reach
---              out along the floor with the right, trembling. He bends over them with the chisel
---              set against the back of their head, raises the hammer high and brings it down: a clang, and they
---              shatter into pieces (Victims.shatter) flying away from him, gone after DEBRIS_TIME.
+--              out along the floor with the right, trembling. He crouches over them, his left fist
+--              holding the iron stake overhand, its edge on the back of their head, raises the
+--              hammer high and brings its face down on the stake's top (both arms by IK: reachArm):
+--              a clang, and they shatter into pieces (Victims.shatter) flying away from him, gone
+--              after DEBRIS_TIME.
 --   CARVE    - ("Carve" from the server) a burst of stone dust where the effigy appears, a scrape.
 --   PETRIFY  - ("PetrifyAt" on his body) he shudders where he stands, crumbling: grit pouring off
 --              him; ("PetrifyArrive") he's at the effigy (which EffigyAnimate bursts apart), flung
@@ -25,7 +27,11 @@
 --
 -- Joints (ServerStorage.StonecarverRig: concept B, an R15 avatar): AnimationConstraints (kinematic)
 -- named as R15's Motor6Ds, frames lined up with the body (facing -Z): about X a hanging limb swings
--- forward (+) and an upright torso tips back (+); about Z the left limb goes out with -.
+-- forward (+) and an upright torso tips back (+); about Z the left limb goes out with -. The
+-- shoulders' attachments sit under the torso's skinning bones (LeftClavicle, RightClavicle). His
+-- hands are fists (tools/meshes/stonecarver_fists.luau) round a wooden-handled iron hammer (right)
+-- and an iron stake held overhand, his chisel (left; its edge the attachment "Tip"): plain parts
+-- welded on (tools/meshes/stonecarver_tools.luau).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -63,25 +69,20 @@ local VICTIM_BACK  = 0.55   -- studs from the floor to a lying victim's root (th
 local PRONE_RISE  = 0.3
 local PRONE_ARCH  = 0.4     -- radians their upper body is pushed up off the floor (at the waist)
 local PRONE_TWIST = 0.2     -- radians their upper body turns, the reaching (right) shoulder ahead
--- THE KILL's pose, bent over them (limb angles from hanging straight down, + forward). Fitted in
--- Studio so the stake's edge rests on the back of their head on the line he faces, upright, and
--- the hammer's face (the fingertip side of the fist) lands square on the stake's top.
+-- THE KILL's pose, bent over them (limb angles from hanging straight down, + forward). His arms
+-- reach by IK (reachArm): the stake's edge onto the back of their head, the hammer's face onto the
+-- stake's top.
 local KILL_STOOP = 1.15        -- radians his torso bends forward...
-local KILL_TURN = 0.3          -- ...and turns to his left (bringing the hammer arm over the stake)
+local KILL_TURN = 0.1          -- ...and turns to his left
 local KILL_CROUCH = 0.56       -- (of the leg's length) how low he gets
 local KILL_FOOT_OUT = -0.12    -- (of the leg's length) his left foot set out, clear of their legs
--- the chisel arm: down to their head, brought in to the middle; the fist overhand, the stake upright
-local KILL_CHISEL_ARM = 0      -- (its angle in the world: straight down)
-local KILL_CHISEL_IN = -0.9
-local KILL_CHISEL_ELBOW = 0.15
-local KILL_CHISEL_WRIST = Vector3.new(0.72, -1.28, 0)   -- bent, turned, (sideways)
--- the hammer arm: raised straight up, then brought down onto the stake's top
-local KILL_HAMMER_UP = 3.0
-local KILL_HAMMER_DOWN = 0.6
-local KILL_HAMMER_IN = -0.09
-local KILL_HAMMER_ELBOW = 0.71
-local KILL_HAMMER_WRIST_UP = -0.6
-local KILL_HAMMER_WRIST = Vector3.new(-1.4, 1.51, -0.58)  -- at the strike: bent, turned, sideways
+local KILL_REACH = 0.68        -- (of the leg's length) how far ahead of him their head lies
+local STAKE_LEAN = 0.15        -- radians the stake's top leans back toward him
+local HAMMER_TILT = 0.35       -- radians the hammer's face turns away from his shoulder (its swing)
+local ELBOW_POLE = Vector3.new(1, 0.3, 0.8)  -- (his torso's space, the right arm's; mirrored for the
+                               -- left) the way the elbows point: out, a little up, back
+local KILL_HAMMER_UP = 3.0     -- the hammer arm raised straight up before the blow...
+local KILL_HAMMER_WRIST_UP = -0.6  -- ...the wrist cocked back
 local DUST = Color3.fromRGB(150, 144, 136)
 local RED = Color3.fromRGB(255, 45, 30)
 local ABOVE_FOG = 1.3
@@ -223,13 +224,104 @@ function animate.setup(model, s)
 	mt.legLength = (mt.thigh or 2.5) + (mt.shin or 2.5)
 	mt.chisel = model:FindFirstChild("Chisel", true)
 	mt.hammer = model:FindFirstChild("Hammer", true)
+	-- (for the arms' IK: each part's joint from its parent, and the tools' working points in the
+	-- hands' space)
+	-- (a joint's attachments can sit under skinning bones, e.g. a shoulder's under the torso's
+	-- LeftClavicle bone, so each is kept as a frame in the part that carries it)
+	mt.into, mt.jointOf = {}, {}
+	for _, d in model:GetDescendants() do
+		local a0, a1 = d:IsA("AnimationConstraint") and d.Attachment0, d:IsA("AnimationConstraint") and d.Attachment1
+		local p0 = a0 and a0:FindFirstAncestorWhichIsA("BasePart")
+		local p1 = a1 and a1:FindFirstAncestorWhichIsA("BasePart")
+		if p0 and p1 then
+			local info = { joint = d, p0 = p0, p1 = p1,
+				a0 = p0.CFrame:ToObjectSpace(a0.WorldCFrame), a1 = p1.CFrame:ToObjectSpace(a1.WorldCFrame) }
+			mt.into[p1], mt.jointOf[d] = info, info
+		end
+	end
+	local lh, rh = model:FindFirstChild("LeftHand", true), model:FindFirstChild("RightHand", true)
+	local tip = mt.chisel and mt.chisel:FindFirstChild("Tip", true)
+	local shaft = mt.chisel and mt.chisel:FindFirstChild("Shaft")
+	local head = mt.hammer and mt.hammer:FindFirstChild("Head")
+	if lh and tip and shaft then
+		mt.stakeEdge = lh.CFrame:PointToObjectSpace(tip.WorldPosition)
+		mt.stakeTop = lh.CFrame:PointToObjectSpace(shaft.CFrame * Vector3.new(0, shaft.Size.Y / 2, 0))
+	end
+	if rh and head then
+		-- the striking face: the head's end on the fingertip side of the fist
+		mt.hammerFace = rh.CFrame:PointToObjectSpace(head.CFrame * Vector3.new(0, -head.Size.Y / 2, 0))
+		mt.hammerOut = rh.CFrame:VectorToObjectSpace(-head.CFrame.UpVector)
+	end
 	s.mt = mt
 end
 
--- The chisel's working end: its "Tip" attachment (the stake's bevelled edge)
-local function chiselTip(mt)
-	local tip = mt.chisel and mt.chisel:FindFirstChild("Tip", true)
-	return tip and tip.WorldPosition or nil
+---------------------------------------------------------------- arm IK
+-- An AnimationConstraint puts its Part1 at Part0 * Attachment0 * Transform * Attachment1:Inverse().
+-- A part's place this frame, from the root part (where MonsterAnimate has put him) down through
+-- the Transforms set so far.
+local function worldOf(mt, part)
+	local info = mt.into[part]
+	if not info then return part.CFrame end
+	return worldOf(mt, info.p0) * info.a0 * info.joint.Transform * info.a1:Inverse()
+end
+
+-- The turn taking direction a (and b, made square to it) to A (and B, likewise)
+local function turnBetween(a, b, A, B)
+	local function frame(x, y)
+		x = x.Unit
+		y = (y - x * y:Dot(x)).Unit
+		return CFrame.fromMatrix(Vector3.zero, x, y)
+	end
+	return frame(A, B) * frame(a, b):Inverse()
+end
+
+-- Where a hand goes to put its tool's point `pointL` (hand space) at `spot`, the tool's direction
+-- `axisL` along `axis`, and the hand's direction `rollL` as near `roll` as that allows
+local function handFor(spot, axis, roll, pointL, axisL, rollL)
+	local turn = turnBetween(axisL, rollL, axis, roll)
+	return CFrame.new(spot - turn * pointL) * turn
+end
+
+local function shoulderAt(mt, side)
+	local sh = mt.jointOf[mt.joints[side .. "Shoulder"]]
+	return sh and (worldOf(mt, sh.p0) * sh.a0).Position
+end
+
+-- Sets `side`'s shoulder, elbow and wrist so the hand lands at `hand` (a world CFrame), the elbow
+-- bending toward `pole` (a world direction); `w` blends from the pose already set (0) to this (1).
+-- Two bones: the elbow's place from the arm's lengths; the elbow's hinge (its Attachment0's X) square
+-- to the arm's bend; the wrist takes the rest.
+local function reachArm(mt, side, hand, pole, w)
+	local j = mt.joints
+	local sh, el, wr = mt.jointOf[j[side .. "Shoulder"]], mt.jointOf[j[side .. "Elbow"]], mt.jointOf[j[side .. "Wrist"]]
+	if w <= 0 or not (sh and el and wr) then return end
+	local base = worldOf(mt, sh.p0)
+	local s = (base * sh.a0).Position
+	local uShoulder, uElbow = sh.a1.Position, el.a0.Position   -- (in the upper arm)
+	local fElbow, fWrist = el.a1.Position, wr.a0.Position      -- (in the forearm)
+	local l1, l2 = (uElbow - uShoulder).Magnitude, (fWrist - fElbow).Magnitude
+	local d = (hand * wr.a1).Position - s
+	local dist = math.clamp(d.Magnitude, math.abs(l1 - l2) + 0.01, l1 + l2 - 0.01)
+	local dir = d.Unit
+	local out = pole - dir * pole:Dot(dir)
+	if out.Magnitude < 1e-3 then out = dir:Cross(Vector3.xAxis) end
+	out = out.Unit
+	local cosA = math.clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1)
+	local e = s + dir * (l1 * cosA) + out * (l1 * math.sqrt(1 - cosA * cosA))
+	local a1, a2 = (e - s).Unit, (s + dir * dist - e).Unit
+	local hinge = a1:Cross(a2)
+	hinge = hinge.Magnitude > 1e-4 and hinge.Unit or out:Cross(a1).Unit
+	local upperTurn = turnBetween(uElbow - uShoulder, el.a0.RightVector, a1, hinge)
+	local upper = CFrame.new(s - upperTurn * uShoulder) * upperTurn
+	local foreTurn = turnBetween(fWrist - fElbow, el.a1.RightVector, a2, hinge)
+	local fore = CFrame.new(e - foreTurn * fElbow) * foreTurn
+	local function set(info, parent, child)
+		local t = ((parent * info.a0):Inverse() * child * info.a1).Rotation
+		info.joint.Transform = info.joint.Transform:Lerp(t, w)
+	end
+	set(sh, base, upper)
+	set(el, upper, fore)
+	set(wr, fore, hand)
 end
 
 ---------------------------------------------------------------- the pose, every frame
@@ -294,8 +386,6 @@ function animate.pose(model, s, dt)
 	local shR, outR, elR, wrR = lerp(0.15 - armSwing, 1.1, chase), lerp(0.12, 0.35, chase), lerp(0.25, 1.7, chase), lerp(0, -0.3, chase)
 	-- left: the chisel held before him
 	local shL, outL, elL, wrL = 0.25 + armSwing + 0.2 * chase, 0.08, 0.55 + 0.3 * chase, 0
-	local twistL, bendL = 0, 0     -- (the wrists' turn and sideways bend: only in the kill)
-	local twistR, bendR = 0, 0
 
 	-- SHATTER: the hammer up and the chisel forward, then the lunge drives the chisel ahead
 	local devourAt = model:GetAttribute("DevourAt")
@@ -323,6 +413,7 @@ function animate.pose(model, s, dt)
 
 	-- THE KILL: shove, bend over them, chisel to the head, hammer up, and down
 	local k = s.killStart and clock(s.killStart, "KillPreviewAt") or nil
+	local killBend, killStrike = 0, 0      -- (how far the arms' IK has taken over)
 	if k and k < K.DONE + 0.4 then
 		local settle = 1 - smooth((k - K.STRIKE - 0.15) / (K.DONE + 0.4 - K.STRIKE - 0.15))
 		local shove = smooth(k / (K.KNOCK * 0.6)) * (1 - smooth((k - K.KNOCK * 0.6) / (K.KNOCK * 0.5)))
@@ -339,25 +430,17 @@ function animate.pose(model, s, dt)
 		feet.Left.x, feet.Right.x = lerp(feet.Left.x, 0.28 * L, bend), lerp(feet.Right.x, -0.22 * L, bend)
 		feet.Left.side, feet.Right.side = lerp(feet.Left.side, KILL_FOOT_OUT * L, bend), lerp(feet.Right.side, 0, bend)
 		feet.Left.up, feet.Right.up = feet.Left.up * (1 - bend), feet.Right.up * (1 - bend)
-		-- (an arm hangs from his torso, so bending it forward swings the arm back by as much: the
-		-- shoulder's angle is the world angle plus the stoop)
-		shL = lerp(shL, KILL_CHISEL_ARM + KILL_STOOP, bend)
-		elL = lerp(elL, KILL_CHISEL_ELBOW, bend)
-		outL = lerp(outL, KILL_CHISEL_IN, bend)
-		wrL = lerp(wrL, KILL_CHISEL_WRIST.X, bend)
-		twistL = lerp(twistL, KILL_CHISEL_WRIST.Y, bend)
-		bendL = lerp(bendL, KILL_CHISEL_WRIST.Z, bend)
+		-- (the chisel arm reaches to their head by IK, below, as he bends)
 		neck = lerp(neck, -0.35, bend)
 		neckYaw = lerp(neckYaw, 0, bend)
-		-- the hammer: raised high over his head, then brought down onto the chisel
-		shR = lerp(lerp(lerp(shR, 0.6, bend), KILL_HAMMER_UP + KILL_STOOP, raise), KILL_HAMMER_DOWN + KILL_STOOP, strike)
-		elR = lerp(lerp(elR, 0.6, raise), KILL_HAMMER_ELBOW, strike)
-		outR = lerp(outR, KILL_HAMMER_IN, bend)
-		wrR = lerp(wrR, lerp(KILL_HAMMER_WRIST_UP, KILL_HAMMER_WRIST.X, strike), raise)
-		twistR = lerp(twistR, lerp(0, KILL_HAMMER_WRIST.Y, strike), raise)
-		bendR = lerp(bendR, lerp(0, KILL_HAMMER_WRIST.Z, strike), raise)
+		-- the hammer: raised high over his head (the shoulder's angle is the world angle plus the
+		-- stoop), then brought down onto the stake by IK, below
+		shR = lerp(lerp(shR, 0.6, bend), KILL_HAMMER_UP + KILL_STOOP, raise)
+		elR = lerp(elR, 0.6, raise)
+		wrR = lerp(wrR, KILL_HAMMER_WRIST_UP, raise)
 		stoop += quake
 		roll, yaw = lerp(roll, 0, bend), lerp(yaw, KILL_TURN, bend)
+		killBend, killStrike = bend, strike
 	end
 
 	-- PETRIFY: shuddering where he stands, crumbling (until he's at the effigy)...
@@ -408,8 +491,33 @@ function animate.pose(model, s, dt)
 	if j.RightShoulder then j.RightShoulder.Transform = CFrame.Angles(shR, 0, outR) end
 	if j.LeftElbow then j.LeftElbow.Transform = CFrame.Angles(elL, 0, 0) end
 	if j.RightElbow then j.RightElbow.Transform = CFrame.Angles(elR, 0, 0) end
-	if j.LeftWrist then j.LeftWrist.Transform = CFrame.Angles(wrL, twistL, bendL) end
-	if j.RightWrist then j.RightWrist.Transform = CFrame.Angles(wrR, twistR, bendR) end
+	if j.LeftWrist then j.LeftWrist.Transform = CFrame.Angles(wrL, 0, 0) end
+	if j.RightWrist then j.RightWrist.Transform = CFrame.Angles(wrR, 0, 0) end
+
+	-- THE KILL's reach: the stake's edge on the back of their head, upright (its top leaning back
+	-- toward him); at the blow, the hammer's face square on the stake's top
+	if killBend > 0 and mt.stakeEdge and mt.into then
+		local flat = pivot.LookVector * Vector3.new(1, 0, 1)
+		local ahead = flat.Magnitude > 0.01 and flat.Unit or Vector3.new(0, 0, -1)
+		local v = mt.victim
+		local head = v and v.character.Parent and v.character:FindFirstChild("Head")
+		local spot = head and head.CFrame * Vector3.new(0, head.Size.Y * 0.2, head.Size.Z * 0.5)
+			or Vector3.new(pivot.Position.X, floorY() + 2.2, pivot.Position.Z) + ahead * (KILL_REACH * L)
+		local torso = worldOf(mt, mt.jointOf[mt.joints.LeftShoulder].p0)
+		local function pole(mirror) return torso:VectorToWorldSpace(ELBOW_POLE * Vector3.new(mirror, 1, 1)) end
+		local stakeUp = (Vector3.yAxis - ahead * math.tan(STAKE_LEAN)).Unit
+		local chiselHand = handFor(spot, stakeUp, shoulderAt(mt, "Left") - spot,
+			mt.stakeEdge, mt.stakeTop - mt.stakeEdge, Vector3.yAxis)
+		reachArm(mt, "Left", chiselHand, pole(-1), killBend)
+		if killStrike > 0 and mt.hammerFace then
+			local top = chiselHand * mt.stakeTop
+			local toShoulder = (shoulderAt(mt, "Right") - top) * Vector3.new(1, 0, 1)
+			local away = toShoulder.Magnitude > 0.01 and -toShoulder.Unit or ahead
+			local faceOut = (-Vector3.yAxis + away * math.tan(HAMMER_TILT)).Unit
+			local hammerHand = handFor(top, faceOut, -away, mt.hammerFace, mt.hammerOut, -mt.hammerFace)
+			reachArm(mt, "Right", hammerHand, pole(1), killStrike)
+		end
+	end
 end
 
 ---------------------------------------------------------------- the victim
@@ -422,11 +530,8 @@ local function lyingFrame(model, mt, v, rise)
 	local pivot = model:GetPivot()
 	local ahead = pivot.LookVector * Vector3.new(1, 0, 1)
 	ahead = ahead.Magnitude > 0.01 and ahead.Unit or Vector3.new(0, 0, -1)
-	local tip = chiselTip(mt) or (pivot.Position + ahead * 3)
-	-- on the line he faces, as far ahead as the chisel's tip (his arms bring it in to that line), the
-	-- tip on the back of their head: its centre half the head's depth further on
-	local reachAhead = (tip - pivot.Position):Dot(ahead)
-	local head = Vector3.new(pivot.Position.X, floorY(), pivot.Position.Z) + ahead * (reachAhead + v.headBack)
+	-- on the line he faces, KILL_REACH ahead (his arms reach the stake to the back of their head)
+	local head = Vector3.new(pivot.Position.X, floorY(), pivot.Position.Z) + ahead * (KILL_REACH * mt.legLength + v.headBack)
 	-- their head is v.headUp studs up their body from their root: lying, that's away from him
 	local reach = v.headUp * (v.waist and math.cos(PRONE_ARCH * rise) or 1)
 	local at = head - ahead * reach + Vector3.new(0, VICTIM_BACK, 0)

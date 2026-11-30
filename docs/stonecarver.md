@@ -10,7 +10,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - Body: `ServerStorage.StonecarverRig` (concept B, kinematic joints, 1.25x), animated by `HeroVisuals/Stonecarver`.
 - **Shatter:**
   - An auto-targeted catch, then the execution (`kill` in HeroData).
-  - He knocks them face down, head away from him; they look up, push up a little on the left arm and reach out along the floor with the right. He crouches over them with the chisel at the back of their head and raises the hammer.
+  - He knocks them face down, head away from him, on the line he faces; they look up, push up a little on the left arm and reach out along the floor with the right. He crouches over them, the stake held overhand with its edge on the back of their head, raises the hammer and brings its face down on the stake's top. His arms reach by IK (`reachArm` in HeroVisuals.Stonecarver), so the tools meet whatever the tools' sizes or his crouch.
   - At the strike (1.1 s) they shatter (`Victims.shatter`), and the pieces fly away from him.
   - Checked with a dummy: the pose in a frozen frame, then the pieces.
 - **Carve:**
@@ -34,8 +34,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 **Notable:**
 - **The hammer and chisel were oversized** (the user's call).
   - `ScaleTo` grew them about 2.3x more than the body: they were welded on after the avatar had been scaled.
-  - They're now cut to 40% about the grip (the chisel to 26%) in `StonecarverRig` and `ModelConcepts.StonecarverAvatarB`.
-  - The hammer is about 3 studs long on his 13.8-stud body.
+  - They were cut down, then replaced (2026-11-29) by plain ones: the hammer 1.5 rig units long (about 1.9 studs in play on his 13.8-stud body), the stake 1.3.
   - If the rig is rebuilt from the avatar, re-check the tools' sizes in play.
 - **Petrify's stun skips encrypted survivors and those in sanctuaries,** as Crush's does. The spec didn't say.
 - **The capture counts when he catches them,** 0.3 s before the knockdown finishes.
@@ -49,7 +48,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - the victim's raised hand (the test dummy is blocky)
   - a cracking effigy through the fog to a survivor
   - survivor bots watching effigies
-- **The tools' grip is as modelled:** the hammer and chisel are held across the fist, pointing forward. The walk carries them low; there's no grip animation beyond the arm poses.
+- **His hands are fists round the tools** (the user's call, 2026-11-29): the avatar's open hands bent into fists and uploaded as our own meshes (`assets/meshes/README.md`); the tools are plain parts (a wooden-handled iron hammer, an iron stake as the chisel, held overhand). The walk carries them low, the stake pointing back; only the kill poses the hands round their work.
 - **`MatchTest:Invoke("monsterAbility", ...)` is broken.** It checks `monster.Devour`, which AI monsters no longer have, so every monster answers "not an AI monster". This predates Stonecarver.
 - **Performance is unchecked:** each effigy is about 20,000 triangles, and a Stonecarver can have 3.
 
