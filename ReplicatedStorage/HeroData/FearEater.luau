@@ -9,6 +9,7 @@ return {
 	name = "Fear Eater",
 	title = "Wraith",
 	role = "Monster",
+	blurb = "A wraith that feeds on fear: terrifies survivors who are alone, then hunts them through the walls.",   -- (the lobby shows these)
 	rig = "FearEaterRig",      -- ServerStorage model
 	rigScale = 1,
 	lunge = false,             -- no left-click lunge: Devour is the catch
@@ -37,6 +38,7 @@ return {
 		-- windup calls it off (a teammate can save them).
 		Primary = {
 			id = "Devour", name = "Devour", cooldown = 5,
+			blurb = "Automatic: lunges at the nearest survivor in front of you. A feared survivor is caught from much further away, without fail.",
 			autoTarget = true,      -- (AutoCatch carries it out; FearMarks rings who it'd go for)
 			windup = 0.3,           -- seconds he gathers himself (can't move); the target sees it coming
 			range = 12,             -- studs: who he can target (seen, in front of him)
@@ -53,6 +55,7 @@ return {
 		-- Devour and Living Nightmare reach them more easily. (Already in a sanctuary: untouched.)
 		Secondary = {
 			id = "InstillFear", name = "Instill Fear", cooldown = 25,
+			blurb = "Every survivor is filled with dread. Those who don't reach a sanctuary or a teammate in time become feared: revealed and slowed.",
 			dreadTime = 5,          -- seconds survivors have to reach a sanctuary or a teammate
 			nearAlly = 10,          -- studs that count as near another survivor
 			fearTime = 5,           -- seconds the fear lasts (revealed and slowed)
@@ -65,6 +68,7 @@ return {
 		-- of the cell he's in.
 		Ultimate = {
 			id = "LivingNightmare", name = "Living Nightmare", cooldown = 60,
+			blurb = "For a while you pass through the maze's walls and doors, race toward feared survivors, and Devour recharges faster.",
 			duration = 6,           -- seconds he passes through inner walls and doors
 			speedBoost = 0.6,       -- +60% speed while moving toward a feared survivor
 			pursuitRange = 200,     -- studs: AI can track feared survivors this far during Nightmare

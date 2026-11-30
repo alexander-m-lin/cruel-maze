@@ -476,9 +476,85 @@ devEvent.OnServerEvent:Connect(function(player, action, value, extra)
 	end
 end)
 
--- The lobby: a preferred role, and Start
+-- THE LOBBY'S TEAMS (LobbyUI): a player joins a team, then picks a character on it. Both are kept
+-- as the preferences above (a team is a PreferredRole; the Monsters' "MazeMaster" character is the
+-- Maze Master role), but unlike them they're exclusive: a full team or a character someone else
+-- has picked is refused.
+local TEAM_ROLES = { Survivors = { Roles.Survivor }, Monsters = { Roles.Monster, Roles.MazeMaster } }
+local function teamOf(role)
+	for team, roles in TEAM_ROLES do
+		if table.find(roles, role) then return team end
+	end
+	return nil
+end
+-- how many players other than `player` prefer `role`
+local function othersWanting(player, role)
+	local n = 0
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other:GetAttribute("PreferredRole") == role then n += 1 end
+	end
+	return n
+end
+local function hasRoom(player, role)
+	return othersWanting(player, role) < Config.ROLE_SLOTS[role]
+end
+local function joinTeam(player, team)
+	if team == nil then
+		player:SetAttribute("PreferredRole", nil)
+	elseif TEAM_ROLES[team] then
+		if teamOf(player:GetAttribute("PreferredRole")) == team then return end
+		local role
+		for _, r in TEAM_ROLES[team] do
+			if hasRoom(player, r) then role = r break end
+		end
+		if not role then return end           -- the team is full
+		player:SetAttribute("PreferredRole", role)
+	else
+		return
+	end
+	player:SetAttribute("PreferredHero", nil)
+	player:SetAttribute("PreferredMonsterHero", nil)
+end
+-- id: a hero id, "MazeMaster", or nil (random on your team)
+local function pickCharacter(player, id)
+	local team = teamOf(player:GetAttribute("PreferredRole"))
+	if not team then return end
+	if id == nil then
+		player:SetAttribute("PreferredHero", nil)
+		player:SetAttribute("PreferredMonsterHero", nil)
+		if team == "Monsters" and player:GetAttribute("PreferredRole") == Roles.MazeMaster and hasRoom(player, Roles.Monster) then
+			player:SetAttribute("PreferredRole", Roles.Monster)
+		end
+		return
+	end
+	if typeof(id) ~= "string" then return end
+	local role, attribute
+	if id == "MazeMaster" then
+		role = Roles.MazeMaster
+	elseif table.find(Heroes.survivorIds(), id) then
+		role, attribute = Roles.Survivor, "PreferredHero"
+	elseif table.find(Heroes.monsterIds(), id) then
+		role, attribute = Roles.Monster, "PreferredMonsterHero"
+	else
+		return
+	end
+	if teamOf(role) ~= team or not hasRoom(player, role) then return end
+	for _, other in Players:GetPlayers() do   -- someone else has it
+		if other ~= player and other:GetAttribute("PreferredRole") == role
+			and (attribute == nil or other:GetAttribute(attribute) == id) then return end
+	end
+	player:SetAttribute("PreferredRole", role)
+	player:SetAttribute("PreferredHero", role == Roles.Survivor and id or nil)
+	player:SetAttribute("PreferredMonsterHero", role == Roles.Monster and id or nil)
+end
+
+-- The lobby: team and character (or, from tests, a preferred role and heroes), and Start
 lobbyEvent.OnServerEvent:Connect(function(player, action, value)
-	if action == "prefer" and (value == nil or (typeof(value) == "string" and Config.ROLE_SLOTS[value])) then
+	if action == "team" and state == States.Waiting then
+		joinTeam(player, value)
+	elseif action == "character" and state == States.Waiting then
+		pickCharacter(player, value)
+	elseif action == "prefer" and (value == nil or (typeof(value) == "string" and Config.ROLE_SLOTS[value])) then
 		player:SetAttribute("PreferredRole", value)
 	elseif action == "preferHero" and (value == nil or (typeof(value) == "string" and table.find(Heroes.survivorIds(), value))) then
 		player:SetAttribute("PreferredHero", value)

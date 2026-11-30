@@ -17,9 +17,11 @@ Playing from the file is single player. Playing together needs the place publish
 Moving away from where you face is slower. After being caught, click a sanctuary on the map to
 choose where you come back. M hides the minimap.
 
-**Lobby and roles:** between matches everyone waits in the lobby, which lists who's in. Pick a
-preferred role there (Any, Survivor, Monster or Maze Master; you get it if the slot is free) and
-anyone presses Start. Roles: 3 survivors, 2 monsters and a Maze Master; empty slots get bots
+**Lobby and roles:** between matches everyone waits in the lobby. Pick a team (Survivors or
+Monsters), then a character on it (the Monsters' characters include the Maze Master; Random takes
+one nobody picked). A full team or a character someone else has taken is greyed out. The left
+column shows the teams as they stand (picks are blind across teams), and the right one what the
+character under the mouse does. Players with no team are put anywhere at random. Anyone presses Start. Roles: 3 survivors, 2 monsters and a Maze Master; empty slots get bots
 (survivor bots named "Bot 1"..., AI monsters, and an AI Maze Master that uses the same tools as a
 person: it shuts doors ahead of chased survivors, sets off crushing walls as they walk in, keeps
 wards watching relics and wherever survivors were last seen). One survivor bot a match also uses
@@ -57,9 +59,8 @@ Everything in the sandbox is the real game's code; only the maze and who's in it
   and slowed). Right-click or Esc cancels placing.
 
 **Heroes:** survivors play **the Raider** or **the Hacker**; monsters play **Fear
-Eater, the Wraith** or **the Minotaur, the Juggernaut**. Pick yours in the lobby ("Your survivor",
-"Your monster"): heroes are all different within a team in a match (if two of you want the same
-one, one gets it at random; AI monsters take whoever's left), repeating only while there are fewer
+Eater, the Wraith** or **the Minotaur, the Juggernaut**. Pick yours in the lobby: heroes are all different within a team in a match (taken picks
+are greyed out in the lobby; AI monsters take whoever's left), repeating only while there are fewer
 heroes than players on that team. In the sandbox the panel's "Hero" switches yours. Survivors' abilities aim the way you face.
 
 **Raider** (kit ID `Sara`): Survivors keep their personal avatar and wear a brown fedora. Other
@@ -313,7 +314,7 @@ inner walls after feared survivors, faster). The cast animations are simple stan
 | `StarterPlayerScripts/WardView.local.luau` | StarterPlayer › StarterPlayerScripts | Wards bobbing, blinking and frantically scanning the floor (always on the camera's side), narrowing their slit to follow a visible survivor in front of them, and the monster side's alarm while one is destroyed |
 | `StarterPlayerScripts/FearAlert.local.luau` | StarterPlayer › StarterPlayerScripts | Instill Fear on your screen: the dread countdown, then "FEARED" (or "Safe") |
 | `StarterPlayerScripts/FearMarks.local.luau` | StarterPlayer › StarterPlayerScripts | Fear Eater's fear made easy to read: the dread ring at survivors' feet, a red glow and wisps round feared survivors' heads, his Living Nightmare pointers to each feared survivor, the ring under Devour's target, and the targeted survivor's red flash. On a touch screen a monster's auto-targeted Primary goes off by itself once it has a target (auto-catch) |
-| `StarterPlayerScripts/LobbyUI.local.luau` | StarterPlayer › StarterPlayerScripts | The lobby between matches: who's in, preferred role, survivor and monster hero, Start |
+| `StarterPlayerScripts/LobbyUI.local.luau` | StarterPlayer › StarterPlayerScripts | The lobby between matches: the teams as they stand, team then character, what the hovered character does, Start |
 | `StarterPlayerScripts/DevMatch.local.luau` | StarterPlayer › StarterPlayerScripts | Developers only: force your role for the next match, start a new match |
 | `StarterPlayerScripts/DevDoors.local.luau` | StarterPlayer › StarterPlayerScripts | Developers only: a panel to work the doors (and G toggles the door under the mouse) |
 | `StarterPlayerScripts/MonsterPing.local.luau` | StarterPlayer › StarterPlayerScripts | Sonar ping showing a nearby monster you can't see |

@@ -12,6 +12,7 @@ return {
 	name = "Minotaur",
 	title = "Juggernaut",
 	role = "Monster",
+	blurb = "Slow and massive. His attacks are devastating but telegraphed: he punishes survivors caught in long corridors.",   -- (the lobby shows these)
 	rig = "MinotaurRig",       -- ServerStorage model
 	rigScale = 1.25,           -- (the rig is concept B at its generated size; he's meant to loom)
 	lunge = false,             -- no stand-in lunge: Tear Asunder is the catch
@@ -28,6 +29,7 @@ return {
 	-- from each step: HeroVisuals.Minotaur.)
 	passive = {
 		id = "ThunderingSteps", name = "Thundering Steps",
+		blurb = "While you're on the move, survivors close to you are slowed.",
 		radius = 14,             -- studs (a corridor is 18 wide)
 		slow = 0.8,              -- x their speed
 		linger = 0.4,            -- seconds
@@ -58,6 +60,7 @@ return {
 		-- the windup calls it off.
 		Primary = {
 			id = "TearAsunder", name = "Tear Asunder", cooldown = 5,
+			blurb = "Automatic: lunges at the nearest survivor in front of you.",
 			autoTarget = true,      -- (AutoCatch carries it out; FearMarks rings who it'd go for)
 			windup = 0.3,
 			range = 10,             -- studs: who he can target
@@ -73,6 +76,7 @@ return {
 		-- caught and carried on his horns to the end, where they're broken into pieces. Hitting the wall stuns him for `recovery`. The cooldown starts then.
 		Secondary = {
 			id = "Charge", name = "Devastating Charge", cooldown = 10,
+			blurb = "Lower your horns, then charge straight ahead until a wall stops you, glancing off walls you meet at a shallow angle. Everyone in your path is caught.",
 			windup = 1,             -- seconds, held still, the lane showing
 			speed = 120,            -- studs per second
 			halfWidth = 7,          -- studs either side of his path (a corridor is 18 wide)
@@ -90,6 +94,7 @@ return {
 		-- outside sanctuaries (an aim inside a wall or sanctuary is pulled back toward him).
 		Ultimate = {
 			id = "Crush", name = "Crush", cooldown = 18,
+			blurb = "Leap to a spot, over walls if need be. Survivors near where you land are stunned.",
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			range = 100,            -- studs
 			windup = 2,             -- seconds from use to impact...

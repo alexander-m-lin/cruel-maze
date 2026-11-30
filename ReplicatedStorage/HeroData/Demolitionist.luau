@@ -2,9 +2,11 @@ return {
 	name = "Demolitionist",
 	presentation = "Demolitionist",
 	role = "Survivor",
+	blurb = "An explosives expert: blinds monsters and blows new ways through the maze.",   -- (the lobby shows these)
 	abilities = {
 		Primary = {
 			id = "FlashGrenade", name = "Flash Grenade", cooldown = 6,
+			blurb = "Lob a grenade. It goes off after a short fuse, stunning monsters close to it and showing where they are.",
 			targeted = true, facingOnButton = true, range = 26,
 			fuse = 1.5, stunRadius = 18, stun = 0.5,
 			revealRadius = 45, revealDuration = 2,
@@ -19,6 +21,7 @@ return {
 			-- no cast time: a charge goes on the wall (a red dot that pulses once, then twice) and
 			-- blows it fuse seconds later. Aimed within aimForgiveness degrees of a wall it takes it.
 			id = "Breach", name = "Breach", cooldown = 25,
+			blurb = "Plant a charge on a wall: a moment later it blows open, making a new way through.",
 			targeted = true, surfaceTarget = true, range = 13, fuse = 1, aimForgiveness = 40,
 			pulses = { 0, 0.55, 0.78 },     -- seconds into the fuse the dot pulses
 		},
@@ -28,6 +31,7 @@ return {
 			-- (survivors and monsters, not through walls) up to knockback studs away; monsters are
 			-- stunned too. (Its id stays "Detonation".)
 			id = "Detonation", name = "The Big One", cooldown = 60,
+			blurb = "Set down a huge bomb, then press again to set it off: it blows out the wall it's against and throws everyone near it back. Monsters are stunned too.",
 			targeted = true, surfaceTarget = true, range = 13, defaultDistance = 5,
 			placement = 0.75, armingDelay = 1, warning = 0.5, stunRadius = 25, stun = 2,
 			knockback = 16, knockbackMin = 7, knockSpeed = 70,
