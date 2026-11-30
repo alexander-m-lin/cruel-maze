@@ -4,8 +4,8 @@
 -- in ServerStorage.Effigies); his body is ServerStorage.StonecarverRig (concept B), moved and
 -- animated by StarterPlayerScripts.HeroVisuals.Stonecarver (the effigies by EffigyAnimate).
 --
--- Shatter (left click, auto-targeted) is his catch, ending in an execution: knocked onto their
--- back, a chisel to the head, the hammer, and they shatter. Carve makes a Weeping Effigy that roams
+-- Shatter (left click, auto-targeted) is his catch, a long lunge that slams them off their feet,
+-- ending in an execution: face down, a chisel to the back of the head, the hammer, and they shatter. Carve makes a Weeping Effigy that roams
 -- the maze, freezing whenever a survivor looks at it, slowing and revealing those it touches.
 -- Petrify (E) takes him to one of his effigies, stunning those looking at him as he bursts out.
 -- The full spec and the decisions: docs/stonecarver.md.
@@ -36,10 +36,10 @@ return {
 			id = "Shatter", name = "Shatter", cooldown = 5,
 			autoTarget = true,      -- (AutoCatch carries it out; FearMarks rings who it'd go for)
 			windup = 0.3,
-			range = 8,              -- studs: who he can target
-			catchRange = 16,        -- includes a runner's travel during the windup
+			range = 16,             -- studs: who he can target (he lunges further than the others)
+			catchRange = 26,        -- includes a runner's travel during the windup
 			dashSpeed = 70,         -- studs per second he lunges
-			missDistance = 8,       -- studs he lunges after a miss
+			missDistance = 12,      -- studs he lunges after a miss (he overcommits)
 		},
 		-- A WEEPING EFFIGY just in front of him (pulled back out of walls and sanctuaries). It roams
 		-- the maze at `speed` (in stop-and-go fits: ServerStorage.EffigyGait) and goes after survivors

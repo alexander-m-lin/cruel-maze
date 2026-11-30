@@ -7,7 +7,8 @@
 --              carried low with little swing, the head turning slowly as if studying everything.
 --              Chasing ("Mode" chase), he leans in with the hammer cocked at his shoulder.
 --   SHATTER  - ("DevourAt"/"DevourGo", as Devour) the windup raises the hammer high, the chisel
---              forward; the lunge drives the chisel arm ahead.
+--              forward; he throws himself into the lunge, the chisel fist driving ahead, and the
+--              one he catches is slammed off their feet, face first, starting the kill.
 --   THE KILL - ("KillStart"/"KillVictim") he knocks them face down on the floor before him, head
 --              away from him; they look up, push themselves up a little on the left arm and reach
 --              out along the floor with the right, trembling. He crouches over them, his left fist
@@ -65,6 +66,7 @@ local ARM_SWING    = 0.12   -- radians the arms swing (heavy, the tools held)
 local REACH_EASE   = 3      -- how quickly the chase pose comes and goes
 local SHATTER_SPEED = 22    -- how fast the pieces fly
 local VICTIM_BACK  = 0.55   -- studs from the floor to a lying victim's root (their body's thickness)
+local KNOCK_LIFT   = 0.6    -- studs a victim is lifted off their feet as he slams into them
 -- The victim, face down: after the knock they rise into this over PRONE_RISE seconds, then hold
 local PRONE_RISE  = 0.3
 local PRONE_ARCH  = 0.4     -- radians their upper body is pushed up off the floor (at the waist)
@@ -404,7 +406,7 @@ function animate.pose(model, s, dt)
 			outR = lerp(outR, 0.3, math.max(gather, thrust))
 			shL = lerp(lerp(shL, 1.1, gather), 1.55, thrust)
 			elL = lerp(lerp(elL, 0.4, gather), 0.05, thrust)
-			stoop = lerp(lerp(stoop, -0.05, gather), 0.35, thrust)
+			stoop = lerp(lerp(stoop, -0.05, gather), 0.6, thrust)     -- (he throws himself into it)
 			feet.Left.x = lerp(feet.Left.x, 0.35 * L, thrust)
 			feet.Right.x = lerp(feet.Right.x, -0.3 * L, thrust)
 			drop = math.max(drop, 0.12 * L * thrust)
@@ -537,6 +539,19 @@ end
 -- strike they shatter, the pieces flying away from him.
 -- `rise` (0..1): how far they've pushed up (their head moves back and up as they do, so their root
 -- is set back to keep the head under the chisel).
+-- Slammed forward off their feet as he catches them (t 0..1 through the knock): turned to face the
+-- way he lunged, lifted a little, pitched face first about their feet, and down into the lying frame
+local function knockFrame(v, lying, ahead, t)
+	local h = v.footDrop
+	local standing = CFrame.lookAt(Vector3.zero, ahead)                   -- upright, facing away
+	local turn = v.from.Rotation:Lerp(standing, smooth(t / 0.3))
+	local fall = CFrame.fromAxisAngle(Vector3.yAxis:Cross(ahead).Unit, math.pi / 2 * t ^ 1.6)   -- (head over toward ahead)
+	local feet = (v.from.Position - Vector3.yAxis * h):Lerp(lying.Position - ahead * h, smooth(t))
+		+ Vector3.yAxis * (KNOCK_LIFT * math.sin(math.pi * t))
+	local frame = CFrame.new(feet + fall * (Vector3.yAxis * h)) * fall * turn
+	return frame:Lerp(lying, smooth((t - 0.85) / 0.15))
+end
+
 local function lyingFrame(model, mt, v, rise)
 	local pivot = model:GetPivot()
 	local ahead = pivot.LookVector * Vector3.new(1, 0, 1)
@@ -593,6 +608,17 @@ RunService.PreSimulation:Connect(function()
 	end
 end)
 
+-- How far below a character's root the soles of its feet are (studs, positive)
+local function footDrop(character, root)
+	local lowest = 0
+	for _, part in character:GetChildren() do
+		if part:IsA("BasePart") and part.Name:find("Foot") then
+			lowest = math.min(lowest, root.CFrame:PointToObjectSpace(part.Position).Y - part.Size.Y / 2)
+		end
+	end
+	return lowest < -0.5 and -lowest or 2.5
+end
+
 local function updateVictim(model, mt)
 	local killStart = model:GetAttribute("KillStart")
 	if killStart and killStart ~= mt.killSeen then
@@ -607,7 +633,8 @@ local function updateVictim(model, mt)
 				start = killStart, joints = Victims.joints(character),
 				waist = waist and (waist:IsA("Motor6D") or waist:IsA("AnimationConstraint")) and waist or nil,
 				headUp = head and math.max(0.5, root.CFrame:PointToObjectSpace(head.Position).Y) or 1.6,
-				headBack = head and head.Size.Z / 2 or 0.6 }
+				headBack = head and head.Size.Z / 2 or 0.6,
+				footDrop = footDrop(character, root) }
 		end
 	end
 	local v = mt.victim
@@ -622,7 +649,7 @@ local function updateVictim(model, mt)
 		end
 		local rise = smooth((k - K.KNOCK) / PRONE_RISE)
 		local lying, ahead = lyingFrame(model, mt, v, rise)
-		v.root.CFrame = v.from:Lerp(lying, smooth(k / K.KNOCK))
+		v.root.CFrame = k < K.KNOCK and knockFrame(v, lying, ahead, k / K.KNOCK) or lying
 		v.away = ahead
 		if v.joints then
 			pronePose(v, smooth(k / K.KNOCK), rise, k)

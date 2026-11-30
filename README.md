@@ -167,8 +167,9 @@ Stonecarver (a living stone sculptor: an ancient, weathered Greek of dark stone 
 hammer and chisel in hand; notes and open items in [docs/stonecarver.md](docs/stonecarver.md)). A heavy,
 deliberate walk, the head turning slowly:
 - **Left click: Shatter** (5 s). Auto-targeted like Tear Asunder: the nearest survivor he can see
-  in front of him within 8 studs, a 0.3-second windup (hammer up, chisel forward), caught if
-  still within 16 studs in a clear line. He knocks them face down (they look up, push up on one arm
+  in front of him within 16 studs, a 0.3-second windup (hammer up, chisel forward), then a long
+  lunge: caught if still within 26 studs in a clear line (a miss carries him 12). He slams them off
+  their feet, face first (they look up, push up on one arm
   and reach out with the other), crouches over them with the chisel at the back of their head, raises the hammer and brings it down: they shatter into pieces.
 - **Q: Carve** (20 s). A Weeping Effigy appears just in front of him (pulled back out of walls and
   sanctuaries): a stone zombie a little taller than him that roams the maze in stop-and-go fits

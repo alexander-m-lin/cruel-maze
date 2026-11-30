@@ -24,7 +24,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - Then he's at the effigy, which bursts into its pieces (moved by script, not physics: loose, they shoved characters about), and survivors within 35 studs who have him in their cone, in a clear line, are stunned for 3 s.
   - Checked: the teleport, the effigy consumed, a dummy facing it stunned, and the eye and the burst.
 - **AI Stonecarver** (reworked 2026-11-29, the user's rules):
-  - Shatters whenever a survivor is within its range (8 studs) in a clear line, chased or not.
+  - Shatters whenever a survivor is within its range (16 studs) in a clear line, chased or not.
   - Carves whenever Carve is ready, just ahead of him.
   - Petrifies to his effigy that's been watched without a break for 2+ s (`PETRIFY_WATCHED` in MonsterAI; the longest-watched first), once someone watching it is within Petrify's 35-stud stun range (not encrypted, not in a sanctuary). Watching counts from 80 studs, so without that it burst out where nobody could be stunned. Petrify comes before Carve.
 - **Survivor bots:**
@@ -66,7 +66,7 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
 - Petrify: hold E to aim like Crush; the effigy nearest the aimed point is highlighted, release casts. His effigies are always marked for him through the fog, on screen and on the minimap. On touch the look stick aims. E with no aim takes the effigy nearest the way he faces.
 
 **Shatter**
-- Targets at 8 studs, catch checked at about 16 (allowing the runner's travel in the windup), lunge as Tear Asunder.
+- Targets at 16 studs (8 at first; raised 2026-11-29, the user's call: the longest lunge of the three monsters), catch checked at 26 (allowing the runner's travel in the windup), a miss carries him 12. The catch slams them off their feet, face first, into the kill.
 - The capture counts at the knockdown; the pieces start at the chisel strike (about 1.1 s in); he moves again at 1.5 s. Reuse `Victims.shatter`.
 
 **Effigies**
