@@ -19,8 +19,7 @@
       "Bash(git checkout -b *)"
     ],
     "ask": [
-      "mcp__Roblox_Studio__generate_scene",
-      "mcp__Roblox_Studio__open_cloud_invoke"
+      "mcp__Roblox_Studio__generate_scene"
     ]
   }
 }
