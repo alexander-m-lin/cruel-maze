@@ -71,7 +71,7 @@ return {
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			warning = 0.8,          -- seconds
 			threatRange = 45,       -- studs: survivors this close see the cracking effigy through the fog
-			stunRange = 35,         -- studs
+			stunRange = 80,         -- studs
 			stun = 3,               -- seconds
 			recovery = 0.4,         -- seconds
 		},

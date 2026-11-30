@@ -21,12 +21,12 @@ The third monster hero (added 2026-11-27, built on `phase-4` before the bot-v-bo
   - Targeted. Hold E for a ring on the effigy nearest the aim.
   - The effigy locks and cracks for 0.8 s: a red outline, a red eye growing at its `CrackEye`, floor cracks and a loud crack. Survivors within 45 studs see it through the fog (`ThreatRange`).
   - He shudders and crumbles where he stands. A stun calls it off; the cooldown is spent anyway.
-  - Then he's at the effigy, which bursts into its pieces (moved by script, not physics: loose, they shoved characters about), and survivors within 35 studs who have him in their cone, in a clear line, are stunned for 3 s.
+  - Then he's at the effigy, which bursts into its pieces (moved by script, not physics: loose, they shoved characters about), and survivors within 80 studs (35 at first; raised 2026-11-29 after playtesting, the user's call: as far as a survivor sees) who have him in their cone, in a clear line, are stunned for 3 s.
   - Checked: the teleport, the effigy consumed, a dummy facing it stunned, and the eye and the burst.
 - **AI Stonecarver** (reworked 2026-11-29, the user's rules):
   - Shatters whenever a survivor is within its range (16 studs) in a clear line, chased or not.
   - Carves whenever Carve is ready, just ahead of him.
-  - Petrifies to his effigy that's been watched without a break for 2+ s (`PETRIFY_WATCHED` in MonsterAI; the longest-watched first), once someone watching it is within Petrify's 35-stud stun range (not encrypted, not in a sanctuary). Watching counts from 80 studs, so without that it burst out where nobody could be stunned. Petrify comes before Carve.
+  - Petrifies to his effigy that's been watched without a break for 2+ s (`PETRIFY_WATCHED` in MonsterAI; the longest-watched first), once someone watching it is within Petrify's stun range (not encrypted, not in a sanctuary). With the range at 80, as far as watching counts from, that's anyone watching it who can be stunned; at 35 it had burst out where nobody could be. Petrify comes before Carve.
 - **Survivor bots:**
   - A bot faces an effigy within 30 studs in a clear line when no monster is within 35, paying the facing-rule slowdown.
   - It faces away from one cracking within 45.

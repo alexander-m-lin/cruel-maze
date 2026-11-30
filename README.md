@@ -187,7 +187,7 @@ deliberate walk, the head turning slowly:
   the one nearest the way he faces), any distance, watched or not. It cracks for 0.8 seconds, a
   red eye opening in its face (survivors within 45 studs see it through the fog; everyone hears
   it) while he crumbles where he stands (a stun calls it off). Then he bursts out of it - it's
-  gone - and every survivor within 35 studs who has him in their sight cone, in a clear line, is
+  gone - and every survivor within 80 studs who has him in their sight cone, in a clear line, is
   stunned for 3 seconds.
 The AI Stonecarver Shatters anyone within range (chased or not), Carves whenever it's ready, and
 Petrifies to an effigy of his that's been watched for 2 seconds, once a watcher is within its stun range. Survivor bots keep their eyes on a nearby effigy

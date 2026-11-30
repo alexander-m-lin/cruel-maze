@@ -25,9 +25,9 @@ Actual so far:
 - Phase 3: 2026-11-19 15:20 → 2026-11-20 (12 commits on `phase-3`, over two days with breaks). As predicted, most of it went on playtest-driven additions rather than the planned build: survivor bots pulled forward, wards and haunt for the Maze Master's vision, a lobby, the speed check, and bugs found on the published server (streaming, draw distance, the minimap's EditableImage setting).
 - Phase 4 (so far): 2026-11-20 → 2026-11-27, 143 commits, against a 10-20 h estimate. The ability system was quick; five heroes, their bots and effects, plus tuning each through repeated playtests, took the rest. Its open-ended "done when" (no matchup unwinnable) let it keep growing, so it has been narrowed.
 
-## Where the prototype stands (2026-11-27, Phase 4 in progress)
+## Where the prototype stands (2026-11-29, Phase 4 done)
 
-Working: 3 survivors vs 2 monsters and a Maze Master, with a bot in any empty slot. Bots of every role use their heroes' abilities. There are three survivor heroes (Raider, Hacker, Demolitionist) and two monster heroes (Fear Eater, Minotaur), picked in the lobby. Each pick is unique within a team and hidden from the other team. Also working: sanctuaries, a ward field, a scoreboard and results table, a first version of touch controls, a UI kit, and a dev sandbox for QA. The game is published privately as "Cruel Maze 0.1".
+Working: 3 survivors vs 2 monsters and a Maze Master, with a bot in any empty slot. Bots of every role use their heroes' abilities. There are three survivor heroes (Raider, Hacker, Demolitionist) and three monster heroes (Fear Eater, Minotaur, Stonecarver), picked in the lobby. Each pick is unique within a team and hidden from the other team. Also working: sanctuaries, a ward field, a scoreboard and results table, a first version of touch controls, a UI kit, and a dev sandbox for QA. The game is published privately as "Cruel Maze 0.1".
 
 Not started: matchmaking beyond the one-server lobby, saved progress and purchases, the fog rewrite for phones, testing on a real phone, and playtests with people in more than one role (Phase 5).
 
@@ -73,7 +73,7 @@ Answered "is collecting relics while being hunted fun?" Yes: a 2-player session 
 
 **Still open:** once, both survivor bots flew off-screen at the same moment. It hasn't been reproduced. SurvivorBot now puts a bot back if it strays above or below the floor and warns in the output, so watch for that warning.
 
-### [ ] 4. Heroes and abilities
+### [x] 4. Heroes and abilities (done 2026-11-29)
 - Ability system with server-checked cooldowns and use
 - A first roster: 2–3 survivors and 2 monsters with clearly different counterplay
 - Character select where each team can't see the other's picks
@@ -88,7 +88,7 @@ Balancing matchups with people continues in Phase 5 and after, as an ongoing tra
 
 **Polish budget:** none. Feel issues found in the remaining runs go on a list for Phase 5.
 
-**Where it stands (2026-11-27):** the first three items are built. The roster has 3 survivors and 2 monsters; a third monster, Stonecarver, is being built (spec and decisions in [stonecarver.md](stonecarver.md); built: Shatter's execution, Carve, Petrify, his animation and AI; placeholder sounds and the open items are listed there), and the bot-v-bot runs wait for him. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs. On the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. What's left: the bot-v-bot runs and the human session per monster.
+**How it ended (2026-11-29):** merged on the user's call after their own playtests. The roster is built: 3 survivors (Raider, Hacker, Demolitionist) and 3 monsters (Fear Eater, Minotaur, Stonecarver), each with a bot. Picks are unique within a team and blind across teams, and bots take the heroes left over. Cues: each monster has its own silhouette, sounds and telegraphs; on the scoreboard, a monster's icon shows "?" to survivors until their team has seen it or been caught by it. **The systematic bot-v-bot runs of every survivor trio against each monster pairing weren't done: they carry into Phase 5** (record each match's result and capture count there). Stonecarver's open items (placeholder sounds, the effigy's texture, effigy performance) are in [stonecarver.md](stonecarver.md).
 
 **System decisions:**
 - **Controls:** survivors collect relics with left click and use abilities on right click, Q and E. A monster's catch is on left click and its abilities on Q and E.
