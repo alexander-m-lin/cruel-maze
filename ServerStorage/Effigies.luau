@@ -21,7 +21,10 @@
 --   UNWATCHED: it sees as a survivor does (cone and ring, in a clear line) and goes after the
 --     nearest survivor it sees, or one who's revealed or whom the monster side can see right now
 --     (options.sideSees: other monsters, wards, crushing walls, other effigies), within
---     Config.REVEALED_CHASE_RANGE; otherwise it searches where it last saw them. Roaming, it hunts:
+--     Config.REVEALED_CHASE_RANGE; otherwise it searches where it last saw them. ONE AT A TIME: a
+--     survivor is pursued (chased or searched for) by one effigy at most. The others leave them be,
+--     except that one which sees them can take them over from one only searching for them (that
+--     one goes back to roaming). Roaming, it hunts:
 --     it goes to search where the monster side last saw a survivor, if that was in the last
 --     HUNT_MEMORY seconds (the nearest such sighting it hasn't searched yet), then roams: to a cell
 --     away from the other effigies and the monsters (it weighs up ROAM_CHOICES random cells and
@@ -136,6 +139,7 @@ function Effigies:Add(owner, at, facing, def, scale)
 	e.gait = EffigyGait.new(math.random(1, 1e6))
 	e.path = {}
 	e.mode = "roam"
+	e.pursuing = nil            -- the survivor it's chasing or searching for (one effigy each)
 	e.senseTimer = 0
 	e.replanAt = 0
 	e.lastSeenAt = 0
@@ -259,6 +263,8 @@ function Effigy:look(survivors)
 	for _, survivor in survivors do
 		local root = present(survivor) and rootOf(survivor)
 		if not root or Protection.encrypted(survivor) or m.objectives:IsSafe(root.Position) then continue end
+		local other = m:pursuer(survivor)
+		if other and other ~= self and other.mode == "chase" then continue end   -- (one effigy at a time)
 		local dist = flat(root.Position - self.pos).Magnitude
 		local revealed = ((survivor:GetAttribute("RevealedUntil") or 0) > now or m.spotted[survivor])
 			and dist <= Config.REVEALED_CHASE_RANGE
@@ -267,6 +273,19 @@ function Effigy:look(survivors)
 		end
 	end
 	return best
+end
+
+-- The effigy pursuing this survivor (chasing them or searching for them), if any
+function Effigies:pursuer(survivor)
+	for _, e in self.list do
+		if e.active and e.pursuing == survivor then return e end
+	end
+	return nil
+end
+
+-- Go back to roaming (letting go of whoever it was pursuing)
+function Effigy:roam()
+	self.mode, self.quarry, self.pursuing = "roam", nil, nil
 end
 
 ---------------------------------------------------------------- touching
@@ -368,7 +387,13 @@ function Effigy:Step(dt, survivors)
 			if self.mode ~= "chase" or not self.targetCell or self.targetCell[1] ~= tx or self.targetCell[2] ~= tz then
 				self.path = {}
 			end
-			self.mode, self.quarry, self.lastSeenAt, self.targetCell = "chase", seen, now, { tx, tz }
+			-- (taking them over from one only searching for them)
+			local other = self.manager:pursuer(seen)
+			if other and other ~= self then
+				other:roam()
+				other.path = {}
+			end
+			self.mode, self.quarry, self.pursuing, self.lastSeenAt, self.targetCell = "chase", seen, seen, now, { tx, tz }
 		elseif self.mode == "chase" and now - self.lastSeenAt > LOSE_AFTER then
 			self.mode, self.quarry = "search", nil
 			self.path = {}
@@ -380,13 +405,14 @@ function Effigy:Step(dt, survivors)
 			local best, bestD
 			for survivor, sighting in m.sightings do
 				if now - sighting.time > HUNT_MEMORY or (self.searched[survivor] or -1) >= sighting.time then continue end
+				if m:pursuer(survivor) then continue end   -- (another effigy is on to them)
 				local d = flat(sighting.at - self.pos).Magnitude
 				if not bestD or d < bestD then best, bestD = survivor, d end
 			end
 			if best then
 				local sighting = m.sightings[best]
 				self.searched[best] = sighting.time
-				self.mode, self.targetCell = "search", { self:cellOf(sighting.at) }
+				self.mode, self.pursuing, self.targetCell = "search", best, { self:cellOf(sighting.at) }
 				self.path = {}
 			end
 		end
@@ -406,7 +432,7 @@ function Effigy:Step(dt, survivors)
 		if #self.path == 0 then
 			if (self.mode == "chase" or self.mode == "search") and self.targetCell then
 				self.path = self:findPath(cx, cz, self.targetCell[1], self.targetCell[2])
-				if #self.path == 0 and self.mode == "search" then self.mode = "roam" end
+				if #self.path == 0 and self.mode == "search" then self:roam() end
 			end
 			if self.mode == "roam" and #self.path == 0 then
 				local tx, tz = self:pickRoamCell(cx, cz)
