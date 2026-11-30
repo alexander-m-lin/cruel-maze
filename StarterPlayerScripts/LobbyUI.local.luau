@@ -572,7 +572,6 @@ local function refresh()
 			UIKit.setEnabled(card.button, selected or not (other or full))
 			card.sub.Text = other and ("Taken: " .. other.DisplayName)
 				or (full and "No place left")
-				or (card.info and card.info.title)
 				or (id == "Random" and "Any free one" or "")
 		end
 	end

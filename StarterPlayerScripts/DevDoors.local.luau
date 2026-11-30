@@ -1,6 +1,6 @@
 -- A developer panel for the maze's doors. Only for developers: in Studio, or the experience's owner (the server checks).
 --
---   "Doors" button (bottom left) - show or hide the panel
+--   "Doors" button (bottom left, in the Dev menu: DevMatch) - show or hide the panel
 --   G                            - open or shut the door nearest the mouse
 --   panel                        - switch the door AI on or off, open or shut every door, or
 --                                  any one door (each button shows its number, kind and state)
@@ -45,11 +45,11 @@ end
 
 local toggle = button("Doors", gui, UDim2.fromOffset(70, 26))
 toggle.AnchorPoint = Vector2.new(0, 1)
-toggle.Position = UDim2.new(0, 12, 1, -12)
+toggle.Position = UDim2.new(0, 12, 1, -44)   -- (row 1 of DevMatch's Dev menu)
 
 local panel = Instance.new("ScrollingFrame")
 panel.AnchorPoint = Vector2.new(0, 1)
-panel.Position = UDim2.new(0, 12, 1, -44)
+panel.Position = UDim2.new(0, 12, 1, -76)
 panel.Size = UDim2.fromOffset(190, 340)
 panel.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
 panel.BackgroundTransparency = 0.2
@@ -68,6 +68,14 @@ for _, side in { "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight" } 
 pad.Parent = panel
 
 toggle.Activated:Connect(function() panel.Visible = not panel.Visible end)
+-- shown only while the Dev menu is open (DevMatch); closing the menu closes the panel too
+local function showMenu()
+	local open = player:GetAttribute("DevMenuOpen") == true
+	toggle.Visible = open
+	if not open then panel.Visible = false end
+end
+player:GetAttributeChangedSignal("DevMenuOpen"):Connect(showMenu)
+showMenu()
 
 local aiButton = button("", panel)
 aiButton.LayoutOrder = 1

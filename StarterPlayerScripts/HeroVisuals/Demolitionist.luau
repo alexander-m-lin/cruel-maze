@@ -14,14 +14,22 @@ local SPARK = Color3.fromRGB(255, 196, 86)
 Demolitionist.nameplateName = "DemolitionistNameplate"
 Demolitionist.nameplateHeight = 1.05
 
+-- three sticks of dynamite tied together, the fuse lit
 function Demolitionist.drawIcon(icon, layer)
 	icon.Name = "DynamiteBundleIcon"
-	layer(icon, 1, 9, 23, 6, DARK_RED, 3)
-	layer(icon, 2, 14, 21, 5, RED, 2)
-	layer(icon, 3, 5, 20, 6, RED, 3)
-	layer(icon, 9, 5, 5, 14, BAND, 1)
-	layer(icon, 17, 2, 3, 6, BAND, 1)
-	layer(icon, 20, 1, 3, 3, SPARK, 1)
+	local function outline(frame)
+		local stroke = Instance.new("UIStroke")
+		stroke.Color, stroke.Thickness, stroke.Transparency = Color3.fromRGB(10, 8, 10), 1, 0.15
+		stroke.Parent = frame
+	end
+	for _, x in { 3, 9, 15 } do
+		outline(layer(icon, x, x == 9 and 5 or 7, 6, x == 9 and 16 or 14, RED, 2))   -- sticks
+		layer(icon, x + 1, x == 9 and 6 or 8, 2, 11, Color3.fromRGB(240, 110, 96), 1)   -- their shine
+	end
+	outline(layer(icon, 2, 12, 20, 3, BAND, 1))                    -- the tie
+	layer(icon, 11, 1, 2, 5, Color3.fromRGB(200, 180, 140), 1, 20)   -- fuse
+	layer(icon, 12, 0, 4, 4, Color3.fromRGB(255, 150, 40), 2)      -- spark
+	layer(icon, 13, 1, 2, 2, SPARK, 1)
 end
 
 local function piece(model, name, size, offset, color, shape, angle)

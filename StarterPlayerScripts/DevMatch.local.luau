@@ -1,4 +1,6 @@
 -- Developer buttons for testing roles. Only for developers: in Studio, or the experience's owner (the server checks).
+-- They're folded away behind one "Dev" button (bottom left), closed to start with; it opens and
+-- closes them and DevDoors' "Doors" button (through the local player's "DevMenuOpen" attribute).
 --
 --   "Role: ..."  - click to cycle the role you want next match: Random, Survivor, Monster, Maze Master
 --   "AI 1: ..." / "AI 2: ..." - click to cycle the hero the next match's first / second AI monster
@@ -31,6 +33,7 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 10
 gui.Parent = player:WaitForChild("PlayerGui")
 
+local menuButtons = {}
 local function button(text, x, row)
 	local b = Instance.new("TextButton")
 	b.AnchorPoint = Vector2.new(0, 1)
@@ -44,13 +47,28 @@ local function button(text, x, row)
 	b.TextSize = 13
 	b.Text = text
 	b.Parent = gui
+	table.insert(menuButtons, b)
 	return b
 end
 
-local roleButton = button("", 88)       -- (the Doors button sits at x = 12)
-local restartButton = button("New match", 214)
-local sandboxButton = button("Sandbox", 214, 1)   -- (above New match: the ability bar is to the right)
-local aiButtons = { button("", 88, 1), button("", 88, 2) }   -- (above Role)
+-- the menu: closed, only "Dev" shows; open, the rest sit above it (DevDoors' Doors at x = 12, row 1)
+local menuToggle = button("Dev +", 12, 0)
+menuToggle.Size = UDim2.fromOffset(70, 26)
+table.remove(menuButtons)
+local roleButton = button("", 88, 1)
+local restartButton = button("New match", 214, 1)
+local sandboxButton = button("Sandbox", 214, 2)   -- (above New match: the ability bar is to the right)
+local aiButtons = { button("", 88, 2), button("", 88, 3) }   -- (above Role)
+local function showMenu()
+	local open = player:GetAttribute("DevMenuOpen") == true
+	menuToggle.Text = open and "Dev -" or "Dev +"
+	for _, b in menuButtons do b.Visible = open end
+end
+player:GetAttributeChangedSignal("DevMenuOpen"):Connect(showMenu)
+showMenu()
+menuToggle.Activated:Connect(function()
+	player:SetAttribute("DevMenuOpen", not player:GetAttribute("DevMenuOpen") or nil)
+end)
 local MONSTER_CYCLE = { false }
 for _, id in Heroes.monsterIds() do table.insert(MONSTER_CYCLE, id) end
 

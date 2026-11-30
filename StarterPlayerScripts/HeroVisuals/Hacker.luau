@@ -8,12 +8,19 @@ local HIGHLIGHT = Color3.fromRGB(85, 222, 255)
 Hacker.nameplateName = "HackerNameplate"
 Hacker.nameplateHeight = 0.80
 
+-- a hood with a glowing visor across the dark where the face should be
 function Hacker.drawIcon(icon, layer)
 	icon.Name = "HackerVisorIcon"
-	layer(icon, 0, 8, 24, 6, FRAME, 2)
-	layer(icon, 2, 5, 20, 12, FRAME, 4)
-	layer(icon, 4, 7, 16, 7, BLUE, 2)
-	layer(icon, 5, 7, 14, 2, HIGHLIGHT, 1)
+	local function outline(frame)
+		local stroke = Instance.new("UIStroke")
+		stroke.Color, stroke.Thickness, stroke.Transparency = Color3.fromRGB(10, 8, 10), 1, 0.15
+		stroke.Parent = frame
+	end
+	outline(layer(icon, 3, 0, 18, 21, Color3.fromRGB(48, 54, 64), 8))   -- hood
+	layer(icon, 4, 1, 5, 12, Color3.fromRGB(70, 78, 90), 3)              -- its lit edge
+	layer(icon, 6, 5, 12, 14, Color3.fromRGB(10, 12, 16), 5)             -- face in shadow
+	outline(layer(icon, 4, 9, 16, 5, BLUE, 2))                           -- visor
+	layer(icon, 6, 10, 9, 1, HIGHLIGHT, 0)
 end
 
 local function panel(model, name, size, pose, color, material)

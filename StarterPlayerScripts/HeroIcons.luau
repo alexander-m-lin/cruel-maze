@@ -27,57 +27,78 @@ local function layer(parent, x, y, width, height, color, radius, rotation)
 	return f
 end
 
-local CLOAK = Color3.fromRGB(34, 28, 40)
+local CLOAK = Color3.fromRGB(46, 38, 56)
+local CLOAK_DEEP = Color3.fromRGB(8, 6, 12)
 local BONE = Color3.fromRGB(226, 220, 204)
-local CLAW = Color3.fromRGB(70, 60, 64)
-local HIDE = Color3.fromRGB(96, 58, 38)
-local HORN = Color3.fromRGB(232, 214, 176)
-local BRONZE = Color3.fromRGB(176, 122, 58)
+local GHOST = Color3.fromRGB(190, 240, 255)
+local HIDE = Color3.fromRGB(110, 66, 42)
+local HIDE_LIGHT = Color3.fromRGB(150, 98, 64)
+local HORN = Color3.fromRGB(238, 222, 186)
+local BRONZE = Color3.fromRGB(214, 160, 76)
 local PURPLE = Color3.fromRGB(150, 84, 220)
-local STONE = Color3.fromRGB(92, 88, 84)
-local STONE_DARK = Color3.fromRGB(58, 55, 52)
-local EMBER = Color3.fromRGB(255, 40, 30)
-local PUPIL = Color3.fromRGB(28, 12, 40)
+local PURPLE_BRIGHT = Color3.fromRGB(205, 150, 255)
+local STONE = Color3.fromRGB(128, 122, 116)
+local STONE_LIGHT = Color3.fromRGB(160, 154, 146)
+local STONE_DARK = Color3.fromRGB(72, 68, 64)
+local EMBER = Color3.fromRGB(255, 50, 36)
+local PUPIL = Color3.fromRGB(20, 8, 30)
+local INK = Color3.fromRGB(10, 8, 10)
+
+-- a dark rim round a shape, so its silhouette reads on any background
+local function outline(frame, thickness)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = INK
+	stroke.Thickness = thickness or 1
+	stroke.Transparency = 0.15
+	stroke.Parent = frame
+	return frame
+end
 
 -- drawn here: [hero id] = function(icon)
 local DRAWN = {
-	-- Fear Eater: a pale clawed hand out of the dark
+	-- Fear Eater: an empty hood with two pale eyes, bony claws reaching up from below
 	FearEater = function(icon)
-		layer(icon, 1, 0, 22, 21, CLOAK, 8)
-		layer(icon, 5, 11, 14, 7, BONE, 3)              -- palm
-		layer(icon, 5, 4, 3, 10, BONE, 1)               -- fingers
-		layer(icon, 9, 2, 3, 12, BONE, 1)
-		layer(icon, 13, 2, 3, 12, BONE, 1)
-		layer(icon, 17, 5, 3, 9, BONE, 1)
-		for _, x in { 5, 9, 13, 17 } do
-			layer(icon, x, x == 5 and 2 or x == 17 and 3 or 0, 3, 3, CLAW, 1)    -- claw tips
-		end
+		outline(layer(icon, 3, 0, 18, 21, CLOAK, 9))      -- hood
+		layer(icon, 4, 1, 5, 12, Color3.fromRGB(64, 54, 78), 3)   -- its lit edge
+		layer(icon, 7, 5, 10, 13, CLOAK_DEEP, 5)          -- the dark inside
+		layer(icon, 9, 9, 2, 3, GHOST, 1)                 -- eyes
+		layer(icon, 13, 9, 2, 3, GHOST, 1)
+		outline(layer(icon, 1, 13, 3, 8, BONE, 1, -12))   -- claws at either side
+		outline(layer(icon, 20, 13, 3, 8, BONE, 1, 12))
 	end,
-	-- the Minotaur: a bull's head with two big horns, in a bronze helm band
+	-- the Minotaur: a bull's head, horns sweeping out, a bronze ring through the nose
 	Minotaur = function(icon)
-		layer(icon, 0, 1, 9, 4, HORN, 2, -25)           -- horns, sweeping up and out
-		layer(icon, 15, 1, 9, 4, HORN, 2, 25)
-		layer(icon, 1, 0, 3, 5, HORN, 1)
-		layer(icon, 20, 0, 3, 5, HORN, 1)
-		layer(icon, 6, 4, 12, 15, HIDE, 5)              -- head
-		layer(icon, 6, 6, 12, 3, BRONZE, 1)             -- helm band
-		layer(icon, 8, 14, 8, 6, Color3.fromRGB(70, 42, 28), 3)   -- muzzle
+		outline(layer(icon, -1, 3, 11, 4, HORN, 2, 38))   -- horns, up and out from the head
+		outline(layer(icon, 14, 3, 11, 4, HORN, 2, -38))
+		outline(layer(icon, 6, 4, 12, 13, HIDE, 5))       -- head
+		outline(layer(icon, 7, 12, 10, 8, HIDE_LIGHT, 4)) -- muzzle
+		layer(icon, 8, 8, 3, 2, EMBER, 1)                 -- eyes
+		layer(icon, 13, 8, 3, 2, EMBER, 1)
+		layer(icon, 9, 14, 2, 2, INK, 1)                  -- nostrils
+		layer(icon, 13, 14, 2, 2, INK, 1)
+		outline(layer(icon, 10, 17, 4, 4, BRONZE, 2))     -- nose ring
 	end,
-	-- Stonecarver: a bearded stone head with red eyes
+	-- Stonecarver: a weathered stone head with a heavy brow, red eyes and a curled beard
 	Stonecarver = function(icon)
-		layer(icon, 5, 1, 14, 15, STONE, 6)              -- head
-		layer(icon, 6, 11, 12, 10, STONE_DARK, 5)        -- beard
-		layer(icon, 7, 7, 4, 2, EMBER, 1)                -- eyes
+		outline(layer(icon, 5, 0, 14, 14, STONE, 6))      -- head
+		layer(icon, 6, 1, 5, 6, STONE_LIGHT, 3)           -- lit brow
+		outline(layer(icon, 6, 12, 12, 9, STONE_DARK, 5))   -- beard
+		for _, x in { 8, 11, 14 } do layer(icon, x, 14, 1, 5, Color3.fromRGB(52, 48, 46), 0) end   -- its curls
+		layer(icon, 6, 5, 12, 2, STONE_DARK, 1)           -- brow ridge
+		layer(icon, 7, 7, 4, 2, EMBER, 1)                 -- eyes
 		layer(icon, 13, 7, 4, 2, EMBER, 1)
-		layer(icon, 11, 3, 1, 7, STONE_DARK, 0)          -- a crack down the brow
+		layer(icon, 11, 7, 2, 5, STONE_LIGHT, 1)          -- nose
+		layer(icon, 14, 1, 1, 5, STONE_DARK, 0)           -- a crack down the brow
 	end,
 }
 
--- the Maze Master: a watching purple eye
+-- the Maze Master: a watching purple eye with a slit pupil
 local function mazeMaster(icon)
-	layer(icon, 1, 5, 22, 11, PURPLE, 6)
-	layer(icon, 4, 7, 16, 7, Color3.fromRGB(230, 214, 250), 4)
-	layer(icon, 9, 6, 6, 9, PUPIL, 3)
+	outline(layer(icon, 0, 4, 24, 13, PURPLE, 7))
+	layer(icon, 3, 6, 18, 9, Color3.fromRGB(236, 224, 250), 5)
+	outline(layer(icon, 8, 5, 8, 11, PURPLE_BRIGHT, 4))
+	layer(icon, 11, 5, 2, 11, PUPIL, 1)
+	layer(icon, 8, 6, 2, 2, Color3.new(1, 1, 1), 1)   -- a glint
 end
 
 local function unknown(icon)
@@ -105,7 +126,7 @@ function HeroIcons.new(parent, heroId, role)
 		local module = hero and hero.presentation and visuals:FindFirstChild(hero.presentation)
 		local presentation = module and require(module)
 		if presentation and presentation.drawIcon then
-			presentation.drawIcon(icon, function(p, x, y, w, h, color, radius) layer(p, x, y, w, h, color, radius) end)
+			presentation.drawIcon(icon, layer)
 		else
 			unknown(icon)
 		end

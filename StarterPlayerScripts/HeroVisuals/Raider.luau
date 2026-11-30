@@ -68,13 +68,22 @@ end
 Raider.nameplateName = "RaiderNameplate"
 Raider.nameplateHeight = 1.25
 
+-- a fedora: a pinched crown over a wide brim, with a dark band
 function Raider.drawIcon(icon, iconLayer)
 	icon.Name = "RaiderHatIcon"
-	local gold = Color3.fromRGB(247, 195, 118)
-	iconLayer(icon, 5, 3, 14, 13, gold, 4)
-	iconLayer(icon, 5, 11, 14, 3, BAND, 1)
-	iconLayer(icon, 1, 14, 22, 4, gold, 2)
-
+	local function outline(frame)
+		local stroke = Instance.new("UIStroke")
+		stroke.Color, stroke.Thickness, stroke.Transparency = Color3.fromRGB(10, 8, 10), 1, 0.15
+		stroke.Parent = frame
+	end
+	local felt = Color3.fromRGB(196, 140, 78)
+	local light = Color3.fromRGB(232, 184, 116)
+	outline(iconLayer(icon, 0, 13, 24, 6, felt, 3))      -- brim
+	outline(iconLayer(icon, 5, 3, 14, 12, felt, 5))      -- crown
+	iconLayer(icon, 6, 4, 4, 8, light, 2)                -- its lit side
+	iconLayer(icon, 11, 3, 2, 7, Color3.fromRGB(150, 102, 54), 1)   -- the crease in the crown
+	iconLayer(icon, 5, 11, 14, 3, BAND, 1)               -- band
+	iconLayer(icon, 2, 14, 8, 1, light, 0)               -- brim highlight
 end
 
 function Raider.new(head, hand)

@@ -1,16 +1,19 @@
 -- One nameplate layout for players and bots. Its caller supplies the role icon and fog state.
 local Nameplate = {}
 
-local function iconLayer(parent, x, y, width, height, color, radius)
+-- one rounded shape of an icon (a hero's drawIcon calls it); returns the frame
+local function iconLayer(parent, x, y, width, height, color, radius, rotation)
 	local layer = Instance.new("Frame")
 	layer.Position = UDim2.fromOffset(x, y)
 	layer.Size = UDim2.fromOffset(width, height)
 	layer.BackgroundColor3 = color
 	layer.BorderSizePixel = 0
+	layer.Rotation = rotation or 0
 	layer.Parent = parent
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, radius)
 	corner.Parent = layer
+	return layer
 end
 
 function Nameplate.icon(parent, presentation)
