@@ -39,12 +39,12 @@ end
 -- The Maze Master as a character (the Monsters' fourth pick)
 local MAZE_MASTER = {
 	id = "MazeMaster", name = "Maze Master", title = "Overseer",
-	blurb = "Commands the maze from above rather than chasing. You see the whole layout and your monsters, but survivors only where something spots them.",
+	blurb = "The architect of the hunt. The Maze Master watches from above and rewrites the maze in real time: sealing escapes, springing traps and steering the monsters toward prey only their spies can see.",
 	tools = {
-		{ key = "Click", name = "Doors", blurb = "Open or shut a door. A door you've changed rests a while before you can change it again." },
-		{ key = "Click", name = "Crushing walls", blurb = "Slam a crushing wall shut on whoever's in it." },
-		{ key = "1", name = "Ward", blurb = "Place a floating eye that watches the corridors round it. A survivor can destroy it by standing next to it." },
-		{ key = "2", name = "False relic", blurb = ("Plant a fake relic: the survivor who tries to take it is revealed. %d a match."):format(Config.FALSE_RELICS_PER_MATCH) },
+		{ key = "Click", name = "Doors", blurb = "Slam a door shut or throw it open. Each door needs time to settle before you can change it again." },
+		{ key = "Click", name = "Crushing walls", blurb = "Trigger a crushing wall, flattening anyone caught inside." },
+		{ key = "1", name = "Ward", blurb = "Place a floating eye that watches the surrounding corridors. Survivors can destroy it up close." },
+		{ key = "2", name = "False relic", blurb = ("Plant a decoy relic. Any survivor who reaches for it is revealed. %d per match."):format(Config.FALSE_RELICS_PER_MATCH) },
 	},
 }
 local function character(id)

@@ -7,14 +7,14 @@ return {
 	name = "Hacker",
 	presentation = "Hacker",
 	role = "Survivor",
-	blurb = "Reconnaissance and deception: sees through walls, shuts down the Maze Master's devices and slips away unseen. No stun.",   -- (the lobby shows these)
+	blurb = "A ghost in the machine. Hacker reads the maze like code: scanning through solid stone, crashing the Maze Master's devices, and vanishing into the circuitry when the hunt closes in.",   -- (the lobby shows these)
 	abilities = {
 		-- A cone the way you face (fixed when you start it). After castTime it sees through walls
 		-- for `duration` seconds: ordinary survivor sight inside it, shared with your team (relics
 		-- and wards in it are spotted; monsters in it show, only while they're in it).
 		Primary = {
 			id = "Scanner", name = "Scanner", cooldown = 15,
-			blurb = "Scan a cone ahead: for a few seconds your team sees through the walls in it - relics, wards and monsters.",
+			blurb = "Sweep a wall-piercing scan ahead of you, revealing relics, wards and monsters to your whole team.",
 			castTime = 1,          -- seconds before the scan sees (you can keep moving)
 			cone = 90,             -- degrees, total width
 			range = 70,            -- studs
@@ -26,7 +26,7 @@ return {
 		-- Wards placed after the pulse work as normal. Monsters aren't touched.
 		Secondary = {
 			id = "EMP", name = "EMP", cooldown = 40,
-			blurb = "An electric pulse where you stand: nearby doors jam open, crushing walls can't go off and wards go blind for a while.",
+			blurb = "Unleash an electric pulse that jams nearby doors open, locks down crushing walls and blinds wards.",
 			radius = 50,           -- studs (through walls)
 			activation = 0.5,      -- seconds from the cast to the pulse
 			duration = 5,          -- seconds devices stay disrupted
@@ -36,7 +36,7 @@ return {
 		-- the other ways out. Using an ability or interacting (a relic, a ward) ends it early.
 		Ultimate = {
 			id = "Encrypt", name = "Encrypt", cooldown = 60,
-			blurb = "For a few seconds you can't be caught and the monsters can't see you, only a circuit on the floor that sends decoys down other paths. Using an ability or a relic ends it.",
+			blurb = "Dissolve into the circuitry. For a few seconds you can't be seen or caught, leaving only a trace on the floor, and decoy traces split off at every junction. Using an ability or a relic breaks it.",
 			duration = 5,          -- seconds
 			decoys = 3,            -- copies at most at once
 			decoyEvery = 1,        -- seconds at least between junctions that make copies

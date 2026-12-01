@@ -14,7 +14,7 @@ return {
 	name = "Stonecarver",
 	title = "Sculptor",
 	role = "Monster",
-	blurb = "A living statue who fills the maze with weeping effigies that move only when nobody is looking.",   -- (the lobby shows these)
+	blurb = "An ancient sculptor of living stone. The Stonecarver fills the maze with weeping effigies that creep closer whenever nobody is watching, then bursts from his own creations to strike.",   -- (the lobby shows these)
 	rig = "StonecarverRig",    -- ServerStorage model
 	rigScale = 1.25,           -- (as the Minotaur: he looms; his effigies are scaled the same)
 	lunge = false,             -- no stand-in lunge: Shatter is the catch
@@ -35,7 +35,7 @@ return {
 		-- him within `range`; `windup`, then caught if still within catchRange in a clear line.
 		Primary = {
 			id = "Shatter", name = "Shatter", cooldown = 5,
-			blurb = "Automatic: a long lunge at the nearest survivor in front of you.",
+			blurb = "Lunge at the nearest survivor in front of you, with longer reach than any other monster.",
 			autoTarget = true,      -- (AutoCatch carries it out; FearMarks rings who it'd go for)
 			windup = 0.3,
 			range = 16,             -- studs: who he can target (he lunges further than the others)
@@ -52,7 +52,7 @@ return {
 		-- `maxActive` of his: a new one replaces the oldest. They last until the round ends.
 		Secondary = {
 			id = "Carve", name = "Carve", cooldown = 20,
-			blurb = "Carve a weeping effigy. It roams and hunts on its own, frozen while any survivor looks at it; its touch slows and reveals them.",
+			blurb = "Carve a Weeping Effigy that hunts on its own. It freezes while any survivor watches it, and its touch slows and reveals its prey.",
 			maxActive = 3,
 			placeDistance = 7,      -- studs in front of him
 			speed = 20,             -- studs per second (survivors run 24 forward)
@@ -71,7 +71,7 @@ return {
 		-- encrypted), is stunned for `stun`. He can't move for `recovery`.
 		Ultimate = {
 			id = "Petrify", name = "Petrify", cooldown = 30,
-			blurb = "Pick one of your effigies: it cracks, then you burst out of it, stunning survivors who are looking at you.",
+			blurb = "Choose one of your effigies. It cracks open and you burst out, stunning every survivor looking your way.",
 			targeted = true,        -- (AbilityControls sends the point under the mouse)
 			warning = 0.8,          -- seconds
 			threatRange = 45,       -- studs: survivors this close see the cracking effigy through the fog
